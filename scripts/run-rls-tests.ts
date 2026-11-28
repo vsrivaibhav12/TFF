@@ -67,6 +67,17 @@ const checks: Array<{ name: string; body: string; expect: (d: string) => boolean
     expect: (d) => d.includes('admin=blocked') && d.includes('prime=blocked'),
   },
   {
+    // Needs 2026-11-29-super-admin-guard.sql. Everything runs inside the test's rolled-back transaction:
+    // an admin is made ordinary for the test, then tries to take super admin status and to promote someone.
+    name: '2b. ordinary admin cannot make anyone a super admin or promote an admin',
+    body: `SELECT id INTO uid FROM public.users_profile WHERE role='admin' AND is_active ORDER BY is_prime_admin DESC LIMIT 1;
+      UPDATE public.users_profile SET is_prime_admin=false WHERE id=uid;
+      ${asTeam}
+      BEGIN UPDATE public.users_profile SET is_prime_admin=true WHERE id=uid; res := res || 'prime=ALLOWED;'; EXCEPTION WHEN OTHERS THEN res := res || 'prime=blocked;'; END;
+      BEGIN UPDATE public.users_profile SET role='team' WHERE id=uid; res := res || 'demote=ALLOWED;'; EXCEPTION WHEN OTHERS THEN res := res || 'demote=blocked;'; END;`,
+    expect: (d) => d.includes('prime=blocked') && d.includes('demote=blocked'),
+  },
+  {
     name: '3. team member cannot create profiles',
     body: `${asTeam}
       BEGIN INSERT INTO public.users_profile (id, email, role, full_name, is_active) VALUES (gen_random_uuid(), 'rls-test@example.invalid', 'admin', 'x', true); res := res || 'insert=ALLOWED;'; EXCEPTION WHEN OTHERS THEN res := res || 'insert=blocked;'; END;`,

@@ -7,6 +7,7 @@
  * - Added workdone.manage (separated from tasks.complete)
  * - Removed dead capabilities with zero enforcement: documents.upload, documents.delete,
  *   labels.view, custom_fields.view, billing.view, compliance_rules.view, payroll.view
+ * - Nov 2026: removed documents.view (never enforced) and promote_to_admin (only a super admin promotes or demotes admins)
  * - Nov 2026: removed capabilities for deleted modules (notices, hearings, queries, BizLens, vCFO, insights, payroll, client portal)
  * - tasks.view remains the read-all tasks capability (enforced in pages + RLS)
  */
@@ -37,9 +38,6 @@ export const ALL_CAPABILITIES = [
   // Audit
   'audit.view',
 
-  // Documents
-  'documents.view',
-
   // Billing / settings
   'manage_billing_entities',
   'manage_compliance_rules',
@@ -51,7 +49,6 @@ export const ALL_CAPABILITIES = [
   'view_workdone_reports',
   // Admin meta
   'verify_tasks',
-  'promote_to_admin',
 ] as const;
 
 export type Capability = typeof ALL_CAPABILITIES[number];
@@ -87,7 +84,7 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
   },
   'clients.edit': {
     label: 'Edit clients',
-    description: 'Update client profiles, contacts, PAN/GSTIN, and lifecycle stage.',
+    description: 'Update client profiles, contacts, PAN and GSTIN.',
     persona: 'supervisory',
     category: 'Clients',
   },
@@ -264,14 +261,6 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     category: 'Audit',
   },
 
-  // Documents
-  'documents.view': {
-    label: 'View documents',
-    description: 'View documents in the document vault.',
-    persona: 'daily',
-    category: 'Documents',
-  },
-
   // Billing / settings
   'manage_billing_entities': {
     label: 'Manage billing entities',
@@ -312,12 +301,6 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     description: 'Verify tasks completed by other team members.',
     persona: 'supervisory',
     category: 'Tasks',
-  },
-  'promote_to_admin': {
-    label: 'Promote to admin',
-    description: 'Promote a team member to full admin access.',
-    persona: 'admin',
-    category: 'Staff',
   },
 };
 

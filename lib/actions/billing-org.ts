@@ -17,7 +17,7 @@ const centreSchema = z.object({
 
 export async function upsertProfitCentreAction(input: z.infer<typeof centreSchema>): Promise<ActionResult<{ code: string }>> {
   try {
-    const me = await requireRole(['admin']);
+    const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const parsed = centreSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
@@ -35,7 +35,7 @@ export async function upsertProfitCentreAction(input: z.infer<typeof centreSchem
 
 export async function upsertCostCentreAction(input: z.infer<typeof centreSchema>): Promise<ActionResult<{ code: string }>> {
   try {
-    const me = await requireRole(['admin']);
+    const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const parsed = centreSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
@@ -53,7 +53,7 @@ export async function upsertCostCentreAction(input: z.infer<typeof centreSchema>
 
 export async function deleteCentreAction(input: { table: 'profit_centres' | 'cost_centres'; code: string }): Promise<ActionResult<void>> {
   try {
-    const me = await requireRole(['admin']);
+    const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const sb = createClient();
     // Soft-deactivate rather than hard-delete (FKs)

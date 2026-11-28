@@ -2,7 +2,6 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/require-role";
-import { requireCapability } from "@/lib/auth/require-capability";
 import { revalidatePath } from "next/cache";
 import { ok, fail, type ActionResult } from "@/lib/actions/result";
 import { writeAudit } from "@/lib/services/audit-service";
@@ -10,10 +9,9 @@ import { writeAudit } from "@/lib/services/audit-service";
 export async function promoteToAdminAction(userId: string): Promise<ActionResult<void>> {
   try {
     const me = await requireRole("admin");
-    // Only prime admin or users with promote_to_admin capability can promote
-    if (!me.is_prime_admin) {
-      await requireCapability(me, "promote_to_admin");
-    }
+    // Only a super admin promotes or demotes admins. (An admin passes every capability check, so a
+    // capability here would protect nothing.)
+    if (!me.is_prime_admin) return fail('Only a super admin can do this', 'FORBIDDEN');
 
     const sb = createClient();
     const { data: target } = await sb
@@ -42,10 +40,9 @@ export async function promoteToAdminAction(userId: string): Promise<ActionResult
 export async function demoteAdminAction(userId: string): Promise<ActionResult<void>> {
   try {
     const me = await requireRole("admin");
-    // Only prime admin or users with promote_to_admin capability can demote
-    if (!me.is_prime_admin) {
-      await requireCapability(me, "promote_to_admin");
-    }
+    // Only a super admin promotes or demotes admins. (An admin passes every capability check, so a
+    // capability here would protect nothing.)
+    if (!me.is_prime_admin) return fail('Only a super admin can do this', 'FORBIDDEN');
 
     const sb = createClient();
     const { data: target } = await sb

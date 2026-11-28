@@ -1,0 +1,73 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { ALL_CAPABILITIES, CAPABILITY_DETAILS } from '../lib/auth/capabilities';
+import { NAV_CAPABILITY_MAP } from '../lib/auth/nav-capabilities';
+
+const ROOT = process.cwd();
+const read = (f: string) => readFileSync(join(ROOT, f), 'utf-8');
+
+function walk(dir: string, acc: string[] = []): string[] {
+  for (const name of readdirSync(join(ROOT, dir))) {
+    const rel = `${dir}/${name}`;
+    if (statSync(join(ROOT, rel)).isDirectory()) walk(rel, acc);
+    else if (/\.(ts|tsx)$/.test(name) && !name.endsWith('database.types.ts')) acc.push(rel);
+  }
+  return acc;
+}
+const sources = ['app', 'lib', 'components'].flatMap((d) => walk(d)).filter((f) => f !== 'lib/auth/capabilities.ts');
+const text = sources.map((f) => read(f)).join('\n');
+
+describe('capability list', () => {
+  it('every capability has a label, description and category', () => {
+    for (const c of ALL_CAPABILITIES) {
+      const m = CAPABILITY_DETAILS[c];
+      assert.ok(m && m.label && m.description && m.category, `${c} is missing details`);
+    }
+  });
+  it('every capability is enforced somewhere outside the definition file (no dead capabilities)', () => {
+    for (const c of ALL_CAPABILITIES) {
+      assert.ok(text.includes(`'${c}'`) || text.includes(`"${c}"`), `${c} is never checked anywhere`);
+    }
+  });
+  it('every capability named in the navigation map exists', () => {
+    const known = new Set<string>(ALL_CAPABILITIES);
+    for (const [href, caps] of Object.entries(NAV_CAPABILITY_MAP)) {
+      for (const c of Array.isArray(caps) ? caps : [caps]) assert.ok(known.has(c), `${href} names unknown capability ${c}`);
+    }
+  });
+  it('capabilities for removed or unenforced features are gone', () => {
+    const list: readonly string[] = ALL_CAPABILITIES;
+    assert.ok(!list.includes('documents.view'));
+    assert.ok(!list.includes('promote_to_admin'));
+  });
+  it('descriptions do not mention the removed lifecycle stage', () => {
+    for (const c of ALL_CAPABILITIES) assert.doesNotMatch(CAPABILITY_DETAILS[c].description, /lifecycle/i, c);
+  });
+});
+
+describe('who may promote and demote admins', () => {
+  const src = read('lib/actions/admin-hierarchy.ts');
+  for (const fn of ['promoteToAdminAction', 'demoteAdminAction']) {
+    it(`${fn} is for a super admin only, not for any admin`, () => {
+      const start = src.indexOf(`export async function ${fn}`);
+      const next = src.indexOf('\nexport ', start + 1);
+      const body = src.slice(start, next === -1 ? undefined : next);
+      assert.match(body, /is_prime_admin/);
+      assert.match(body, /FORBIDDEN/);
+      assert.doesNotMatch(body, /requireCapability/, 'admins pass every capability check, so it protects nothing');
+    });
+  }
+});
+
+describe('billing settings gating matches the capability', () => {
+  it('every action gated by manage_billing_entities allows the team role, so a granted capability works', () => {
+    const src = read('lib/actions/billing-org.ts');
+    const parts = src.split(/\nexport async function /).slice(1);
+    for (const p of parts) {
+      if (!p.includes(`requireCapability(me, 'manage_billing_entities')`)) continue;
+      assert.match(p, /requireRole\(\['admin', 'team'\]\)/, `${p.split('(')[0]} blocks team members who hold the capability`);
+    }
+  });
+});
