@@ -17,7 +17,7 @@ The `client` role was removed (database constraint is admin/team only; the clien
 
 Key functional modules: client management, task engine (with checklists), compliance calendar, document vault, credentials vault, DSC tracker, attendance/leave/approvals, work-done tracking, billing entities, reports, unified inbox, Tally sync (super admin) and collections (balances, ageing, follow-up cases, analytics, unbilled work).
 
-Production target: `https://portal.fiscalfulcrum.in` deployed on Vercel (function region `icn1`, next to the Supabase database in ap-northeast-2).
+Production target: `https://fiscalfulcrum.in` (the portal is served from the main domain at `/login`, `/admin` and `/team`; a `portal.` subdomain is not set up and does not resolve) deployed on Vercel (function region `icn1`, next to the Supabase database in ap-northeast-2).
 
 ---
 
@@ -441,7 +441,7 @@ ADMIN_SEED_EMAIL=admin@example.com
 ## Deployment
 
 - **Production**: Vercel (linked to GitHub repo).
-- **Domain**: `https://portal.fiscalfulcrum.in`.
+- **Domain**: `https://fiscalfulcrum.in` (portal and marketing site together). The Tally connector must list this exact address in its `allowedOrigins`, or Sync now is refused.
 - **Marketing site**: `https://fiscalfulcrum.in` served from the `app/(marketing)` route group on the same deployment.
 - **Sign-out redirect**: Returns to `https://fiscalfulcrum.in/`.
 

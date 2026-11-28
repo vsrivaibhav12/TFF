@@ -22,7 +22,7 @@ Do this once a day, or whenever you want fresh numbers. Follow-up cases that hav
 
 1. On the Tally computer, open TallyPrime and open only the firm's company. Keep one company open.
 2. Open the connector folder and double-click `start.bat`. A status window opens. Wait for the green "Active and Healthy".
-3. Open the portal in Chrome and go to **Tally sync** in the Admin menu.
+3. Open the portal in Chrome (`https://fiscalfulcrum.in/admin`) and go to **Tally sync** in the Admin menu. The connector only talks to addresses in its `allowedOrigins` list, and `https://fiscalfulcrum.in` must be on it.
 4. Click **Sync now**. It reads groups, ledgers, balances, pending bills and sales invoices. This takes about a minute.
 5. A message tells you what was loaded. Anything it refused to do is shown too (see the table at the end).
 
