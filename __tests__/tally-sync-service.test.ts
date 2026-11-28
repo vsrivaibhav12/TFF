@@ -36,6 +36,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     archiveClients: rec('archiveClients'), setNotBilledReason: rec('setNotBilledReason'),
     upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
     upsertBills: rec('upsertBills'), deleteUnseenBills: rec('deleteUnseenBills', 2),
+    upsertInvoices: rec('upsertInvoices'), deleteUnseenInvoices: rec('deleteUnseenInvoices', 4),
     findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
   };
   const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); }, afterBillsSynced: state.hook };
@@ -202,6 +203,35 @@ describe('balances and bills', () => {
     const r = await svc.ingestSnapshot(admin, withBills({ bills: [{ ledgerName: 'Nobody', reference: 'X', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 1 }] }), 'upload');
     assert.equal(r.billsSkipped, 1);
     assert.equal(calls.upsertBills?.[0]?.[0]?.length ?? 0, 0);
+  });
+});
+
+describe('sales invoices', () => {
+  const withInvoices = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
+    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
+    invoices: [
+      { guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'Kumar K_Velan', amount: 1180 },
+      { guid: 'v2', number: 'X', date: '2026-05-21', voucherType: 'GST', partyName: 'Nobody', amount: 5 },
+    ],
+    ...over,
+  });
+  test('stores invoices against the matching ledger, skips unknown parties, and removes invoices no longer in Tally (complete snapshot)', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, withInvoices(), 'upload');
+    assert.deepEqual(calls.upsertInvoices[0][0].map((i: any) => [i.guid, i.ledger_guid, i.invoice_date, i.amount]), [['v1', 'l1', '2026-05-20', 1180]]);
+    assert.equal(r.invoicesStored, 1);
+    assert.equal(r.invoicesSkipped, 1);
+    assert.equal(calls.deleteUnseenInvoices.length, 1);
+  });
+  test('an incomplete snapshot stores invoices but never removes any; no invoices means stored ones are kept', async () => {
+    const a = fake({ expected: 'SVMD & Associates' });
+    await a.svc.ingestSnapshot(admin, withInvoices({ complete: false }), 'upload');
+    assert.equal(a.calls.upsertInvoices.length, 1);
+    assert.equal(a.calls.deleteUnseenInvoices, undefined);
+    const b = fake({ expected: 'SVMD & Associates' });
+    await b.svc.ingestSnapshot(admin, withInvoices({ invoices: undefined }), 'upload');
+    assert.equal(b.calls.upsertInvoices, undefined);
+    assert.equal(b.calls.deleteUnseenInvoices, undefined);
   });
 });
 

@@ -68,6 +68,7 @@ export default async function CollectionsPage({ rolePrefix, searchParams }: Prop
           <div className="flex gap-2">
             <Link href={`${rolePrefix}/collections/follow-ups`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Follow-ups</Link>
             {canSeeReports && <Link href={`${rolePrefix}/collections/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Analytics</Link>}
+            {canSeeReports && <Link href={`${rolePrefix}/collections/unbilled`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Unbilled work</Link>}
           </div>
         }
       />

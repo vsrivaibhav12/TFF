@@ -114,6 +114,21 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       if (snapshot.complete) billsRemoved = await repo.deleteUnseenBills(now);
     }
 
+    // Sales invoices for the financial year. Same rule as bills: only a complete snapshot may remove any.
+    let invoicesStored = 0, invoicesSkipped = 0;
+    if (snapshot.invoices) {
+      const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
+      const rows: Array<{ guid: string; ledger_guid: string; number: string; invoice_date: string; voucher_type: string; amount: number; last_seen_at: string }> = [];
+      for (const i of snapshot.invoices) {
+        const guid = guidByName.get(i.partyName);
+        if (!guid) { invoicesSkipped += 1; continue; }
+        rows.push({ guid: i.guid, ledger_guid: guid, number: i.number, invoice_date: i.date, voucher_type: i.voucherType, amount: i.amount, last_seen_at: now });
+      }
+      await repo.upsertInvoices(rows);
+      invoicesStored = rows.length;
+      if (snapshot.complete) await repo.deleteUnseenInvoices(now);
+    }
+
     // Cases for clients whose money has now arrived close themselves. Only after a complete picture.
     let casesClosed = 0;
     if (snapshot.bills && snapshot.complete && afterBillsSynced) casesClosed = await afterBillsSynced(actor);
@@ -124,7 +139,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length,
       complete: snapshot.complete, asOf: snapshot.asOf ?? null, billCount: snapshot.bills ? billsStored : null,
     });
-    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, casesClosed };
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, casesClosed, invoicesStored, invoicesSkipped };
   }
 
   async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {

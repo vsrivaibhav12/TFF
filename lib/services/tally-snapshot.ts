@@ -28,6 +28,17 @@ const billSchema = z.object({
   amount: z.number(),
 });
 
+const invoiceSchema = z.object({
+  guid: z.string().min(1).max(100),
+  number: z.string().max(100),
+  date: isoDate,
+  voucherType: z.string().min(1).max(200),
+  /** The party ledger's name. */
+  partyName: z.string().min(1).max(300),
+  /** Always positive: the invoice value. */
+  amount: z.number(),
+});
+
 export const tallySnapshotSchema = z.object({
   company: z.string().min(1).max(200),
   complete: z.boolean(),
@@ -37,6 +48,8 @@ export const tallySnapshotSchema = z.object({
   ledgers: z.array(ledgerSchema).max(20000),
   /** All pending bills as of asOf. Left out when the snapshot did not fetch bills, so stored bills are kept. */
   bills: z.array(billSchema).max(50000).optional(),
+  /** Live sales invoices for the financial year. Left out when not fetched, so stored invoices are kept. */
+  invoices: z.array(invoiceSchema).max(50000).optional(),
 });
 
 export type TallySnapshot = z.infer<typeof tallySnapshotSchema>;
@@ -105,6 +118,7 @@ const connectorFileSchema = z.object({
     ledgerName: z.string().min(1), reference: z.string().min(1), billDate: isoDate, dueDate: isoDate,
     isAdvance: z.boolean().nullable().optional(), closingBalance: connectorBalance,
   })).optional(),
+  invoices: z.array(invoiceSchema).optional(),
 });
 
 /** Convert a file made from the connector's group and ledger records into a TallySnapshot. */
@@ -121,6 +135,7 @@ export function snapshotFromConnectorFile(raw: unknown): { ok: true; snapshot: T
       groups: f.groups.map((g) => ({ guid: g.tallyGuid, name: g.name, parent: g.parent ?? null })),
       ledgers: f.ledgers.map((l) => ({ guid: l.tallyGuid, name: l.name, parent: l.parent ?? null, incomeTaxNumber: l.incomeTaxNumber ?? null, aliases: l.aliases ?? [], closingBalance: signed(l.closingBalance) })),
       bills: f.bills?.map((b) => ({ ledgerName: b.ledgerName, reference: b.reference, billDate: b.billDate, dueDate: b.dueDate, isAdvance: b.isAdvance === true, amount: signed(b.closingBalance) ?? 0 })),
+      invoices: f.invoices,
     },
   };
 }

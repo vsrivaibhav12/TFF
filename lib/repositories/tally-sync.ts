@@ -270,3 +270,29 @@ export async function listSyncInputs(): Promise<{ ledgers: LedgerRow[]; clients:
   }
   return { ledgers, clients };
 }
+
+export interface InvoiceUpsert {
+  guid: string;
+  ledger_guid: string;
+  number: string;
+  invoice_date: string;
+  voucher_type: string;
+  amount: number;
+  last_seen_at: string;
+}
+
+export async function upsertInvoices(rows: InvoiceUpsert[]): Promise<void> {
+  const sb = createClient();
+  for (const part of chunkArray(rows, 500)) {
+    const { error } = await sb.from('tally_invoices').upsert(part, { onConflict: 'guid' });
+    if (error) throw error;
+  }
+}
+
+/** Remove every invoice not refreshed by the sync that started at `syncStartedAt` (cancelled or deleted in Tally). */
+export async function deleteUnseenInvoices(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { data, error } = await sb.from('tally_invoices').delete().lt('last_seen_at', syncStartedAt).select('guid');
+  if (error) throw error;
+  return data?.length ?? 0;
+}

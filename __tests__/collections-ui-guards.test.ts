@@ -94,3 +94,26 @@ describe('collections analytics', () => {
     }
   });
 });
+
+describe('unbilled work report', () => {
+  const page = 'components/shell/pages/collections-unbilled-page.tsx';
+  it('needs collections.reports before reading, and tasks.view for non-admins because it reads every client\'s tasks', () => {
+    const src = read(page);
+    const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.reports')");
+    assert.ok(gate > 0 && gate < src.indexOf('loadUnbilledInputs('));
+    assert.match(src, /me\.role !== 'admin'\) await requireCapabilityOrRedirect\(me, 'tasks\.view'\)/);
+    for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/unbilled/page.tsx`), /rolePrefix="\/(admin|team)"/);
+  });
+  it('is described as a prompt to check, has no emoji or exclamation marks, and uses the shared money format', () => {
+    const src = read(page);
+    assert.match(src, /prompt to check, not a verdict/);
+    assert.match(src, /formatCurrencyINR/);
+    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+    assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
+  });
+  it('the invoices migration lets only admins and reports holders read, and only the super admin write', () => {
+    const sql = read('db/migrations/2026-11-29-collections-invoices.sql');
+    assert.match(sql, /tally_invoices_super_admin[\s\S]*current_user_is_prime_admin/);
+    assert.match(sql, /tally_invoices_reports_read[\s\S]*collections\.reports/);
+  });
+});

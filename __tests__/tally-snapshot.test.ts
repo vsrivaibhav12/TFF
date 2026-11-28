@@ -123,3 +123,27 @@ describe('snapshot balances and pending bills', () => {
     assert.equal(snapshotFromConnectorFile(bad).ok, false);
   });
 });
+
+describe('snapshot invoices', () => {
+  const base = {
+    company: 'SVMD & Associates', complete: true, asOf: '2026-11-28',
+    groups: [{ name: 'Office Clients', tallyGuid: 'g1', parent: 'Sundry Debtors' }],
+    ledgers: [{ name: 'A', tallyGuid: 'l1', parent: 'Office Clients', incomeTaxNumber: null, aliases: [] }],
+    invoices: [{ guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'A', amount: 1180 }],
+  };
+  test('sales invoices are carried through as they are', () => {
+    const r = snapshotFromConnectorFile(base);
+    assert.ok(r.ok);
+    if (r.ok) assert.deepEqual(r.snapshot.invoices, base.invoices);
+  });
+  test('a file without invoices leaves invoices undefined so stored invoices are kept', () => {
+    const { invoices: _drop, ...rest } = base;
+    const r = snapshotFromConnectorFile(rest);
+    assert.ok(r.ok);
+    if (r.ok) assert.equal(r.snapshot.invoices, undefined);
+  });
+  test('an invoice with a bad date or no party is rejected', () => {
+    assert.equal(snapshotFromConnectorFile({ ...base, invoices: [{ ...base.invoices[0], date: 'May 20' }] }).ok, false);
+    assert.equal(snapshotFromConnectorFile({ ...base, invoices: [{ ...base.invoices[0], partyName: '' }] }).ok, false);
+  });
+});

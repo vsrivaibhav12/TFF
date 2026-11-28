@@ -17,6 +17,7 @@ const PENDING_MIGRATIONS = new Set<string>([
   'tally_bills', // 2026-11-29-collections-bills.sql
   'collection_cases', 'collection_attempts', // 2026-11-29-collections-followups.sql
   'collections_history', // 2026-11-29-collections-analytics.sql
+  'tally_invoices', // 2026-11-29-collections-invoices.sql
 ]);
 const ENV_PATH = path.join(ROOT, '.env.local');
 
