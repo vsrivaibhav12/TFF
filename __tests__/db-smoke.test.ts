@@ -12,13 +12,7 @@ const ROOT = process.cwd();
 const SCAN_DIRS = ['lib', 'app', 'components', 'scripts'];
 
 // Tables/views that have migrations ready but may not be applied yet
-const PENDING_MIGRATIONS = new Set<string>([
-  // Remove each entry once its migration has been applied.
-  'tally_bills', // 2026-11-29-collections-bills.sql
-  'collection_cases', 'collection_attempts', // 2026-11-29-collections-followups.sql
-  'collections_history', // 2026-11-29-collections-analytics.sql
-  'tally_invoices', 'tally_ledger_links', // 2026-11-29-collections-invoices.sql
-]);
+const PENDING_MIGRATIONS = new Set<string>([]);
 const ENV_PATH = path.join(ROOT, '.env.local');
 
 // ── Env parser (no dotenv dependency) ──
