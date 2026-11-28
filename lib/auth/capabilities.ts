@@ -45,7 +45,7 @@ export const ALL_CAPABILITIES = [
   'manage_labels',
 
   // Collections (money owed to the firm, from Tally)
-  'collections.view', 'collections.manage',
+  'collections.view', 'collections.manage', 'collections.reports',
 
   // Work tracking
   'workdone.manage',
@@ -275,6 +275,13 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
   'collections.manage': {
     label: 'Manage follow-ups',
     description: 'Start follow-up cases on overdue clients, log calls and promises, reassign and close cases, for the clients you can already see.',
+    persona: 'supervisory',
+    category: 'Collections',
+  },
+
+  'collections.reports': {
+    label: 'View collections reports',
+    description: 'See firm-wide collections trends, ageing by group and follow-up performance, across all clients.',
     persona: 'supervisory',
     category: 'Collections',
   },

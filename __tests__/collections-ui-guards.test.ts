@@ -11,6 +11,8 @@ const PAGES = [
   'components/shell/pages/collections-followups-page.tsx',
 ];
 
+const REPORT_PAGE = 'components/shell/pages/collections-analytics-page.tsx';
+
 describe('collections pages', () => {
   for (const f of PAGES) {
     it(`${f} needs the collections.view capability before reading anything`, () => {
@@ -62,5 +64,33 @@ describe('follow-up case panel', () => {
     assert.match(sql, /grant select, insert on table public\.collection_attempts/);
     assert.match(sql, /can_manage_collections\(client_id\)/);
     assert.match(sql, /idx_collection_cases_one_open_per_client/);
+  });
+});
+
+describe('collections analytics', () => {
+  it('the analytics page needs collections.reports before reading anything, on both routes', () => {
+    const src = read('components/shell/pages/collections-analytics-page.tsx');
+    const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.reports')");
+    assert.ok(gate > 0 && gate < src.indexOf('listHistory('));
+    for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/analytics/page.tsx`), /rolePrefix="\/(admin|team)"/);
+  });
+  it('the trend chart is plain SVG with an accessible description and adds no chart library', () => {
+    const src = read('components/collections/TrendChart.tsx');
+    assert.match(src, /<svg/);
+    assert.match(src, /aria-label/);
+    assert.doesNotMatch(src, /from 'recharts'|from 'echarts/);
+  });
+  it('history is recorded by the sync hook, and the migration limits writes to admins', () => {
+    assert.match(read('lib/services/tally-sync-wired.ts'), /upsertHistory\(historyRow\(/);
+    const sql = read('db/migrations/2026-11-29-collections-analytics.sql');
+    assert.match(sql, /collections_history_write[\s\S]*current_user_role\(\) = 'admin'/);
+    assert.match(sql, /collections\.reports/);
+  });
+  it('the analytics page has no emoji or exclamation marks', () => {
+    for (const f of [REPORT_PAGE, 'components/collections/TrendChart.tsx']) {
+      const src = read(f);
+      assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+      assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Wallet, Clock, AlertTriangle, Users, ShieldAlert } from 'lucide-react';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import { requireCapabilityOrRedirect, hasCapability } from '@/lib/auth/require-capability';
 import { loadOutstandingInputs } from '@/lib/repositories/collections';
 import { buildOutstanding } from '@/lib/services/collections-view';
 import { AGE_BUCKETS, type AgeBucket } from '@/lib/services/collections-math';
@@ -30,7 +30,7 @@ export default async function CollectionsPage({ rolePrefix, searchParams }: Prop
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'collections.view');
 
-  const inputs = await loadOutstandingInputs();
+  const [inputs, canSeeReports] = await Promise.all([loadOutstandingInputs(), hasCapability(me, 'collections.reports')]);
   const asOf = inputs.asOf ?? todayIST();
   const all = buildOutstanding({ asOf, clients: inputs.clients, ledgers: inputs.ledgers, bills: inputs.bills });
 
@@ -64,7 +64,12 @@ export default async function CollectionsPage({ rolePrefix, searchParams }: Prop
       <PageHeader
         title="Collections"
         subtitle={`What clients owe, from Tally. Balances as of ${formatDateIST(asOf)}.`}
-        actions={<Link href={`${rolePrefix}/collections/follow-ups`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Follow-ups</Link>}
+        actions={
+          <div className="flex gap-2">
+            <Link href={`${rolePrefix}/collections/follow-ups`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Follow-ups</Link>
+            {canSeeReports && <Link href={`${rolePrefix}/collections/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Analytics</Link>}
+          </div>
+        }
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
