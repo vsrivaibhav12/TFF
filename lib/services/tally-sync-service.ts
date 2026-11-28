@@ -1,0 +1,260 @@
+import { ServiceError } from '@/lib/actions/result';
+import type * as Repo from '@/lib/repositories/tally-sync';
+import type { AuditEntry } from '@/lib/services/audit-service';
+import { buildReview, extractPan, type ReviewRow, type ReviewTab, type LedgerRow } from '@/lib/services/tally-match';
+import { tallySnapshotSchema, debtorLedgers, debtorGroups, canMarkMissing, type TallySnapshot } from '@/lib/services/tally-snapshot';
+
+export interface TallySyncDeps {
+  repo: typeof Repo;
+  audit: (entry: Pick<AuditEntry, 'action' | 'entity_type' | 'entity_id' | 'performed_by' | 'details'>) => Promise<void>;
+}
+
+export interface Actor { id: string; is_prime_admin?: boolean | null }
+
+const ROOT_GROUP = 'Sundry Debtors';
+
+export const NOT_BILLED_REASONS = ['new_client', 'not_billed_yet', 'dormant', 'other'] as const;
+export type NotBilledReason = (typeof NOT_BILLED_REASONS)[number];
+
+export interface NameChange { clientId: string; ledgerGuid: string; oldName: string; newName: string }
+
+function assertSuperAdmin(actor: Actor) {
+  if (actor.is_prime_admin !== true) throw new ServiceError('Only a super admin can do this', 'FORBIDDEN');
+}
+
+export function makeTallySyncService({ repo, audit }: TallySyncDeps) {
+  async function ledgerOrThrow(guid: string) {
+    const ledger = await repo.getLedger(guid);
+    if (!ledger) throw new ServiceError('Ledger not found', 'NOT_FOUND');
+    return ledger;
+  }
+
+  async function review() {
+    const [ledgers, clients, clientGroups] = await Promise.all([repo.listLedgers(), repo.listClientsForReview(), repo.listClientGroups()]);
+    return buildReview({ ledgers, clients, clientGroups });
+  }
+
+  interface GroupContext { tally: Awaited<ReturnType<typeof repo.listGroups>>; client: Awaited<ReturnType<typeof repo.listClientGroups>> }
+  async function loadGroupContext(): Promise<GroupContext> {
+    const [tally, client] = await Promise.all([repo.listGroups(), repo.listClientGroups()]);
+    return { tally, client };
+  }
+
+  /** Find or create the TFF group that follows this ledger's Tally group, and return its id. Pass a context to reuse the lists across a batch. */
+  async function ensureClientGroup(ledger: LedgerRow, ctx?: GroupContext): Promise<string | null> {
+    if (!ledger.groupName) return null;
+    const { tally, client } = ctx ?? (await loadGroupContext());
+    const tg = tally.find((g) => g.name === ledger.groupName);
+    if (!tg) throw new ServiceError(`Tally group "${ledger.groupName}" is not in the last snapshot`, 'GROUP_UNKNOWN');
+    const existing = client.find((g) => g.tallyGroupGuid === tg.guid) ?? client.find((g) => !g.tallyGroupGuid && g.name === tg.name);
+    const id = await repo.upsertClientGroup({ id: existing?.id, name: tg.name, tallyGroupGuid: tg.guid });
+    if (ctx) {
+      if (existing) { existing.tallyGroupGuid = tg.guid; existing.name = tg.name; }
+      else client.push({ id, name: tg.name, tallyGroupGuid: tg.guid });
+    }
+    return id;
+  }
+
+  async function ingestSnapshot(actor: Actor, input: TallySnapshot, source: 'upload' | 'live', opts: { confirmedCompany?: string } = {}) {
+    assertSuperAdmin(actor);
+    const parsed = tallySnapshotSchema.safeParse(input);
+    if (!parsed.success) throw new ServiceError(parsed.error.errors[0]?.message ?? 'Invalid snapshot', 'VALIDATION');
+    const snapshot = parsed.data;
+
+    // A snapshot for another company is rejected before anything is stored.
+    let expected = await repo.getExpectedCompany();
+    if (expected && snapshot.company !== expected) {
+      throw new ServiceError(`This snapshot is for ${snapshot.company}, not ${expected}`, 'WRONG_COMPANY');
+    }
+    if (!expected) {
+      if (opts.confirmedCompany !== snapshot.company) {
+        throw new ServiceError(`Confirm that ${snapshot.company} is the Tally company for this portal`, 'COMPANY_NOT_CONFIRMED');
+      }
+      await repo.setExpectedCompany(snapshot.company);
+      expected = snapshot.company;
+    }
+
+    const groups = debtorGroups(snapshot);
+    const ledgers = debtorLedgers(snapshot);
+
+    // Marking ledgers missing is the one step that can hide real clients, so it has its own guards.
+    let gate = canMarkMissing(snapshot, expected);
+    if (gate.ok) {
+      const present = (await repo.listLedgers()).filter((l) => l.isPresent);
+      const seen = new Set(ledgers.map((l) => l.guid));
+      const wouldMark = present.filter((l) => !seen.has(l.guid)).length;
+      if (wouldMark > Math.max(20, Math.ceil(present.length * 0.1))) {
+        gate = { ok: false, reason: `This would mark ${wouldMark} of ${present.length} ledgers as missing. Upload a full snapshot instead` };
+      }
+    }
+
+    const now = new Date().toISOString();
+    await repo.upsertGroups(groups.map((g) => ({ guid: g.guid, name: g.name, parent_name: g.parent, last_seen_at: now })));
+    await repo.upsertLedgers(ledgers.map((l) => ({
+      guid: l.guid, name: l.name, group_name: l.parent === ROOT_GROUP ? null : l.parent, pan: extractPan(l.incomeTaxNumber, l.aliases),
+      aliases: l.aliases, last_seen_at: now,
+    })));
+
+    let markedMissing = 0;
+    if (gate.ok) markedMissing = await repo.markMissing(ledgers.map((l) => l.guid), groups.map((g) => g.guid));
+    await repo.recordRun({ performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length, complete: snapshot.complete });
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason };
+  }
+
+  async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {
+    assertSuperAdmin(actor);
+    const [r, lastRun] = await Promise.all([review(), repo.getLastRun()]);
+    return { ...r, lastRun };
+  }
+
+  async function acceptName(actor: Actor, input: { clientId: string; ledgerGuid: string; expectedTallyName: string }) {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    if (ledger.clientId !== input.clientId) throw new ServiceError('Ledger is not linked to this client', 'NOT_LINKED');
+    if (ledger.name !== input.expectedTallyName) throw new ServiceError('Tally name changed since this page loaded', 'STALE');
+    const client = await repo.getClient(input.clientId);
+    if (!client) throw new ServiceError('Client not found', 'NOT_FOUND');
+    await repo.renameClient(client.id, ledger.name);
+    await audit({ action: 'tally.rename_client', entity_type: 'client', entity_id: client.id, performed_by: actor.id, details: { old: client.name, new: ledger.name, ledger: ledger.guid } });
+  }
+
+  async function acceptGroup(actor: Actor, input: { clientId: string; ledgerGuid: string; expectedGroupName: string }, ctx?: GroupContext) {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    if (ledger.clientId !== input.clientId) throw new ServiceError('Ledger is not linked to this client', 'NOT_LINKED');
+    if ((ledger.groupName ?? '') !== input.expectedGroupName) throw new ServiceError('Tally group changed since this page loaded', 'STALE');
+    const client = await repo.getClient(input.clientId);
+    if (!client) throw new ServiceError('Client not found', 'NOT_FOUND');
+    const groupId = await ensureClientGroup(ledger, ctx);
+    await repo.setClientGroup(client.id, groupId);
+    await audit({ action: 'tally.regroup_client', entity_type: 'client', entity_id: client.id, performed_by: actor.id, details: { old_group_id: client.groupId, new_group_id: groupId, group: ledger.groupName } });
+  }
+
+  async function linkLedger(actor: Actor, input: { clientId: string; ledgerGuid: string }) {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    const client = await repo.getClient(input.clientId);
+    if (!client) throw new ServiceError('Client not found', 'NOT_FOUND');
+    if (client.isDeleted) throw new ServiceError('Client is archived', 'ARCHIVED');
+    await repo.setLedgerClient(ledger.guid, client.id);
+    await audit({ action: 'tally.link', entity_type: 'client', entity_id: client.id, performed_by: actor.id, details: { ledger: ledger.guid, ledger_name: ledger.name, previous_client: ledger.clientId } });
+  }
+
+  async function unlinkLedger(actor: Actor, input: { ledgerGuid: string }) {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    await repo.setLedgerClient(ledger.guid, null);
+    await audit({ action: 'tally.unlink', entity_type: 'client', entity_id: ledger.clientId, performed_by: actor.id, details: { ledger: ledger.guid, ledger_name: ledger.name } });
+  }
+
+  async function createClientFromLedger(actor: Actor, input: { ledgerGuid: string }): Promise<string> {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    if (ledger.clientId) throw new ServiceError('Ledger is already linked to a client', 'ALREADY_LINKED');
+    if (ledger.pan && (await repo.findActiveClientIdByPan(ledger.pan))) {
+      throw new ServiceError('A client with this PAN already exists. Link the ledger to that client instead', 'PAN_EXISTS');
+    }
+    const groupId = await ensureClientGroup(ledger);
+    const clientId = await repo.createClientFromLedger({ name: ledger.name, pan: ledger.pan, groupId });
+    await repo.setLedgerClient(ledger.guid, clientId);
+    await audit({ action: 'tally.create_client', entity_type: 'client', entity_id: clientId, performed_by: actor.id, details: { ledger: ledger.guid, name: ledger.name } });
+    return clientId;
+  }
+
+  async function archiveClients(actor: Actor, input: { clientIds: string[] }) {
+    assertSuperAdmin(actor);
+    const { rows } = await review();
+    const archivable = new Set(rows.filter((r) => r.tab === 'not_in_tally' && r.detail === 'no_tasks').map((r) => r.clients[0].id));
+    const bad = input.clientIds.filter((id) => !archivable.has(id));
+    if (bad.length > 0) throw new ServiceError(`${bad.length} client(s) have tasks, a Tally link or a reason and cannot be archived here`, 'NOT_ARCHIVABLE');
+    await repo.archiveClients(input.clientIds, actor.id);
+    for (const id of input.clientIds) {
+      await audit({ action: 'tally.archive_client', entity_type: 'client', entity_id: id, performed_by: actor.id, details: {} });
+    }
+  }
+
+  async function setNotBilledReason(actor: Actor, input: { clientId: string; reason: NotBilledReason | null }) {
+    assertSuperAdmin(actor);
+    if (input.reason !== null && !NOT_BILLED_REASONS.includes(input.reason)) throw new ServiceError('Unknown reason', 'VALIDATION');
+    await repo.setNotBilledReason(input.clientId, input.reason);
+    await audit({ action: 'tally.set_not_billed_reason', entity_type: 'client', entity_id: input.clientId, performed_by: actor.id, details: { reason: input.reason } });
+  }
+
+  async function ignoreLedger(actor: Actor, input: { ledgerGuid: string; reason: string | null }) {
+    assertSuperAdmin(actor);
+    const ledger = await ledgerOrThrow(input.ledgerGuid);
+    await repo.setLedgerIgnored(ledger.guid, true, input.reason);
+    await audit({ action: 'tally.ignore_ledger', entity_type: 'tally_ledger', entity_id: null, performed_by: actor.id, details: { ledger: ledger.guid, ledger_name: ledger.name, reason: input.reason } });
+  }
+
+  async function previewAcceptAllNames(actor: Actor): Promise<NameChange[]> {
+    assertSuperAdmin(actor);
+    const { rows } = await review();
+    return rows.filter((r) => r.tab === 'name_differs').map((r) => ({
+      clientId: r.clients[0].id, ledgerGuid: r.ledgers[0].guid, oldName: r.clients[0].name, newName: r.ledgers[0].name,
+    }));
+  }
+
+  async function acceptAllNames(actor: Actor, items: { clientId: string; ledgerGuid: string; expectedTallyName: string }[]) {
+    assertSuperAdmin(actor);
+    let done = 0;
+    const failed: { clientId: string; message: string }[] = [];
+    for (const item of items) {
+      try { await acceptName(actor, item); done += 1; }
+      catch (e: any) { failed.push({ clientId: item.clientId, message: e?.message ?? 'Failed' }); }
+    }
+    return { done, failed };
+  }
+
+  async function previewLinkAllReady(actor: Actor): Promise<{ clientId: string; ledgerGuid: string; clientName: string; ledgerName: string }[]> {
+    assertSuperAdmin(actor);
+    const { rows } = await review();
+    return rows.filter((r) => r.tab === 'ready_to_link').map((r) => ({
+      clientId: r.clients[0].id, ledgerGuid: r.ledgers[0].guid, clientName: r.clients[0].name, ledgerName: r.ledgers[0].name,
+    }));
+  }
+
+  async function linkAllReady(actor: Actor, items: { clientId: string; ledgerGuid: string }[]) {
+    assertSuperAdmin(actor);
+    let done = 0;
+    const failed: { clientId: string; message: string }[] = [];
+    for (const item of items) {
+      try {
+        const ledger = await ledgerOrThrow(item.ledgerGuid);
+        if (ledger.clientId) throw new ServiceError('Ledger was linked since this preview', 'STALE');
+        await linkLedger(actor, item);
+        done += 1;
+      } catch (e: any) { failed.push({ clientId: item.clientId, message: e?.message ?? 'Failed' }); }
+    }
+    return { done, failed };
+  }
+
+  async function previewAcceptAllGroups(actor: Actor): Promise<{ clientId: string; ledgerGuid: string; clientName: string; oldGroup: string; newGroup: string }[]> {
+    assertSuperAdmin(actor);
+    const { rows } = await review();
+    return rows.filter((r) => r.tab === 'group_differs').map((r) => ({
+      clientId: r.clients[0].id, ledgerGuid: r.ledgers[0].guid, clientName: r.clients[0].name,
+      oldGroup: r.clients[0].groupName ?? 'No group', newGroup: r.ledgers[0].groupName ?? 'No group',
+    }));
+  }
+
+  async function acceptAllGroups(actor: Actor, items: { clientId: string; ledgerGuid: string; expectedGroupName: string }[]) {
+    assertSuperAdmin(actor);
+    const ctx = await loadGroupContext();
+    let done = 0;
+    const failed: { clientId: string; message: string }[] = [];
+    for (const item of items) {
+      try { await acceptGroup(actor, item, ctx); done += 1; }
+      catch (e: any) { failed.push({ clientId: item.clientId, message: e?.message ?? 'Failed' }); }
+    }
+    return { done, failed };
+  }
+
+  return {
+    previewLinkAllReady, linkAllReady, previewAcceptAllGroups, acceptAllGroups,
+    ingestSnapshot, loadReview, acceptName, acceptGroup, linkLedger, unlinkLedger, createClientFromLedger,
+    archiveClients, setNotBilledReason, ignoreLedger, previewAcceptAllNames, acceptAllNames,
+  };
+}
+
+export type TallySyncService = ReturnType<typeof makeTallySyncService>;

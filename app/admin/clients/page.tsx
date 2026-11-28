@@ -13,6 +13,8 @@ import EmptyState from '@/components/sophistication/empty-state';
 import FilterBar from '@/components/sophistication/filter-bar';
 import ClientsTableClient from '@/components/clients/clients-table-client';
 import { FullExport } from '@/components/reports/full-export';
+import { listSyncInputs } from '@/lib/repositories/tally-sync';
+import { syncedClientIds, formatSyncSummary } from '@/lib/services/tally-match';
 
 
 const PAGE_SIZE = 50;
@@ -54,6 +56,23 @@ export default async function AdminClientsList({ searchParams }: { searchParams:
   ]);
 
 
+  // Super admin only: which clients are linked to Tally with a matching name. If the Tally tables
+  // are not there yet (migration not applied) or empty, the marker is simply not shown.
+  let synced = new Set<string>();
+  let syncSummary: string | null = null;
+  if (me.is_prime_admin) {
+    try {
+      const inputs = await listSyncInputs();
+      if (inputs.ledgers.length > 0) {
+        synced = syncedClientIds({ ...inputs, clientGroups: [] });
+        const total = await countAccessibleClients({});
+        syncSummary = formatSyncSummary(synced.size, total);
+      }
+    } catch {
+      synced = new Set<string>();
+    }
+  }
+
   const enrichedClients = clients.map((c: any) => {
     const compliance = complianceMap[c.id] ?? { open: 0, overdue: 0 };
     return {
@@ -61,6 +80,7 @@ export default async function AdminClientsList({ searchParams }: { searchParams:
       group_name: c.client_groups?.name ?? null,
       compliance,
       engagements: engagementMap[c.id] ?? 0,
+      tally_synced: synced.has(c.id),
     };
   });
 
@@ -79,7 +99,7 @@ export default async function AdminClientsList({ searchParams }: { searchParams:
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Clients</h1>
-          <p className="text-sm text-slate-500 mt-1">{totalCount.toLocaleString('en-IN')} client{totalCount !== 1 ? 's' : ''} in your firm&apos;s roster.</p>
+          <p className="text-sm text-slate-500 mt-1">{totalCount.toLocaleString('en-IN')} client{totalCount !== 1 ? 's' : ''} in your firm&apos;s roster.{syncSummary ? ` ${syncSummary}.` : ''}</p>
         </div>
         <div className="flex gap-2">
           <FullExport source={{ kind: 'clients', filters: { group: searchParams.group, city: searchParams.city, q: searchParams.q } }} label="clients" filename="clients" total={totalCount} />

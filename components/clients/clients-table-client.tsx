@@ -43,6 +43,7 @@ interface EnrichedClient {
   group_name: string | null;
   engagements: number;
   compliance: { open: number; overdue: number };
+  tally_synced?: boolean;
 }
 
 function CompliancePill({ open, overdue }: { open: number; overdue: number }) {
@@ -326,6 +327,9 @@ export default function ClientsTableClient({
                             {c.business_name}
                           </div>
                         </ClientHoverCard>
+                        {c.tally_synced && (
+                          <div className="text-[11px] font-medium text-teal-700 mt-0.5">Synced with Tally</div>
+                        )}
                         <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
                           {c.city && (
                             <span className="flex items-center gap-0.5">

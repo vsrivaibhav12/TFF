@@ -39,6 +39,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/settings', label: 'Settings', icon: 'settings' as const, section: 'Admin' },
   ];
 
+  // The Tally review screen is for the super admin only.
+  if (user.is_prime_admin) {
+    fullNav.push({ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Admin' });
+  }
+
   const nav = filterNavByCapabilities(fullNav, user.role, capabilities);
 
   return (

@@ -1,0 +1,224 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeTallySyncService, type TallySyncDeps } from '../lib/services/tally-sync-service';
+import type { TallySnapshot } from '../lib/services/tally-snapshot';
+import type { LedgerDbRow } from '../lib/repositories/tally-sync';
+import type { ClientRow } from '../lib/services/tally-match';
+
+const admin = { id: 'u1', is_prime_admin: true };
+const plain = { id: 'u2', is_prime_admin: false };
+
+const snapshot = (over: Partial<TallySnapshot> = {}): TallySnapshot => ({
+  company: 'SVMD & Associates', complete: true,
+  groups: [{ guid: 'g1', name: 'Office Clients', parent: 'Sundry Debtors' }],
+  ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
+  ...over,
+});
+
+function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null } = {}) {
+  const calls: Record<string, any[][]> = {};
+  const rec = (name: string, ret?: any) => async (...args: any[]) => { (calls[name] ??= []).push(args); return ret; };
+  const audits: any[] = [];
+  const ledgers = state.ledgers ?? [];
+  const clients = state.clients ?? [];
+  const repo: any = {
+    getExpectedCompany: async () => state.expected ?? null,
+    setExpectedCompany: rec('setExpectedCompany'),
+    upsertLedgers: rec('upsertLedgers'), upsertGroups: rec('upsertGroups'),
+    markMissing: rec('markMissing', 1), recordRun: rec('recordRun'),
+    getLedger: async (g: string) => ledgers.find((l) => l.guid === g) ?? null,
+    listLedgers: async () => ledgers, listGroups: async () => { (calls.listGroups ??= []).push([]); return [{ guid: 'g1', name: 'Office Clients', parentName: 'Sundry Debtors', isPresent: true }]; },
+    listClientsForReview: async () => clients, listClientGroups: async () => { (calls.listClientGroups ??= []).push([]); return []; },
+    getLastRun: async () => null,
+    getClient: async (id: string) => { const c = clients.find((x) => x.id === id); return c ? { id: c.id, name: c.name, groupId: c.groupId, isDeleted: c.isDeleted } : null; },
+    renameClient: rec('renameClient'), setClientGroup: rec('setClientGroup'), setLedgerClient: rec('setLedgerClient'),
+    setLedgerIgnored: rec('setLedgerIgnored'), createClientFromLedger: rec('createClientFromLedger', 'new-client'),
+    archiveClients: rec('archiveClients'), setNotBilledReason: rec('setNotBilledReason'),
+    upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
+    findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
+  };
+  const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); } };
+  return { svc: makeTallySyncService(deps), calls, audits };
+}
+
+const L = (over: Partial<LedgerDbRow> = {}): LedgerDbRow => ({ guid: 'l1', name: 'Kumar K_Velan', groupName: 'Office Clients', pan: 'AAAPA1111A', aliases: [], clientId: 'c1', isPresent: true, ignored: false, ...over });
+const C = (over: Partial<ClientRow> = {}): ClientRow => ({ id: 'c1', name: 'Kumar. K', pan: 'AAAPA1111A', groupId: null, groupName: null, notBilledReason: null, taskCount: 0, isDeleted: false, ...over });
+
+describe('ingestSnapshot', () => {
+  test('an incomplete snapshot never marks ledgers missing', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, snapshot({ complete: false }), 'upload');
+    assert.equal(calls.markMissing, undefined);
+    assert.ok(r.missingSkippedReason);
+  });
+  test('review focus: an empty snapshot never marks every ledger missing', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await svc.ingestSnapshot(admin, snapshot({ ledgers: [] }), 'upload');
+    assert.equal(calls.markMissing, undefined);
+  });
+  test('a complete snapshot for the expected company marks the unseen ledgers missing and records the run', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, snapshot(), 'upload');
+    assert.deepEqual(calls.markMissing[0], [['l1'], ['g1']]);
+    assert.equal(r.markedMissing, 1);
+    assert.equal(calls.recordRun.length, 1);
+  });
+  test('the first complete snapshot sets the expected company, and stores the PAN from the income-tax number', async () => {
+    const { svc, calls } = fake({ expected: null });
+    await svc.ingestSnapshot(admin, snapshot(), 'upload', { confirmedCompany: 'SVMD & Associates' });
+    assert.deepEqual(calls.setExpectedCompany[0], ['SVMD & Associates']);
+    assert.equal(calls.upsertLedgers[0][0][0].pan, 'AAAPA1111A');
+  });
+});
+
+describe('review fixes', () => {
+  test('a snapshot for another company is rejected before anything is stored', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await assert.rejects(svc.ingestSnapshot(admin, snapshot({ company: 'Other Co' }), 'upload'), (e: any) => e.code === 'WRONG_COMPANY');
+    assert.equal(calls.upsertLedgers, undefined);
+    assert.equal(calls.upsertGroups, undefined);
+  });
+  test('the first snapshot must be confirmed before it sets the company', async () => {
+    const { svc, calls } = fake({ expected: null });
+    await assert.rejects(svc.ingestSnapshot(admin, snapshot(), 'upload'), (e: any) => e.code === 'COMPANY_NOT_CONFIRMED');
+    await assert.rejects(svc.ingestSnapshot(admin, snapshot(), 'upload', { confirmedCompany: 'Someone else' }), (e: any) => e.code === 'COMPANY_NOT_CONFIRMED');
+    assert.equal(calls.setExpectedCompany, undefined);
+    assert.equal(calls.upsertLedgers, undefined);
+  });
+  test('a ledger directly under Sundry Debtors is stored with no group', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await svc.ingestSnapshot(admin, snapshot({ ledgers: [{ guid: 'l9', name: 'Direct', parent: 'Sundry Debtors', incomeTaxNumber: null, aliases: [] }] }), 'upload');
+    assert.equal(calls.upsertLedgers[0][0][0].group_name, null);
+  });
+  test('a snapshot that would mark most ledgers missing is stored but does not mark them', async () => {
+    const existing = Array.from({ length: 100 }, (_, i) => L({ guid: `old${i}`, clientId: null }));
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', ledgers: existing });
+    const r = await svc.ingestSnapshot(admin, snapshot(), 'upload');
+    assert.equal(calls.markMissing, undefined);
+    assert.match(r.missingSkippedReason ?? '', /missing/);
+  });
+  test('creating a client for a PAN that already has an active client is refused with a clear code', async () => {
+    const { svc, calls } = fake({ ledgers: [L({ clientId: null })], clients: [C({ pan: 'AAAPA1111A' })] });
+    await assert.rejects(svc.createClientFromLedger(admin, { ledgerGuid: 'l1' }), (e: any) => e.code === 'PAN_EXISTS');
+    assert.equal(calls.createClientFromLedger, undefined);
+  });
+});
+
+describe('bulk link and bulk group', () => {
+  const ready = () => fake({
+    ledgers: [L({ guid: 'a', name: 'A', clientId: null }), L({ guid: 'b', name: 'B', pan: 'BBBPB2222B', clientId: null })],
+    clients: [C({ id: 'c1', name: 'A' }), C({ id: 'c2', name: 'B2', pan: 'BBBPB2222B' })],
+  });
+  test('previewLinkAllReady lists only ready_to_link pairs', async () => {
+    const { svc } = ready();
+    const p = await svc.previewLinkAllReady(admin);
+    assert.deepEqual(p.map((x) => [x.clientId, x.ledgerGuid]).sort(), [['c1', 'a'], ['c2', 'b']]);
+  });
+  test('linkAllReady links each pair, audits each, and reports a ledger that is already linked', async () => {
+    const { svc, calls, audits } = ready();
+    const r = await svc.linkAllReady(admin, [{ clientId: 'c1', ledgerGuid: 'a' }, { clientId: 'c9', ledgerGuid: 'b' }]);
+    assert.equal(r.done, 1);
+    assert.equal(r.failed.length, 1);
+    assert.equal(calls.setLedgerClient.length, 1);
+    assert.equal(audits.length, 1);
+  });
+  test('linkAllReady refuses a ledger that has been linked since the preview', async () => {
+    const { svc, calls } = fake({ ledgers: [L({ guid: 'a', clientId: 'other' })], clients: [C({ id: 'c1' })] });
+    const r = await svc.linkAllReady(admin, [{ clientId: 'c1', ledgerGuid: 'a' }]);
+    assert.equal(r.done, 0);
+    assert.equal(calls.setLedgerClient, undefined);
+  });
+  test('previewAcceptAllGroups lists group_differs rows and acceptAllGroups loads the group lists once per batch', async () => {
+    const { svc, calls } = fake({
+      ledgers: [L({ guid: 'a', name: 'A', clientId: 'c1' }), L({ guid: 'b', name: 'B', clientId: 'c2' })],
+      clients: [C({ id: 'c1', name: 'A', groupName: 'Old' }), C({ id: 'c2', name: 'B', groupName: 'Old' })],
+    });
+    const p = await svc.previewAcceptAllGroups(admin);
+    assert.equal(p.length, 2);
+    assert.equal(p[0].newGroup, 'Office Clients');
+    calls.listGroups = []; calls.listClientGroups = [];
+    const r = await svc.acceptAllGroups(admin, p.map((x) => ({ clientId: x.clientId, ledgerGuid: x.ledgerGuid, expectedGroupName: x.newGroup })));
+    assert.equal(r.done, 2);
+    assert.equal(calls.listGroups.length, 1);
+    assert.equal(calls.listClientGroups.length, 1);
+    assert.equal(calls.setClientGroup.length, 2);
+  });
+});
+
+describe('super admin gate', () => {
+  test('every exported operation refuses an actor who is not a super admin', async () => {
+    const { svc } = fake({ ledgers: [L()], clients: [C()] });
+    const ops: Array<() => Promise<unknown>> = [
+      () => svc.ingestSnapshot(plain, snapshot(), 'upload'),
+      () => svc.loadReview(plain),
+      () => svc.acceptName(plain, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }),
+      () => svc.acceptGroup(plain, { clientId: 'c1', ledgerGuid: 'l1', expectedGroupName: 'Office Clients' }),
+      () => svc.linkLedger(plain, { clientId: 'c1', ledgerGuid: 'l1' }),
+      () => svc.unlinkLedger(plain, { ledgerGuid: 'l1' }),
+      () => svc.createClientFromLedger(plain, { ledgerGuid: 'l1' }),
+      () => svc.archiveClients(plain, { clientIds: ['c1'] }),
+      () => svc.setNotBilledReason(plain, { clientId: 'c1', reason: 'dormant' }),
+      () => svc.ignoreLedger(plain, { ledgerGuid: 'l1', reason: 'x' }),
+      () => svc.previewAcceptAllNames(plain),
+      () => svc.acceptAllNames(plain, []),
+      () => svc.previewLinkAllReady(plain),
+      () => svc.linkAllReady(plain, []),
+      () => svc.previewAcceptAllGroups(plain),
+      () => svc.acceptAllGroups(plain, []),
+    ];
+    for (const op of ops) await assert.rejects(op, (e: any) => e.code === 'FORBIDDEN');
+  });
+});
+
+describe('acceptName', () => {
+  test('review focus: a stale Tally name is refused and nothing is renamed', async () => {
+    const { svc, calls } = fake({ ledgers: [L({ name: 'Kumar K_Renamed' })], clients: [C()] });
+    await assert.rejects(
+      svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }),
+      (e: any) => e.code === 'STALE',
+    );
+    assert.equal(calls.renameClient, undefined);
+  });
+  test('renames the client to the Tally name once and audits the old and new name', async () => {
+    const { svc, calls, audits } = fake({ ledgers: [L()], clients: [C()] });
+    await svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' });
+    assert.deepEqual(calls.renameClient, [['c1', 'Kumar K_Velan']]);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].details.old, 'Kumar. K');
+    assert.equal(audits[0].details.new, 'Kumar K_Velan');
+  });
+});
+
+describe('linking and archiving', () => {
+  test('linking to an archived client is refused', async () => {
+    const { svc, calls } = fake({ ledgers: [L({ clientId: null })], clients: [C({ isDeleted: true })] });
+    await assert.rejects(svc.linkLedger(admin, { clientId: 'c1', ledgerGuid: 'l1' }), (e: any) => e.code === 'ARCHIVED');
+    assert.equal(calls.setLedgerClient, undefined);
+  });
+  test('archiveClients checks the whole batch first: one client with tasks means none are archived', async () => {
+    const { svc, calls } = fake({ ledgers: [], clients: [C({ id: 'a', taskCount: 0 }), C({ id: 'b', taskCount: 4 })] });
+    await assert.rejects(svc.archiveClients(admin, { clientIds: ['a', 'b'] }), (e: any) => e.code === 'NOT_ARCHIVABLE');
+    assert.equal(calls.archiveClients, undefined);
+  });
+  test('archiveClients archives clients with no ledger and no tasks and audits each one', async () => {
+    const { svc, calls, audits } = fake({ ledgers: [], clients: [C({ id: 'a' }), C({ id: 'b' })] });
+    await svc.archiveClients(admin, { clientIds: ['a', 'b'] });
+    assert.deepEqual(calls.archiveClients, [[['a', 'b'], 'u1']]);
+    assert.equal(audits.length, 2);
+  });
+});
+
+describe('bulk accept', () => {
+  test('preview lists old and new names for name_differs rows only', async () => {
+    const { svc } = fake({ ledgers: [L(), L({ guid: 'l2', name: 'Same', clientId: 'c2' })], clients: [C(), C({ id: 'c2', name: 'Same' })] });
+    const p = await svc.previewAcceptAllNames(admin);
+    assert.deepEqual(p, [{ clientId: 'c1', ledgerGuid: 'l1', oldName: 'Kumar. K', newName: 'Kumar K_Velan' }]);
+  });
+  test('acceptAllNames reports failures per client and keeps going', async () => {
+    const { svc } = fake({ ledgers: [L({ name: 'Changed' })], clients: [C()] });
+    const r = await svc.acceptAllNames(admin, [{ clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }]);
+    assert.equal(r.done, 0);
+    assert.equal(r.failed.length, 1);
+    assert.equal(r.failed[0].clientId, 'c1');
+  });
+});
