@@ -82,3 +82,44 @@ describe('snapshotFromConnectorFile', () => {
     if (r.ok) assert.equal(r.snapshot.complete, false);
   });
 });
+
+describe('snapshot balances and pending bills', () => {
+  const base = {
+    company: 'SVMD & Associates', complete: true, asOf: '2026-11-28',
+    groups: [{ name: 'Office Clients', tallyGuid: 'g1', parent: 'Sundry Debtors' }],
+    ledgers: [
+      { name: 'A', tallyGuid: 'l1', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: { amount: '5900', side: 'debit' } },
+      { name: 'B', tallyGuid: 'l2', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: { amount: '200', side: 'credit' } },
+      { name: 'C', tallyGuid: 'l3', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: { amount: null, side: null } },
+    ],
+    bills: [
+      { ledgerName: 'A', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, closingBalance: { amount: '5900', side: 'debit' } },
+      { ledgerName: 'B', reference: 'ADV1', billDate: '2026-06-01', dueDate: '2026-06-01', isAdvance: true, closingBalance: { amount: '200', side: 'credit' } },
+    ],
+  };
+  test('ledger balances become signed numbers where positive means the client owes', () => {
+    const r = snapshotFromConnectorFile(base);
+    assert.ok(r.ok);
+    if (r.ok) {
+      assert.deepEqual(r.snapshot.ledgers.map((l) => l.closingBalance), [5900, -200, null]);
+      assert.equal(r.snapshot.asOf, '2026-11-28');
+    }
+  });
+  test('pending bills become signed amounts keyed by ledger name', () => {
+    const r = snapshotFromConnectorFile(base);
+    assert.ok(r.ok);
+    if (r.ok) {
+      assert.deepEqual(r.snapshot.bills?.map((b) => [b.ledgerName, b.reference, b.amount, b.isAdvance]), [['A', 'PRJ001', 5900, false], ['B', 'ADV1', -200, true]]);
+    }
+  });
+  test('a file without bills leaves bills undefined so existing bills are not wiped', () => {
+    const { bills: _omit, ...noBills } = base;
+    const r = snapshotFromConnectorFile(noBills);
+    assert.ok(r.ok);
+    if (r.ok) assert.equal(r.snapshot.bills, undefined);
+  });
+  test('a bill with no due date or an invalid date is rejected', () => {
+    const bad = { ...base, bills: [{ ledgerName: 'A', reference: 'X', billDate: '2026-05-15', dueDate: null, closingBalance: { amount: '1', side: 'debit' } }] };
+    assert.equal(snapshotFromConnectorFile(bad).ok, false);
+  });
+});

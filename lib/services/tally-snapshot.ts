@@ -12,13 +12,31 @@ const ledgerSchema = z.object({
   parent: z.string().max(200).nullable(),
   incomeTaxNumber: z.string().max(50).nullable(),
   aliases: z.array(z.string().max(300)).max(50),
+  /** Signed: positive = the client owes the firm. Null when Tally gave no balance. */
+  closingBalance: z.number().nullable().optional(),
+});
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const billSchema = z.object({
+  ledgerName: z.string().min(1).max(300),
+  reference: z.string().min(1).max(200),
+  billDate: isoDate,
+  dueDate: isoDate,
+  isAdvance: z.boolean(),
+  /** Signed: positive = the client owes the firm, negative = unapplied credit. */
+  amount: z.number(),
 });
 
 export const tallySnapshotSchema = z.object({
   company: z.string().min(1).max(200),
   complete: z.boolean(),
+  /** The date the balances and bills are as of. */
+  asOf: isoDate.optional(),
   groups: z.array(groupSchema).max(5000),
   ledgers: z.array(ledgerSchema).max(20000),
+  /** All pending bills as of asOf. Left out when the snapshot did not fetch bills, so stored bills are kept. */
+  bills: z.array(billSchema).max(50000).optional(),
 });
 
 export type TallySnapshot = z.infer<typeof tallySnapshotSchema>;
@@ -62,14 +80,31 @@ export function canMarkMissing(snapshot: TallySnapshot, expectedCompany: string 
   return { ok: true };
 }
 
+const connectorBalance = z.object({ amount: z.string().nullable(), side: z.enum(['debit', 'credit']).nullable() }).nullable().optional();
+
+/** Tally debit = the client owes the firm, so debit is positive. */
+function signed(b: z.infer<typeof connectorBalance>): number | null {
+  if (!b || b.amount === null || b.amount === undefined) return null;
+  const n = Number(b.amount);
+  if (!Number.isFinite(n)) return null;
+  if (b.side === 'credit') return -n;
+  return n;
+}
+
 const connectorFileSchema = z.object({
   company: z.string().min(1).max(200),
   complete: z.boolean().optional(),
+  asOf: isoDate.optional(),
   groups: z.array(z.object({ name: z.string().min(1), tallyGuid: z.string().min(1), parent: z.string().nullable().optional() })),
   ledgers: z.array(z.object({
     name: z.string().min(1), tallyGuid: z.string().min(1), parent: z.string().nullable().optional(),
     incomeTaxNumber: z.string().nullable().optional(), aliases: z.array(z.string()).optional(),
+    closingBalance: connectorBalance,
   })),
+  bills: z.array(z.object({
+    ledgerName: z.string().min(1), reference: z.string().min(1), billDate: isoDate, dueDate: isoDate,
+    isAdvance: z.boolean().nullable().optional(), closingBalance: connectorBalance,
+  })).optional(),
 });
 
 /** Convert a file made from the connector's group and ledger records into a TallySnapshot. */
@@ -82,8 +117,10 @@ export function snapshotFromConnectorFile(raw: unknown): { ok: true; snapshot: T
     snapshot: {
       company: f.company,
       complete: f.complete === true,
+      asOf: f.asOf,
       groups: f.groups.map((g) => ({ guid: g.tallyGuid, name: g.name, parent: g.parent ?? null })),
-      ledgers: f.ledgers.map((l) => ({ guid: l.tallyGuid, name: l.name, parent: l.parent ?? null, incomeTaxNumber: l.incomeTaxNumber ?? null, aliases: l.aliases ?? [] })),
+      ledgers: f.ledgers.map((l) => ({ guid: l.tallyGuid, name: l.name, parent: l.parent ?? null, incomeTaxNumber: l.incomeTaxNumber ?? null, aliases: l.aliases ?? [], closingBalance: signed(l.closingBalance) })),
+      bills: f.bills?.map((b) => ({ ledgerName: b.ledgerName, reference: b.reference, billDate: b.billDate, dueDate: b.dueDate, isAdvance: b.isAdvance === true, amount: signed(b.closingBalance) ?? 0 })),
     },
   };
 }

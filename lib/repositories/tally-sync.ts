@@ -15,6 +15,19 @@ export interface LedgerUpsert {
   pan: string | null;
   aliases: string[];
   last_seen_at: string;
+  /** Signed rupees; positive = the client owes the firm. */
+  closing_balance: number | null;
+  balance_as_of: string | null;
+}
+
+export interface BillUpsert {
+  ledger_guid: string;
+  reference: string;
+  bill_date: string;
+  due_date: string;
+  is_advance: boolean;
+  amount: number;
+  last_seen_at: string;
 }
 
 export interface GroupUpsert {
@@ -92,13 +105,30 @@ export async function markMissing(seenLedgerGuids: string[], seenGroupGuids: str
   return missL.length;
 }
 
-export async function recordRun(run: { performedBy: string; source: 'upload' | 'live'; company: string; ledgerCount: number; groupCount: number; complete: boolean }): Promise<void> {
+export async function recordRun(run: { performedBy: string; source: 'upload' | 'live'; company: string; ledgerCount: number; groupCount: number; complete: boolean; asOf?: string | null; billCount?: number | null }): Promise<void> {
   const sb = createClient();
   const { error } = await sb.from('tally_sync_runs').insert({
     performed_by: run.performedBy, source: run.source, company: run.company,
     ledger_count: run.ledgerCount, group_count: run.groupCount, complete: run.complete,
+    as_of: run.asOf ?? null, bill_count: run.billCount ?? null,
   });
   if (error) throw error;
+}
+
+export async function upsertBills(rows: BillUpsert[]): Promise<void> {
+  const sb = createClient();
+  for (const part of chunkArray(rows, 500)) {
+    const { error } = await sb.from('tally_bills').upsert(part, { onConflict: 'ledger_guid,reference' });
+    if (error) throw error;
+  }
+}
+
+/** Remove every bill not refreshed by the sync that started at `syncStartedAt`. Returns how many were removed. */
+export async function deleteUnseenBills(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { data, error } = await sb.from('tally_bills').delete().lt('last_seen_at', syncStartedAt).select('id');
+  if (error) throw error;
+  return data?.length ?? 0;
 }
 
 export async function getLastRun(): Promise<{ performedAt: string; company: string } | null> {

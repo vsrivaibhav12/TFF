@@ -93,12 +93,32 @@ export function makeTallySyncService({ repo, audit }: TallySyncDeps) {
     await repo.upsertLedgers(ledgers.map((l) => ({
       guid: l.guid, name: l.name, group_name: l.parent === ROOT_GROUP ? null : l.parent, pan: extractPan(l.incomeTaxNumber, l.aliases),
       aliases: l.aliases, last_seen_at: now,
+      closing_balance: l.closingBalance ?? null, balance_as_of: snapshot.asOf ?? null,
     })));
+
+    // Pending bills. Ledger names are unique in Tally, so a bill finds its ledger by name.
+    let billsStored = 0, billsSkipped = 0, billsRemoved = 0;
+    if (snapshot.bills) {
+      const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
+      const rows: Array<{ ledger_guid: string; reference: string; bill_date: string; due_date: string; is_advance: boolean; amount: number; last_seen_at: string }> = [];
+      for (const b of snapshot.bills) {
+        const guid = guidByName.get(b.ledgerName);
+        if (!guid) { billsSkipped += 1; continue; }
+        rows.push({ ledger_guid: guid, reference: b.reference, bill_date: b.billDate, due_date: b.dueDate, is_advance: b.isAdvance, amount: b.amount, last_seen_at: now });
+      }
+      await repo.upsertBills(rows);
+      billsStored = rows.length;
+      // Bills that are no longer pending were paid or adjusted. Only a complete snapshot may say so.
+      if (snapshot.complete) billsRemoved = await repo.deleteUnseenBills(now);
+    }
 
     let markedMissing = 0;
     if (gate.ok) markedMissing = await repo.markMissing(ledgers.map((l) => l.guid), groups.map((g) => g.guid));
-    await repo.recordRun({ performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length, complete: snapshot.complete });
-    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason };
+    await repo.recordRun({
+      performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length,
+      complete: snapshot.complete, asOf: snapshot.asOf ?? null, billCount: snapshot.bills ? billsStored : null,
+    });
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved };
   }
 
   async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {

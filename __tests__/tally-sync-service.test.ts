@@ -35,6 +35,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     setLedgerIgnored: rec('setLedgerIgnored'), createClientFromLedger: rec('createClientFromLedger', 'new-client'),
     archiveClients: rec('archiveClients'), setNotBilledReason: rec('setNotBilledReason'),
     upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
+    upsertBills: rec('upsertBills'), deleteUnseenBills: rec('deleteUnseenBills', 2),
     findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
   };
   const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); } };
@@ -142,6 +143,48 @@ describe('bulk link and bulk group', () => {
     assert.equal(calls.listGroups.length, 1);
     assert.equal(calls.listClientGroups.length, 1);
     assert.equal(calls.setClientGroup.length, 2);
+  });
+});
+
+describe('balances and bills', () => {
+  const withBills = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
+    asOf: '2026-11-28',
+    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [], closingBalance: 5900 }],
+    bills: [{ ledgerName: 'Kumar K_Velan', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
+    ...over,
+  });
+  test('stores each ledger balance with its as-of date', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await svc.ingestSnapshot(admin, withBills(), 'upload');
+    const row = calls.upsertLedgers[0][0][0];
+    assert.equal(row.closing_balance, 5900);
+    assert.equal(row.balance_as_of, '2026-11-28');
+  });
+  test('stores bills against the matching ledger and removes bills that are no longer pending (complete snapshot)', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, withBills(), 'upload');
+    assert.deepEqual(calls.upsertBills[0][0].map((b: any) => [b.ledger_guid, b.reference, b.amount]), [['l1', 'PRJ001', 5900]]);
+    assert.equal(calls.deleteUnseenBills.length, 1);
+    assert.equal(r.billsStored, 1);
+    assert.equal(r.billsRemoved, 2);
+  });
+  test('an incomplete snapshot stores bills but never removes any', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await svc.ingestSnapshot(admin, withBills({ complete: false }), 'upload');
+    assert.equal(calls.upsertBills.length, 1);
+    assert.equal(calls.deleteUnseenBills, undefined);
+  });
+  test('a snapshot without bills leaves the stored bills alone', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    await svc.ingestSnapshot(admin, withBills({ bills: undefined }), 'upload');
+    assert.equal(calls.upsertBills, undefined);
+    assert.equal(calls.deleteUnseenBills, undefined);
+  });
+  test('a bill on a ledger that is not in the snapshot is skipped and counted', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, withBills({ bills: [{ ledgerName: 'Nobody', reference: 'X', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 1 }] }), 'upload');
+    assert.equal(r.billsSkipped, 1);
+    assert.equal(calls.upsertBills?.[0]?.[0]?.length ?? 0, 0);
   });
 });
 

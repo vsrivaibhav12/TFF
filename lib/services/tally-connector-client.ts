@@ -16,8 +16,10 @@ export class ConnectorError extends Error {
 
 interface FetchResult { data?: unknown; report?: { recordsReturned?: number; countMatch?: boolean | null } }
 
-export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetch } = {}): Promise<TallySnapshot> {
+export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetch; today?: string } = {}): Promise<TallySnapshot> {
   const doFetch = opts.fetchImpl ?? fetch;
+  // Balances and pending bills are as of today in India.
+  const asOf = opts.today ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   async function call(path: string, init?: RequestInit): Promise<any> {
     let response: Response;
@@ -46,17 +48,18 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
   }
   const company = list[0].name;
 
-  const fetchResource = (resource: 'groups' | 'ledgers'): Promise<FetchResult> => call('/api/v1/fetch', {
+  const fetchResource = (resource: 'groups' | 'ledgers' | 'pendingBills'): Promise<FetchResult> => call('/api/v1/fetch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ resource, company, filters: {} }),
+    body: JSON.stringify({ resource, company, asOf, filters: {} }),
   });
   const groups = await fetchResource('groups');
   const ledgers = await fetchResource('ledgers');
+  const bills = await fetchResource('pendingBills');
 
   const clean = (r: FetchResult) => Array.isArray(r.data) && r.report?.recordsReturned === r.data.length && r.report?.countMatch !== false;
 
-  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers), groups: groups.data, ledgers: ledgers.data });
+  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers) && clean(bills), asOf, groups: groups.data, ledgers: ledgers.data, bills: bills.data });
   if (!converted.ok) throw new ConnectorError('BAD_DATA', `The connector sent data TFF could not read: ${converted.error}`);
   return converted.snapshot;
 }

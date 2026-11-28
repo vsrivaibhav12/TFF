@@ -26,7 +26,7 @@ export function SnapshotUpload({ needsConfirm }: { needsConfirm: boolean }) {
       const result = await (source === 'live' ? syncTallySnapshotAction : uploadTallySnapshotAction)({ snapshot, confirmedCompany });
       if (!result.success) { toast.error(result.error); return; }
       const d = result.data;
-      toast.success(`Loaded ${d.ledgers} ledgers and ${d.groups} groups`);
+      toast.success(`Loaded ${d.ledgers} ledgers, ${d.groups} groups and ${d.billsStored} pending bills`);
       if (d.missingSkippedReason) toast.message(`Missing ledgers were not checked. ${d.missingSkippedReason}`);
       router.refresh();
     } finally {

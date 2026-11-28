@@ -44,6 +44,9 @@ export const ALL_CAPABILITIES = [
   'manage_custom_fields',
   'manage_labels',
 
+  // Collections (money owed to the firm, from Tally)
+  'collections.view',
+
   // Work tracking
   'workdone.manage',
   'view_workdone_reports',
@@ -259,6 +262,14 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     description: 'View audit logs, capability history, and data changes.',
     persona: 'supervisory',
     category: 'Audit',
+  },
+
+  // Collections
+  'collections.view': {
+    label: 'View outstanding',
+    description: 'See what clients owe, ageing and open bills from Tally, for the clients you can already see.',
+    persona: 'daily',
+    category: 'Collections',
   },
 
   // Billing / settings
