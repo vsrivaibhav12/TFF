@@ -8,6 +8,7 @@ const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf-8');
 const PAGES = [
   'components/shell/pages/collections-page.tsx',
   'components/shell/pages/collections-client-page.tsx',
+  'components/shell/pages/collections-followups-page.tsx',
 ];
 
 describe('collections pages', () => {
@@ -40,5 +41,26 @@ describe('collections pages', () => {
     assert.match(sql, /can_view_collections/);
     assert.match(sql, /collections\.view/);
     assert.match(sql, /team_client_assignment/);
+  });
+});
+
+describe('follow-up case panel', () => {
+  it('the case panel has no emoji, no exclamation marks and no native pop-ups', () => {
+    const src = read('components/collections/CasePanel.tsx');
+    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+    assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
+    assert.doesNotMatch(src, /window\.(confirm|alert|prompt)/);
+  });
+  it('manage controls only show when the person holds collections.manage', () => {
+    const page = read('components/shell/pages/collections-client-page.tsx');
+    assert.match(page, /hasCapability\(me, 'collections\.manage'\)/);
+    assert.match(read('components/collections/CasePanel.tsx'), /canManage/);
+  });
+  it('the followups migration makes attempts append-only and scopes case access to the client', () => {
+    const sql = read('db/migrations/2026-11-29-collections-followups.sql');
+    assert.doesNotMatch(sql, /create policy collection_attempts_(update|delete)/);
+    assert.match(sql, /grant select, insert on table public\.collection_attempts/);
+    assert.match(sql, /can_manage_collections\(client_id\)/);
+    assert.match(sql, /idx_collection_cases_one_open_per_client/);
   });
 });

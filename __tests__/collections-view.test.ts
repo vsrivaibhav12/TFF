@@ -53,3 +53,25 @@ describe('buildOutstanding', () => {
     assert.equal(r.totals.owed, 10);
   });
 });
+
+import { clientsFullyPaid } from '../lib/services/collections-view';
+
+describe('clientsFullyPaid', () => {
+  const asOf2 = '2026-11-28';
+  test('a client is paid only when every linked ledger has a known zero balance and no open bills', () => {
+    const paid = clientsFullyPaid({
+      asOf: asOf2,
+      ledgers: [ledger('l1', 'c1', 0), ledger('l2', 'c2', 500), ledger('l3', 'c3', null), ledger('l4', 'c4', 0)],
+      bills: [bill('l2', 'B', '2026-11-01', 500), bill('l4', 'X', '2026-11-01', 90)],
+    });
+    assert.deepEqual([...paid], ['c1']);
+  });
+  test('a client with a credit balance only is not treated as paid', () => {
+    const paid = clientsFullyPaid({ asOf: asOf2, ledgers: [ledger('l1', 'c1', -200)], bills: [bill('l1', 'ADV', '2026-06-01', -200, true)] });
+    assert.equal(paid.has('c1'), false);
+  });
+  test('a client with several ledgers is paid only when all of them are', () => {
+    const paid = clientsFullyPaid({ asOf: asOf2, ledgers: [ledger('l1', 'c1', 0), ledger('l2', 'c1', 100)], bills: [bill('l2', 'B', '2026-11-01', 100)] });
+    assert.equal(paid.has('c1'), false);
+  });
+});

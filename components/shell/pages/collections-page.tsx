@@ -61,7 +61,11 @@ export default async function CollectionsPage({ rolePrefix, searchParams }: Prop
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Collections" subtitle={`What clients owe, from Tally. Balances as of ${formatDateIST(asOf)}.`} />
+      <PageHeader
+        title="Collections"
+        subtitle={`What clients owe, from Tally. Balances as of ${formatDateIST(asOf)}.`}
+        actions={<Link href={`${rolePrefix}/collections/follow-ups`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Follow-ups</Link>}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total owed" value={formatCurrencyINR(t.owed)} icon={<Wallet className="h-4 w-4" />} hint={`${t.clientsOwing} clients`} />

@@ -45,7 +45,7 @@ export const ALL_CAPABILITIES = [
   'manage_labels',
 
   // Collections (money owed to the firm, from Tally)
-  'collections.view',
+  'collections.view', 'collections.manage',
 
   // Work tracking
   'workdone.manage',
@@ -269,6 +269,13 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     label: 'View outstanding',
     description: 'See what clients owe, ageing and open bills from Tally, for the clients you can already see.',
     persona: 'daily',
+    category: 'Collections',
+  },
+
+  'collections.manage': {
+    label: 'Manage follow-ups',
+    description: 'Start follow-up cases on overdue clients, log calls and promises, reassign and close cases, for the clients you can already see.',
+    persona: 'supervisory',
     category: 'Collections',
   },
 

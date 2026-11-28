@@ -2,9 +2,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import { requireCapabilityOrRedirect, hasCapability } from '@/lib/auth/require-capability';
 import { parseParams, IdParamSchema } from '@/lib/validation/params';
 import { loadOutstandingInputs } from '@/lib/repositories/collections';
+import { getOpenCaseForClient, listAttempts } from '@/lib/repositories/collection-cases';
+import { listTeamUsers } from '@/lib/repositories/clients';
+import { CasePanel } from '@/components/collections/CasePanel';
 import { buildOutstanding } from '@/lib/services/collections-view';
 import { AGE_BUCKETS, type AgeBucket } from '@/lib/services/collections-math';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
@@ -34,6 +37,13 @@ export default async function CollectionsClientPage({ params, rolePrefix }: Prop
   if (!client) notFound();
   const out = view.clients[0];
 
+  const [canManage, activeCase, staffRows] = await Promise.all([
+    hasCapability(me, 'collections.manage'),
+    getOpenCaseForClient(id),
+    listTeamUsers(),
+  ]);
+  const attempts = activeCase ? await listAttempts(activeCase.id) : [];
+
   return (
     <div className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-2">
@@ -45,6 +55,17 @@ export default async function CollectionsClientPage({ params, rolePrefix }: Prop
           <p className="tff-page-subtitle">{client.groupName ?? 'No group'}. Balances as of {formatDateIST(asOf)}.</p>
         </div>
       </div>
+
+      <CasePanel
+        clientId={id}
+        owed={out?.summary.owed ?? 0}
+        today={todayIST()}
+        currentUserId={me.id}
+        canManage={canManage}
+        staff={staffRows.map((s: any) => ({ id: s.id, name: s.full_name }))}
+        activeCase={activeCase}
+        attempts={attempts}
+      />
 
       {!out ? (
         <p className="py-10 text-center text-sm text-zinc-500">Nothing is owed by this client.</p>

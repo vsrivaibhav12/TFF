@@ -15,7 +15,7 @@ const snapshot = (over: Partial<TallySnapshot> = {}): TallySnapshot => ({
   ...over,
 });
 
-function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null } = {}) {
+function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null; hook?: (actor: any) => Promise<number> } = {}) {
   const calls: Record<string, any[][]> = {};
   const rec = (name: string, ret?: any) => async (...args: any[]) => { (calls[name] ??= []).push(args); return ret; };
   const audits: any[] = [];
@@ -38,7 +38,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     upsertBills: rec('upsertBills'), deleteUnseenBills: rec('deleteUnseenBills', 2),
     findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
   };
-  const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); } };
+  const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); }, afterBillsSynced: state.hook };
   return { svc: makeTallySyncService(deps), calls, audits };
 }
 
@@ -179,6 +179,23 @@ describe('balances and bills', () => {
     await svc.ingestSnapshot(admin, withBills({ bills: undefined }), 'upload');
     assert.equal(calls.upsertBills, undefined);
     assert.equal(calls.deleteUnseenBills, undefined);
+  });
+  test('after a complete snapshot with bills, cases for paid clients are closed through the hook', async () => {
+    const seen: any[] = [];
+    const { svc } = fake({ expected: 'SVMD & Associates', hook: async (a) => { seen.push(a); return 3; } });
+    const r = await svc.ingestSnapshot(admin, withBills(), 'upload');
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].id, 'u1');
+    assert.equal(r.casesClosed, 3);
+  });
+  test('an incomplete snapshot never closes cases, and no hook means no cases closed', async () => {
+    const seen: any[] = [];
+    const withHook = fake({ expected: 'SVMD & Associates', hook: async (a) => { seen.push(a); return 3; } });
+    const r1 = await withHook.svc.ingestSnapshot(admin, withBills({ complete: false }), 'upload');
+    assert.equal(seen.length, 0);
+    assert.equal(r1.casesClosed, 0);
+    const noHook = fake({ expected: 'SVMD & Associates' });
+    assert.equal((await noHook.svc.ingestSnapshot(admin, withBills(), 'upload')).casesClosed, 0);
   });
   test('a bill on a ledger that is not in the snapshot is skipped and counted', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates' });

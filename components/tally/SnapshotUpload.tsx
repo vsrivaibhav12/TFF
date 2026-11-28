@@ -27,6 +27,7 @@ export function SnapshotUpload({ needsConfirm }: { needsConfirm: boolean }) {
       if (!result.success) { toast.error(result.error); return; }
       const d = result.data;
       toast.success(`Loaded ${d.ledgers} ledgers, ${d.groups} groups and ${d.billsStored} pending bills`);
+      if (d.casesClosed > 0) toast.message(`${d.casesClosed} follow-up cases closed because the clients have paid`);
       if (d.missingSkippedReason) toast.message(`Missing ledgers were not checked. ${d.missingSkippedReason}`);
       router.refresh();
     } finally {

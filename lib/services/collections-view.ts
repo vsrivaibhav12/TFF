@@ -57,3 +57,23 @@ export function buildOutstanding(input: { asOf: string; clients: OutClient[]; le
   for (const k of AGE_BUCKETS) buckets[k] = round2(buckets[k]);
   return { clients, totals: { owed: round2(owed), credit: round2(credit), buckets, clientsOwing, notReconciling } };
 }
+
+/**
+ * Clients that Tally positively shows as fully paid: every linked ledger has a known zero balance,
+ * no open bills and no credit. A missing ledger or an unknown balance never counts as paid.
+ */
+export function clientsFullyPaid(input: { asOf: string; ledgers: OutLedger[]; bills: OutBill[] }): Set<string> {
+  const billsByLedger = new Map<string, BillIn[]>();
+  for (const b of input.bills) {
+    const list = billsByLedger.get(b.ledgerGuid) ?? [];
+    list.push({ reference: b.reference, billDate: b.billDate, dueDate: b.dueDate, amount: b.amount, isAdvance: b.isAdvance });
+    billsByLedger.set(b.ledgerGuid, list);
+  }
+  const verdict = new Map<string, boolean>();
+  for (const l of input.ledgers) {
+    const s = summarizeLedger(billsByLedger.get(l.guid) ?? [], l.closingBalance, input.asOf);
+    const paid = l.closingBalance !== null && s.owed === 0 && s.credit === 0 && s.reconciles === true;
+    verdict.set(l.clientId, (verdict.get(l.clientId) ?? true) && paid);
+  }
+  return new Set([...verdict].filter(([, paid]) => paid).map(([id]) => id));
+}

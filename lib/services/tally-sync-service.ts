@@ -7,6 +7,8 @@ import { tallySnapshotSchema, debtorLedgers, debtorGroups, canMarkMissing, type 
 export interface TallySyncDeps {
   repo: typeof Repo;
   audit: (entry: Pick<AuditEntry, 'action' | 'entity_type' | 'entity_id' | 'performed_by' | 'details'>) => Promise<void>;
+  /** Runs after a complete snapshot with bills was stored; returns how many follow-up cases it closed. */
+  afterBillsSynced?: (actor: Actor) => Promise<number>;
 }
 
 export interface Actor { id: string; is_prime_admin?: boolean | null }
@@ -22,7 +24,7 @@ function assertSuperAdmin(actor: Actor) {
   if (actor.is_prime_admin !== true) throw new ServiceError('Only a super admin can do this', 'FORBIDDEN');
 }
 
-export function makeTallySyncService({ repo, audit }: TallySyncDeps) {
+export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyncDeps) {
   async function ledgerOrThrow(guid: string) {
     const ledger = await repo.getLedger(guid);
     if (!ledger) throw new ServiceError('Ledger not found', 'NOT_FOUND');
@@ -112,13 +114,17 @@ export function makeTallySyncService({ repo, audit }: TallySyncDeps) {
       if (snapshot.complete) billsRemoved = await repo.deleteUnseenBills(now);
     }
 
+    // Cases for clients whose money has now arrived close themselves. Only after a complete picture.
+    let casesClosed = 0;
+    if (snapshot.bills && snapshot.complete && afterBillsSynced) casesClosed = await afterBillsSynced(actor);
+
     let markedMissing = 0;
     if (gate.ok) markedMissing = await repo.markMissing(ledgers.map((l) => l.guid), groups.map((g) => g.guid));
     await repo.recordRun({
       performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length,
       complete: snapshot.complete, asOf: snapshot.asOf ?? null, billCount: snapshot.bills ? billsStored : null,
     });
-    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved };
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, casesClosed };
   }
 
   async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {
