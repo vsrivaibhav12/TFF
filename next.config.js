@@ -50,7 +50,8 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline' fonts.googleapis.com",
               "font-src 'self' fonts.gstatic.com",
               "img-src 'self' data: blob: *.supabase.co",
-              "connect-src 'self' *.supabase.co *.supabase.in wss://*.supabase.co",
+              // http://127.0.0.1:4318 is the Tally connector on the office computer (read-only, loopback only).
+              "connect-src 'self' *.supabase.co *.supabase.in wss://*.supabase.co http://127.0.0.1:4318",
               "base-uri 'self'",
               "form-action 'self'",
               "frame-ancestors 'none'",

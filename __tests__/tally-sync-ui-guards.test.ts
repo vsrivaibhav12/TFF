@@ -54,4 +54,19 @@ describe('tally sync screen guards', () => {
     assert.match(src, /linkAllReadyAction/);
     assert.match(src, /acceptAllGroupsAction/);
   });
+  it('no pop-up dialogs: confirmations use the in-page dialog', () => {
+    for (const f of componentFiles()) assert.doesNotMatch(read(f), /window\.(confirm|alert|prompt)|[^.\w](confirm|alert|prompt)\(/, `${f} uses a native dialog`);
+    assert.match(read(`${COMPONENT_DIR}/SnapshotUpload.tsx`), /ConfirmDialog/);
+  });
+  it('Sync now: the portal may connect to the local connector and is not opened to everything', () => {
+    const line = read('next.config.js').split('\n').find((l) => l.includes('connect-src')) ?? '';
+    assert.ok(line.includes('http://127.0.0.1:4318'), 'connect-src allows the local connector');
+    assert.ok(!/connect-src[^"]*\s\*[\s"]/.test(line), 'connect-src is not opened to everything');
+  });
+  it('Sync now fetches through the connector client and hands the data only to the server action', () => {
+    const src = read(`${COMPONENT_DIR}/SnapshotUpload.tsx`);
+    assert.match(src, /fetchSnapshotFromConnector/);
+    assert.match(src, /Sync now/);
+    assert.doesNotMatch(src, /\bfetch\(/);
+  });
 });
