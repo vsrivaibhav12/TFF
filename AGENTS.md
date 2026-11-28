@@ -15,7 +15,7 @@ The portal is used by firm staff only:
 
 The `client` role was removed (database constraint is admin/team only; the client portal, the client portal, BizLens, vCFO, notices, hearings, queries, payroll, GST/TDS/IT filings, tax projections, insights and saved views were removed in Nov 2026 because they were never used; restore from git history if needed).
 
-Key functional modules: client management, task engine (with checklists), compliance calendar, document vault, credentials vault, DSC tracker, attendance/leave/approvals, work-done tracking, billing entities, reports, unified inbox.
+Key functional modules: client management, task engine (with checklists), compliance calendar, document vault, credentials vault, DSC tracker, attendance/leave/approvals, work-done tracking, billing entities, reports, unified inbox, Tally sync (super admin) and collections (balances, ageing, follow-up cases, analytics, unbilled work).
 
 Production target: `https://portal.fiscalfulcrum.in` deployed on Vercel (function region `icn1`, next to the Supabase database in ap-northeast-2).
 
@@ -310,7 +310,7 @@ RLS is the **primary access-control boundary**. Every new table gets RLS policie
 
 - The full schema is `db/baseline/2026-11-11-baseline.sql` (generated from the live database). Older schema, RLS and migration files are in `db/archive` for history only.
 - New changes: add a dated file to `db/migrations/` and apply it with `npm run db:apply-migration <file>`. See `db/README.md`.
-- Access rules can be checked at any time with `npm run db:rls-test` (read-only, always rolls back).
+- Access rules can be checked at any time with `npm run db:rls-test` (read-only, always rolls back). The Tally, collections and super-admin rules have their own check: `npm run db:collections-test` (add `-- --with-migrations` to prove the migrations before applying them).
 - Rate limits are stored in the database (`rate_limit_counters` + `check_rate_limit()`), so they hold across Vercel instances. Use `rateLimitByUser()` from `lib/rate-limit.ts` (it is async).
 
 ### Key Patterns
@@ -329,7 +329,7 @@ RLS is the **primary access-control boundary**. Every new table gets RLS policie
 - **Delegation**: the `compliance.generate_tasks` capability (create tasks from deadlines). Only a super admin (`is_prime_admin`) can grant or revoke it (`lib/auth/capability-grant.ts`).
 - **Completed tasks** can be corrected by admins only, for a fixed list of fields (`lib/services/task-modify-guard.ts`); every such edit is audited. Any new action that changes a task must call `canEditTaskFields`.
 - **Compliance tracking** reads tasks, not calendar events. A sub-service marked `is_compliance` (Services screen) is a compliance item; the home panel and the Compliance page group its tasks by due date, however the tasks were created (`lib/repositories/compliance-tasks.ts`, `lib/services/compliance-progress.ts`). The old `compliance_calendar_events` table and its nightly refresh were retired and the table is empty. A few older helpers still read it (the compliance column on the clients list); do not build new features on it.
-- **Migrations** are applied by hand with `npm run db:apply-migration`, in date order. Code that reads a new column fails until its migration is applied, so apply first, then deploy. No migrations are pending. The task list's tab counts come from one database function, `task_tab_counts` (`2026-11-15-task-tab-counts.sql`); the code falls back to separate counts if it is missing.
+- **Migrations** are applied by hand with `npm run db:apply-migration`, in date order. Code that reads a new column fails until its migration is applied, so apply first, then deploy. Pending, in this order (apply all before deploying the code): `2026-11-28-two-super-admins.sql` (already applied), `2026-11-29-super-admin-guard.sql`, `2026-11-29-capability-cleanup.sql`, `2026-11-29-collections-bills.sql`, `2026-11-29-collections-followups.sql`, `2026-11-29-collections-analytics.sql`, `2026-11-29-collections-invoices.sql`; then remove their tables from `PENDING_MIGRATIONS` in `__tests__/db-smoke.test.ts`. Prove them first with `npm run db:collections-test -- --with-migrations` (rolled back, nothing saved). The task list's tab counts come from one database function, `task_tab_counts` (`2026-11-15-task-tab-counts.sql`); the code falls back to separate counts if it is missing.
 
 ## Data access rules (read before writing queries)
 
@@ -456,3 +456,13 @@ ADMIN_SEED_EMAIL=admin@example.com
 - **Workflows / UX rules**: `WORKFLOWS.md`
 - **Schema**: `db/schema.sql` + `db/schema-additions.sql`
 - **Historical reasoning**: `memory/PRD.md`; older audits, plans and notes are in `memory/archive/`
+
+
+---
+
+## Tally and collections
+
+- **Tally sync** (`/admin/tally-sync`, super admin only, `is_prime_admin`): the Tally connector (`D:ToolsTally BridgeConnector`, read-only, runs on the Tally PC) feeds groups, ledgers, balances, pending bills and sales invoices into staging tables. Tally is the master for client names and groups; TFF follows it and nothing writes to Tally. Clients are linked to ledgers by PAN.
+- **Collections** (`/admin|team/collections`): outstanding and ageing from Tally's own bill-wise records, follow-up cases and an append-only log of attempts, analytics history, and the unbilled work report. Capabilities: `collections.view`, `collections.manage`, `collections.reports`. Staff only reach clients they can already see (row level security via `can_view_collections` and `can_manage_collections`).
+- Only a super admin can promote or demote admins, create admins or change who is a super admin (enforced in the action and by a database trigger). Admins pass every capability check, so never gate admin-only actions with a capability.
+- Every capability must be enforced somewhere in code; `__tests__/capability-gating.test.ts` fails on a dead one.

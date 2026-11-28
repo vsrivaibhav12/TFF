@@ -10,6 +10,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:seed-rollback": "tsx scripts/seed-rollback.ts",
     "db:rls-test": "tsx scripts/run-rls-tests.ts",
+    "db:collections-test": "tsx scripts/verify-collections-access.ts",
     "db:create-buckets": "tsx scripts/create-buckets.ts",
     "git:commit-and-push": "tsx scripts/git-commit-and-push.ts",
     "test": "node --import ./__tests__/setup.js --import tsx --test __tests__/*.test.ts",
