@@ -296,3 +296,19 @@ export async function deleteUnseenInvoices(syncStartedAt: string): Promise<numbe
   if (error) throw error;
   return data?.length ?? 0;
 }
+
+/** How many stored bills were not refreshed by the sync that started at `syncStartedAt`. */
+export async function countStaleBills(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { count, error } = await sb.from('tally_bills').select('id', { count: 'exact', head: true }).lt('last_seen_at', syncStartedAt);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** How many stored invoices were not refreshed by the sync that started at `syncStartedAt`. */
+export async function countStaleInvoices(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { count, error } = await sb.from('tally_invoices').select('guid', { count: 'exact', head: true }).lt('last_seen_at', syncStartedAt);
+  if (error) throw error;
+  return count ?? 0;
+}

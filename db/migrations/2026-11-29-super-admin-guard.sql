@@ -47,6 +47,12 @@ BEGIN
         RAISE EXCEPTION 'Only a super admin can change admin status' USING ERRCODE = '42501';
       END IF;
     END IF;
+    -- Only a super admin may deactivate, reactivate or soft-delete another admin (that is a demotion in effect).
+    IF OLD.role = 'admin' AND (NEW.is_active IS DISTINCT FROM OLD.is_active OR NEW.is_deleted IS DISTINCT FROM OLD.is_deleted) THEN
+      IF NOT public.current_user_is_prime_admin() THEN
+        RAISE EXCEPTION 'Only a super admin can disable or remove an admin' USING ERRCODE = '42501';
+      END IF;
+    END IF;
     RETURN NEW;
   END IF;
 

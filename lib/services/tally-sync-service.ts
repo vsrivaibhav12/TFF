@@ -24,6 +24,12 @@ function assertSuperAdmin(actor: Actor) {
   if (actor.is_prime_admin !== true) throw new ServiceError('Only a super admin can do this', 'FORBIDDEN');
 }
 
+/**
+ * Removing stored rows is the step that can hide real data, so a sync may not remove more than 20 rows or
+ * 10 percent of what is stored in one go. A bigger change is far more likely to be a bad read than a real one.
+ */
+const tooManyToRemove = (stale: number, kept: number) => stale > Math.max(20, Math.ceil((stale + kept) * 0.1));
+
 export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyncDeps) {
   async function ledgerOrThrow(guid: string) {
     const ledger = await repo.getLedger(guid);
@@ -100,6 +106,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
 
     // Pending bills. Ledger names are unique in Tally, so a bill finds its ledger by name.
     let billsStored = 0, billsSkipped = 0, billsRemoved = 0;
+    let billsDeleteSkippedReason: string | undefined;
     if (snapshot.bills) {
       const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
       const rows: Array<{ ledger_guid: string; reference: string; bill_date: string; due_date: string; is_advance: boolean; amount: number; last_seen_at: string }> = [];
@@ -111,11 +118,18 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       await repo.upsertBills(rows);
       billsStored = rows.length;
       // Bills that are no longer pending were paid or adjusted. Only a complete snapshot may say so.
-      if (snapshot.complete) billsRemoved = await repo.deleteUnseenBills(now);
+      if (snapshot.complete) {
+        const stale = await repo.countStaleBills(now);
+        const emptyButOwed = rows.length === 0 && ledgers.some((l) => (l.closingBalance ?? 0) !== 0);
+        if (emptyButOwed) billsDeleteSkippedReason = 'The snapshot has no bills although ledgers still carry balances. Check that bill-wise details are on in Tally; stored bills were kept';
+        else if (tooManyToRemove(stale, rows.length)) billsDeleteSkippedReason = `This would remove ${stale} stored bills. Stored bills were kept; upload a fresh full snapshot if that is right`;
+        else billsRemoved = await repo.deleteUnseenBills(now);
+      }
     }
 
     // Sales invoices for the financial year. Same rule as bills: only a complete snapshot may remove any.
     let invoicesStored = 0, invoicesSkipped = 0;
+    let invoicesDeleteSkippedReason: string | undefined;
     if (snapshot.invoices) {
       const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
       const rows: Array<{ guid: string; ledger_guid: string; number: string; invoice_date: string; voucher_type: string; amount: number; last_seen_at: string }> = [];
@@ -126,12 +140,16 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       }
       await repo.upsertInvoices(rows);
       invoicesStored = rows.length;
-      if (snapshot.complete) await repo.deleteUnseenInvoices(now);
+      if (snapshot.complete) {
+        const stale = await repo.countStaleInvoices(now);
+        if (tooManyToRemove(stale, rows.length)) invoicesDeleteSkippedReason = `This would remove ${stale} stored invoices. Stored invoices were kept; upload a fresh full snapshot if that is right`;
+        else await repo.deleteUnseenInvoices(now);
+      }
     }
 
     // Cases for clients whose money has now arrived close themselves. Only after a complete picture.
     let casesClosed = 0;
-    if (snapshot.bills && snapshot.complete && afterBillsSynced) casesClosed = await afterBillsSynced(actor);
+    if (snapshot.bills && snapshot.complete && !billsDeleteSkippedReason && afterBillsSynced) casesClosed = await afterBillsSynced(actor);
 
     let markedMissing = 0;
     if (gate.ok) markedMissing = await repo.markMissing(ledgers.map((l) => l.guid), groups.map((g) => g.guid));
@@ -139,7 +157,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length,
       complete: snapshot.complete, asOf: snapshot.asOf ?? null, billCount: snapshot.bills ? billsStored : null,
     });
-    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, casesClosed, invoicesStored, invoicesSkipped };
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, billsDeleteSkippedReason, casesClosed, invoicesStored, invoicesSkipped, invoicesDeleteSkippedReason };
   }
 
   async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {

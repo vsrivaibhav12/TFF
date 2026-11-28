@@ -55,13 +55,21 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
   }
   const company = list[0].name;
 
-  const fetchResource = (resource: 'groups' | 'ledgers' | 'pendingBills' | 'voucherTypes'): Promise<FetchResult> => call('/api/v1/fetch', {
+  const fetchResource = (resource: 'groups' | 'ledgers' | 'pendingBills' | 'voucherTypes' | 'ledgerBalances', extra: Record<string, string> = {}): Promise<FetchResult> => call('/api/v1/fetch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ resource, company, asOf, filters: {} }),
+    body: JSON.stringify({ resource, company, asOf, filters: {}, ...extra }),
   });
   const groups = await fetchResource('groups');
   const ledgers = await fetchResource('ledgers');
+  // The ledger master's own balance is for the books period, not for the sync date. Balances as of the sync date
+  // come from ledgerBalances, so they and the pending bills describe the same day.
+  const balances = await fetchResource('ledgerBalances', { from: fyStart(asOf), to: asOf });
+  const balanceByGuid = new Map<string, unknown>();
+  for (const b of (Array.isArray(balances.data) ? balances.data : []) as Array<{ tallyGuid?: string; closingBalance?: unknown }>) {
+    if (b.tallyGuid) balanceByGuid.set(b.tallyGuid, b.closingBalance ?? null);
+  }
+  const datedLedgers = (Array.isArray(ledgers.data) ? ledgers.data : []).map((l: any) => ({ ...l, closingBalance: balanceByGuid.get(l.tallyGuid) ?? null }));
   const bills = await fetchResource('pendingBills');
 
   // Live sales invoices for the financial year, from Tally's own voucher list.
@@ -70,8 +78,15 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
   if (opts.includeInvoices !== false) {
     const types = await fetchResource('voucherTypes');
     const sales = new Set<string>();
-    for (const t of (Array.isArray(types.data) ? types.data : []) as Array<{ name: string; parent: string | null }>) {
-      if (t.name === 'Sales' || t.parent === 'Sales') sales.add(t.name);
+    // A voucher type is a sales type when walking up its parents reaches Sales (at any depth).
+    const typeList = (Array.isArray(types.data) ? types.data : []) as Array<{ name: string; parent: string | null }>;
+    const parentOf = new Map(typeList.map((t) => [t.name, t.parent]));
+    for (const t of typeList) {
+      let cur: string | null = t.name;
+      for (let hops = 0; cur && hops < 12; hops += 1) {
+        if (cur === 'Sales') { sales.add(t.name); break; }
+        cur = parentOf.get(cur) ?? null;
+      }
     }
     const text: string = await call('/api/v1/fetch', {
       method: 'POST',
@@ -99,7 +114,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
 
   const clean = (r: FetchResult) => Array.isArray(r.data) && r.report?.recordsReturned === r.data.length && r.report?.countMatch !== false;
 
-  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers) && clean(bills) && invoicesClean, asOf, groups: groups.data, ledgers: ledgers.data, bills: bills.data, invoices });
+  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers) && clean(balances) && clean(bills) && invoicesClean, asOf, groups: groups.data, ledgers: datedLedgers, bills: bills.data, invoices });
   if (!converted.ok) throw new ConnectorError('BAD_DATA', `The connector sent data TFF could not read: ${converted.error}`);
   return converted.snapshot;
 }

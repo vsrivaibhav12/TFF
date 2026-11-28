@@ -68,6 +68,8 @@ const body = `
   ${attempt('ordinary_admin_makes_super_admin', `UPDATE public.users_profile SET is_prime_admin = true WHERE id = adm`)}
   ${attempt('ordinary_admin_promotes', `UPDATE public.users_profile SET role = 'admin' WHERE id = tm`)}
   ${attempt('ordinary_admin_edits_profile', `UPDATE public.users_profile SET full_name = full_name WHERE id = tm`)}
+  ${attempt('ordinary_admin_disables_super_admin', `UPDATE public.users_profile SET is_active = false WHERE id = prime`)}
+  ${attempt('ordinary_admin_disables_team_member', `UPDATE public.users_profile SET is_active = is_active WHERE id = tm`)}
   ${back}
   ${asUser('prime')}
   ${attempt('super_admin_promotes', `UPDATE public.users_profile SET role = 'admin' WHERE id = tm`)}
@@ -99,10 +101,22 @@ const body = `
   ${attempt('attempt_as_someone_else', `INSERT INTO public.collection_attempts (case_id, performed_by, channel, outcome) SELECT id, prime, 'call', 'no_answer' FROM public.collection_cases WHERE client_id = c1`)}
   ${attempt('attempt_update', `UPDATE public.collection_attempts SET note = 'edited'`)}
   ${attempt('attempt_delete', `DELETE FROM public.collection_attempts`)}
+  ${attempt('case_amount_rewrite', `UPDATE public.collection_cases SET amount_at_open = 1 WHERE client_id = c1`)}
+  ${attempt('case_move_client', `UPDATE public.collection_cases SET client_id = c2 WHERE client_id = c1`)}
+  ${attempt('case_follow_up_change', `UPDATE public.collection_cases SET next_follow_up_date = current_date + 5 WHERE client_id = c1`)}
+  ${attempt('case_close_without_reason', `UPDATE public.collection_cases SET status = 'closed', closed_at = now() WHERE client_id = c1`)}
+  ${attempt('case_close_with_reason', `UPDATE public.collection_cases SET status = 'closed', closed_reason = 'paid', closed_at = now() WHERE client_id = c1`)}
+  ${attempt('closed_case_reopen', `UPDATE public.collection_cases SET status = 'open', closed_reason = NULL, closed_at = NULL WHERE client_id = c1`)}
+  ${attempt('closed_case_edit', `UPDATE public.collection_cases SET next_follow_up_date = current_date + 9 WHERE client_id = c1`)}
   ${back}
   -- the update and delete above must have changed nothing, not just raised no error
   SELECT count(*) INTO n FROM public.collection_attempts WHERE note = 'edited';
   res := res || 'attempts_edited_rows=' || n || ';';
+
+  -- an admin cannot delete a case and take its attempt log with it
+  ${asUser('prime')}
+  ${attempt('admin_deletes_case_with_attempts', `DELETE FROM public.collection_cases WHERE client_id = c1`)}
+  ${back}
 
   -- E. reports: history, invoices and every case need collections.reports
   ${asUser('tm')}
@@ -110,10 +124,14 @@ const body = `
   ${count('no_reports_history', 'collections_history')}
   ${back}
   INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c2, prime, prime);
+  -- from here the person holds reports only: no view, no manage, not assigned to c2
+  DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability IN ('collections.view', 'collections.manage');
   INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.reports', prime);
   ${asUser('tm')}
   ${count('reports_cases_all_clients', 'collection_cases')}
   ${count('reports_invoices', 'tally_invoices')}
+  ${count('reports_read_ledger_table', 'tally_ledgers')}
+  ${count('reports_ledger_links', 'tally_ledger_links')}
   ${back}
 `;
 
@@ -152,6 +170,8 @@ async function run(): Promise<void> {
     ordinary_admin_makes_super_admin: 'blocked',
     ordinary_admin_promotes: 'blocked',
     ordinary_admin_edits_profile: 'allowed',
+    ordinary_admin_disables_super_admin: 'blocked',
+    ordinary_admin_disables_team_member: 'allowed',
     super_admin_promotes: 'allowed',
     no_capability_ledgers: '0',
     no_capability_bills: '0',
@@ -165,9 +185,18 @@ async function run(): Promise<void> {
     attempt_insert: 'allowed',
     attempt_as_someone_else: 'blocked',
     attempts_edited_rows: '0',
+    case_amount_rewrite: 'blocked',
+    case_move_client: 'blocked',
+    case_follow_up_change: 'allowed',
+    case_close_without_reason: 'blocked',
+    case_close_with_reason: 'allowed',
+    closed_case_reopen: 'blocked',
+    closed_case_edit: 'blocked',
+    admin_deletes_case_with_attempts: 'blocked',
     history_insert: 'blocked',
     no_reports_history: '0',
     reports_invoices: '1',
+    reports_read_ledger_table: '0',
   };
   let failed = 0;
   for (const [k, want] of Object.entries(expected)) {
@@ -175,6 +204,12 @@ async function run(): Promise<void> {
     if (!ok) failed += 1;
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${k}: ${got[k] ?? 'missing'} (expected ${want})`);
   }
+  // Reports see every linked ledger through the narrow view (at least the two we made).
+  const links = Number(got['reports_ledger_links']);
+  const linksOk = Number.isFinite(links) && links >= 2;
+  if (!linksOk) failed += 1;
+  console.log(`${linksOk ? 'PASS' : 'FAIL'}  reports_ledger_links: ${got['reports_ledger_links'] ?? 'missing'} (expected at least 2)`);
+
   // Counts that depend on how many cases the live data already has: at least the two we made.
   const allCases = Number(got['reports_cases_all_clients']);
   const casesOk = Number.isFinite(allCases) && allCases >= 2;

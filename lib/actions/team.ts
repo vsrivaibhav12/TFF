@@ -41,6 +41,8 @@ export async function createTeamMemberAction(
       return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
     }
     const v = parsed.data;
+    // Admins pass every capability check, so only a super admin may create an admin account.
+    if (v.role === 'admin' && !me.is_prime_admin) return fail('Only a super admin can create an admin', 'FORBIDDEN');
     const sb = createServiceClient();
 
     // 1. Create auth user with admin-assigned password.
@@ -162,6 +164,11 @@ export async function toggleTeamMemberActiveAction(
       return fail('You cannot deactivate your own account', 'SELF');
     }
     const sb = createClient();
+    const { data: target } = await sb.from('users_profile').select('role, is_prime_admin').eq('id', parsed.data.user_id).maybeSingle();
+    if (!target) return fail('User not found', 'NOT_FOUND');
+    // Only a super admin may deactivate or reactivate an admin; nobody else can touch a super admin.
+    if (target.role === 'admin' && !me.is_prime_admin) return fail('Only a super admin can change an admin', 'FORBIDDEN');
+    if (target.is_prime_admin) return fail('A super admin cannot be deactivated here', 'PROTECTED');
     const { error } = await sb
       .from('users_profile')
       .update({ is_active: parsed.data.is_active })
@@ -205,11 +212,12 @@ export async function removeTeamMemberAction(
     const sb = createClient();
     const { data: profile } = await sb
       .from('users_profile')
-      .select('is_prime_admin, email')
+      .select('is_prime_admin, email, role')
       .eq('id', targetId)
       .maybeSingle();
 
     if (!profile) return fail('User not found', 'NOT_FOUND');
+    if ((profile as any).role === 'admin' && !me.is_prime_admin) return fail('Only a super admin can remove an admin', 'FORBIDDEN');
     if ((profile as any).is_prime_admin) {
       return fail('Super admins cannot be removed', 'PROTECTED');
     }

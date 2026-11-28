@@ -61,7 +61,10 @@ export function findUnbilled(input: {
     const base = { clientId: c.id, name: c.name, groupName: c.groupName, tasksCompleted: dates.length, lastCompleted, invoicesCount: invoices.length, lastInvoice, invoicedTotal };
 
     if (lastInvoice === null) {
-      rows.push({ ...base, flag: 'never_invoiced', tasksSinceLastInvoice: dates.length, daysSinceLastInvoice: null });
+      // Work that has only just been completed has not been waiting for an invoice yet. Without this, early in
+      // the financial year every client with a completed task would be listed.
+      const oldest = [...dates].sort()[0];
+      if (daysBetween(oldest, input.today) >= gap) rows.push({ ...base, flag: 'never_invoiced', tasksSinceLastInvoice: dates.length, daysSinceLastInvoice: null });
       continue;
     }
     const since = dates.filter((d) => d > lastInvoice).length;

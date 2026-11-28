@@ -34,7 +34,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 const snapshotInput = z.object({ snapshot: tallySnapshotSchema, confirmedCompany: z.string().max(200).optional() });
-type SnapshotResult = { ledgers: number; groups: number; markedMissing: number; missingSkippedReason?: string; billsStored: number; billsSkipped: number; billsRemoved: number; casesClosed: number; invoicesStored: number; invoicesSkipped: number };
+type SnapshotResult = { ledgers: number; groups: number; markedMissing: number; missingSkippedReason?: string; billsStored: number; billsSkipped: number; billsRemoved: number; casesClosed: number; invoicesStored: number; invoicesSkipped: number; billsDeleteSkippedReason?: string; invoicesDeleteSkippedReason?: string };
 
 export async function uploadTallySnapshotAction(input: unknown): Promise<ActionResult<SnapshotResult>> {
   const me = await requireRole(['admin']);

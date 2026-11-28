@@ -26,6 +26,11 @@ describe('findUnbilled', () => {
     assert.equal(r[0].tasksCompleted, 2);
     assert.equal(r[0].lastInvoice, null);
   });
+  test('review focus: recent work with no invoice yet is not flagged, so early in the financial year not everyone is listed', () => {
+    assert.deepEqual(run({ work: [work('c1', '2026-11-20')] }), []);
+    assert.equal(run({ work: [work('c1', '2026-11-20')], gapDays: 5 }).length, 1);
+    assert.equal(runDefaults({ work: [work('c1', '2026-09-01')] }).length, 0); // 88 days, under the 90 day default
+  });
   test('work completed after the last invoice, once the gap is long enough, is work_after_last_invoice', () => {
     const r = run({ work: [work('c1', '2026-09-10'), work('c1', '2026-10-05')], invoices: [inv('c1', '2026-08-20'), inv('c1', '2026-09-01', 2500)] });
     assert.equal(r[0].flag, 'work_after_last_invoice');

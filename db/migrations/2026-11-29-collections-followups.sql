@@ -54,7 +54,7 @@ create index if not exists idx_collection_cases_next on public.collection_cases 
 
 create table if not exists public.collection_attempts (
   id                  uuid primary key default gen_random_uuid(),
-  case_id             uuid not null references public.collection_cases(id) on delete cascade,
+  case_id             uuid not null references public.collection_cases(id) on delete restrict,
   performed_by        uuid not null references public.users_profile(id),
   performed_at        timestamptz not null default now(),
   channel             text not null check (channel in ('call', 'whatsapp', 'email', 'visit', 'other')),
@@ -74,6 +74,41 @@ grant select, insert, update, delete on table public.collection_cases to authent
 grant select, insert on table public.collection_attempts to authenticated;
 grant all on table public.collection_cases to service_role;
 grant all on table public.collection_attempts to service_role;
+
+-- A case row may only move forward: status, assignee, follow-up and promise fields. Its client, opening
+-- amount and creator never change, and a closed case never reopens or changes. Analytics read these
+-- columns, so they must not be rewritable. Service-role scripts (no signed-in user) are not restricted.
+create or replace function public.guard_collection_case_update()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  if old.status = 'closed' then
+    raise exception 'A closed case cannot be changed' using errcode = '42501';
+  end if;
+  if new.client_id IS DISTINCT FROM old.client_id
+     or new.amount_at_open IS DISTINCT FROM old.amount_at_open
+     or new.created_by IS DISTINCT FROM old.created_by
+     or new.created_at IS DISTINCT FROM old.created_at then
+    raise exception 'The client, opening amount and creator of a case cannot be changed' using errcode = '42501';
+  end if;
+  if new.status = 'closed' and new.closed_reason is null then
+    raise exception 'Say why the case is closed' using errcode = '23514';
+  end if;
+  if new.status <> 'closed' and (new.closed_reason is not null or new.closed_at is not null) then
+    raise exception 'Only a closed case has a closing reason' using errcode = '23514';
+  end if;
+  return new;
+end
+$$;
+
+drop trigger if exists trg_guard_collection_case_update on public.collection_cases;
+create trigger trg_guard_collection_case_update before update on public.collection_cases
+  for each row execute function public.guard_collection_case_update();
 
 drop policy if exists collection_cases_read on public.collection_cases;
 create policy collection_cases_read on public.collection_cases for select to authenticated

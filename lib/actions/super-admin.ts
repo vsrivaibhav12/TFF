@@ -26,7 +26,7 @@ export async function updateSuperAdminPassword(
   input: z.infer<typeof updateSuperAdminPasswordSchema>
 ): Promise<ActionResult<{ password: string; email: string }>> {
   try {
-    await requireRole('admin');
+    const me = await requireRole('admin');
 
     const parsed = updateSuperAdminPasswordSchema.safeParse(input);
     if (!parsed.success) {
@@ -34,6 +34,10 @@ export async function updateSuperAdminPassword(
     }
 
     const { email, password } = parsed.data;
+    // A super admin account can be reset only by that person. Otherwise any admin could take it over.
+    if (!me.is_prime_admin || me.email.toLowerCase() !== email.toLowerCase()) {
+      return fail('You can only change your own password here', 'FORBIDDEN');
+    }
     const adminInfo = SUPER_ADMINS.find((a) => a.email === email)!;
 
     const sr = createServiceClient();

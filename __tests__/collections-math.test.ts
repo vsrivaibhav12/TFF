@@ -27,19 +27,41 @@ describe('daysBetween and bucketFor', () => {
 
 describe('summarizeLedger', () => {
   const asOf = '2026-11-28';
-  test('splits owed from unapplied credit and ages only what is owed', () => {
+  test('applies unapplied credit to the oldest bills first, then ages what is still owed', () => {
     const s = summarizeLedger(
       [bill('A', '2026-11-30', 1000), bill('B', '2026-10-20', 2000), bill('ADV', '2026-05-01', -500, { isAdvance: true })],
       2500, asOf,
     );
-    assert.equal(s.owed, 3000);
-    assert.equal(s.credit, 500);
+    // 500 of credit clears part of the oldest bill (B, 2,000 -> 1,500). A is untouched.
+    assert.equal(s.grossOwed, 3000);
+    assert.equal(s.owed, 2500);
+    assert.equal(s.credit, 0);
     assert.equal(s.net, 2500);
     assert.equal(s.buckets.not_due, 1000);
-    assert.equal(s.buckets.d31_60, 2000);
+    assert.equal(s.buckets.d31_60, 1500);
     assert.equal(s.buckets.d1_30, 0);
     assert.equal(s.oldestOverdueDays, 39);
     assert.equal(s.billCount, 3);
+  });
+  test('review focus: an on-account receipt that matches an old bill leaves nothing owed and nothing overdue', () => {
+    const s = summarizeLedger([bill('OLD', '2026-05-01', 50000), bill('ONACC', '2026-06-01', -50000)], 0, asOf);
+    assert.equal(s.owed, 0);
+    assert.equal(s.credit, 0);
+    assert.equal(s.oldestOverdueDays, 0);
+    assert.equal(s.buckets.d90_plus, 0);
+    assert.equal(s.reconciles, true);
+  });
+  test('credit that exceeds every bill is kept as unapplied credit', () => {
+    const s = summarizeLedger([bill('A', '2026-11-01', 300), bill('ADV', '2026-06-01', -1000)], -700, asOf);
+    assert.equal(s.owed, 0);
+    assert.equal(s.credit, 700);
+    assert.equal(s.net, -700);
+  });
+  test('credit is applied to the oldest bill by due date, not the oldest by bill date', () => {
+    const s = summarizeLedger([bill('NEWDUE', '2026-11-20', 100), bill('OLDDUE', '2026-08-01', 100), bill('CR', '2026-05-01', -100)], 100, asOf);
+    assert.equal(s.bills.filter((b) => b.amount > 0).length, 2);
+    assert.equal(s.buckets.d90_plus, 0);
+    assert.equal(s.buckets.d1_30, 100);
   });
   test('reconciles when the open bills match the ledger balance to within a rupee, and says how far off it is when not', () => {
     assert.equal(summarizeLedger([bill('A', '2026-11-30', 1000)], 1000.4, asOf).reconciles, true);

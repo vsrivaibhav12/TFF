@@ -101,7 +101,7 @@ describe('unbilled work report', () => {
     const src = read(page);
     const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.reports')");
     assert.ok(gate > 0 && gate < src.indexOf('loadUnbilledInputs('));
-    assert.match(src, /me\.role !== 'admin'\) await requireCapabilityOrRedirect\(me, 'tasks\.view'\)/);
+    assert.match(src, /me\.role !== 'admin'\) \{[\s\S]*requireCapabilityOrRedirect\(me, 'tasks\.view'\)[\s\S]*requireCapabilityOrRedirect\(me, 'clients\.read\.all'\)/);
     for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/unbilled/page.tsx`), /rolePrefix="\/(admin|team)"/);
   });
   it('is described as a prompt to check, has no emoji or exclamation marks, and uses the shared money format', () => {
@@ -115,5 +115,24 @@ describe('unbilled work report', () => {
     const sql = read('db/migrations/2026-11-29-collections-invoices.sql');
     assert.match(sql, /tally_invoices_super_admin[\s\S]*current_user_is_prime_admin/);
     assert.match(sql, /tally_invoices_reports_read[\s\S]*collections\.reports/);
+  });
+});
+
+describe('review fixes in the migrations and reads', () => {
+  const followups = read('db/migrations/2026-11-29-collections-followups.sql');
+  const invoices = read('db/migrations/2026-11-29-collections-invoices.sql');
+  it('case rows cannot be rewritten or reopened, and an attempt log cannot be deleted through its case', () => {
+    assert.match(followups, /guard_collection_case_update/);
+    assert.match(followups, /A closed case cannot be changed/);
+    assert.match(followups, /amount_at_open IS DISTINCT FROM/i);
+    assert.match(followups, /references public\.collection_cases\(id\) on delete restrict/);
+    assert.doesNotMatch(followups, /on delete cascade/);
+  });
+  it('reports read ledger links through a narrow view, not the whole ledger table', () => {
+    assert.match(invoices, /create or replace view public\.tally_ledger_links/);
+    assert.doesNotMatch(invoices, /create policy tally_ledgers_reports_read/);
+    const view = invoices.slice(invoices.indexOf('create or replace view public.tally_ledger_links'));
+    assert.doesNotMatch(view.slice(0, view.indexOf(';')), /\bpan\b|aliases|ignored_reason/);
+    assert.match(read('lib/repositories/unbilled.ts'), /from\('tally_ledger_links'\)/);
   });
 });

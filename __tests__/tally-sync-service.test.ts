@@ -15,7 +15,7 @@ const snapshot = (over: Partial<TallySnapshot> = {}): TallySnapshot => ({
   ...over,
 });
 
-function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null; hook?: (actor: any) => Promise<number> } = {}) {
+function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null; hook?: (actor: any) => Promise<number>; staleBills?: number; staleInvoices?: number } = {}) {
   const calls: Record<string, any[][]> = {};
   const rec = (name: string, ret?: any) => async (...args: any[]) => { (calls[name] ??= []).push(args); return ret; };
   const audits: any[] = [];
@@ -37,6 +37,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
     upsertBills: rec('upsertBills'), deleteUnseenBills: rec('deleteUnseenBills', 2),
     upsertInvoices: rec('upsertInvoices'), deleteUnseenInvoices: rec('deleteUnseenInvoices', 4),
+    countStaleBills: async () => state.staleBills ?? 0, countStaleInvoices: async () => state.staleInvoices ?? 0,
     findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
   };
   const deps: TallySyncDeps = { repo, audit: async (e) => { audits.push(e); }, afterBillsSynced: state.hook };
@@ -310,5 +311,42 @@ describe('bulk accept', () => {
     assert.equal(r.done, 0);
     assert.equal(r.failed.length, 1);
     assert.equal(r.failed[0].clientId, 'c1');
+  });
+});
+
+describe('mass-removal guard for bills and invoices', () => {
+  const snap = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
+    asOf: '2026-11-28',
+    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 5900 }],
+    bills: [{ ledgerName: 'Kumar K_Velan', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
+    invoices: [{ guid: 'v1', number: 'G1', date: '2026-05-20', voucherType: 'GST', partyName: 'Kumar K_Velan', amount: 1180 }],
+    ...over,
+  });
+  test('a sync that would remove most stored bills removes none, says why, and does not close cases or write history', async () => {
+    const seen: any[] = [];
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 500, hook: async (a) => { seen.push(a); return 1; } });
+    const r = await svc.ingestSnapshot(admin, snap(), 'upload');
+    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.match(r.billsDeleteSkippedReason ?? '', /bills/i);
+    assert.equal(seen.length, 0);
+    assert.equal(r.casesClosed, 0);
+  });
+  test('a handful of paid bills (within 20, or 10 percent) is removed normally', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 15 });
+    const r = await svc.ingestSnapshot(admin, snap(), 'upload');
+    assert.equal(calls.deleteUnseenBills.length, 1);
+    assert.equal(r.billsDeleteSkippedReason, undefined);
+  });
+  test('an empty bill list while ledgers still carry balances is treated as a bad read, not as everything being paid', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 3 });
+    const r = await svc.ingestSnapshot(admin, snap({ bills: [] }), 'upload');
+    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.ok(r.billsDeleteSkippedReason);
+  });
+  test('invoices have the same guard', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleInvoices: 400 });
+    const r = await svc.ingestSnapshot(admin, snap(), 'upload');
+    assert.equal(calls.deleteUnseenInvoices, undefined);
+    assert.match(r.invoicesDeleteSkippedReason ?? '', /invoices/i);
   });
 });

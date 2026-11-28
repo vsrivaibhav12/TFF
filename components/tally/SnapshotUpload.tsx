@@ -26,8 +26,10 @@ export function SnapshotUpload({ needsConfirm }: { needsConfirm: boolean }) {
       const result = await (source === 'live' ? syncTallySnapshotAction : uploadTallySnapshotAction)({ snapshot, confirmedCompany });
       if (!result.success) { toast.error(result.error); return; }
       const d = result.data;
-      toast.success(`Loaded ${d.ledgers} ledgers, ${d.groups} groups and ${d.billsStored} pending bills and ${d.invoicesStored} invoices`);
+      toast.success(`Loaded ${d.ledgers} ledgers, ${d.groups} groups, ${d.billsStored} pending bills and ${d.invoicesStored} invoices`);
       if (d.casesClosed > 0) toast.message(`${d.casesClosed} follow-up cases closed because the clients have paid`);
+      if (d.billsDeleteSkippedReason) toast.message(d.billsDeleteSkippedReason);
+      if (d.invoicesDeleteSkippedReason) toast.message(d.invoicesDeleteSkippedReason);
       if (d.missingSkippedReason) toast.message(`Missing ledgers were not checked. ${d.missingSkippedReason}`);
       router.refresh();
     } finally {

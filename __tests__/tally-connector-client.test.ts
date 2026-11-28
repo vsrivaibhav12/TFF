@@ -23,6 +23,8 @@ function fakeFetch(handler: Handler) {
 const company = { name: 'SVMD & Associates', tallyGuid: 'c1' };
 const groupsBody = { data: [{ name: 'Office Clients', tallyGuid: 'g1', parent: 'Sundry Debtors' }], report: { recordsReturned: 1, countMatch: null } };
 const ledgersBody = { data: [{ name: 'A', tallyGuid: 'l1', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [], closingBalance: { amount: '5900', side: 'debit' } }], report: { recordsReturned: 1, countMatch: null } };
+// Balances as of the sync date differ from the ledger master's own (period) balance of 5,900 on purpose.
+const balancesBody = { data: [{ name: 'A', tallyGuid: 'l1', closingBalance: { amount: '6000', side: 'debit' } }], report: { recordsReturned: 1, countMatch: null } };
 const billsBody = { data: [{ ledgerName: 'A', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, closingBalance: { amount: '5900', side: 'debit' } }], report: { recordsReturned: 1, countMatch: null } };
 
 const voucherTypesBody = { data: [{ name: 'GST', parent: 'Sales' }, { name: 'Sales', parent: '' }, { name: 'Receipt', parent: 'Receipt' }], report: { recordsReturned: 3, countMatch: null } };
@@ -42,8 +44,48 @@ const ok: Handler = (path, init) => {
   const resource = JSON.parse(String(init?.body ?? '{}')).resource;
   if (resource === 'voucherTypes') return { body: voucherTypesBody };
   if (resource === 'vouchers') return { body: voucherLines() };
+  if (resource === 'ledgerBalances') return { body: balancesBody };
   return { body: resource === 'groups' ? groupsBody : resource === 'pendingBills' ? billsBody : ledgersBody };
 };
+
+describe('balances as of the sync date', () => {
+  test('ledger balances are asked for from the start of the financial year to the sync date', async () => {
+    const { impl, calls } = fakeFetch(ok);
+    await fetchSnapshotFromConnector({ fetchImpl: impl, today: '2026-11-28', includeInvoices: false });
+    const b = calls.map((c) => JSON.parse(String(c.init?.body ?? '{}'))).find((x) => x.resource === 'ledgerBalances');
+    assert.equal(b.from, '2026-04-01');
+    assert.equal(b.to, '2026-11-28');
+  });
+  test('a ledger with no dated balance gets an unknown balance, never the ledger master period balance', async () => {
+    const { impl } = fakeFetch((p, i) => (JSON.parse(String(i?.body ?? '{}')).resource === 'ledgerBalances' ? { body: { data: [], report: { recordsReturned: 0, countMatch: null } } } : ok(p, i)));
+    const s = await fetchSnapshotFromConnector({ fetchImpl: impl, today: '2026-11-28', includeInvoices: false });
+    assert.equal(s.ledgers[0].closingBalance, null);
+  });
+});
+
+describe('nested sales voucher types', () => {
+  test('a type under a type under Sales counts as sales; a loop in the parents does not hang', async () => {
+    const types = { data: [
+      { name: 'GST B2B', parent: 'Sales Local' }, { name: 'Sales Local', parent: 'Sales' }, { name: 'Sales', parent: '' },
+      { name: 'Loop A', parent: 'Loop B' }, { name: 'Loop B', parent: 'Loop A' }, { name: 'Receipt', parent: 'Receipt' },
+    ], report: { recordsReturned: 6, countMatch: null } };
+    const lines = [
+      JSON.stringify({ type: 'meta', data: {} }),
+      rec({ tallyGuid: 'v1', date: '2026-05-20', voucherType: 'GST B2B', voucherNumber: 'B1', partyName: 'A', amount: '900', isCancelled: false, isOptional: false }),
+      rec({ tallyGuid: 'v2', date: '2026-05-21', voucherType: 'Loop A', voucherNumber: 'L1', partyName: 'A', amount: '10', isCancelled: false, isOptional: false }),
+      JSON.stringify({ type: 'report', data: { recordsReturned: 2, countMatch: true } }),
+      JSON.stringify({ type: 'complete' }),
+    ].join('\n');
+    const { impl } = fakeFetch((p, i) => {
+      const resource = JSON.parse(String(i?.body ?? '{}')).resource;
+      if (resource === 'voucherTypes') return { body: types };
+      if (resource === 'vouchers') return { body: lines };
+      return ok(p, i);
+    });
+    const s = await fetchSnapshotFromConnector({ fetchImpl: impl, today: '2026-11-28' });
+    assert.deepEqual(s.invoices?.map((x) => x.guid), ['v1']);
+  });
+});
 
 describe('invoices', () => {
   test('an NDJSON stream that never says complete makes the whole snapshot incomplete', async () => {
@@ -55,7 +97,7 @@ describe('invoices', () => {
     const { impl, calls } = fakeFetch(ok);
     const s = await fetchSnapshotFromConnector({ fetchImpl: impl, today: '2026-11-28', includeInvoices: false });
     assert.equal(s.invoices, undefined);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   });
   test('invoices are asked for from the start of the financial year', async () => {
     const { impl, calls } = fakeFetch(ok);
@@ -74,12 +116,12 @@ describe('fetchSnapshotFromConnector', () => {
     assert.equal(s.complete, true);
     assert.equal(s.groups[0].guid, 'g1');
     assert.equal(s.ledgers[0].guid, 'l1');
-    assert.equal(s.ledgers[0].closingBalance, 5900);
+    assert.equal(s.ledgers[0].closingBalance, 6000); // the dated balance, not the master's period balance
     assert.equal(s.bills?.[0].amount, 5900);
     assert.equal(s.asOf, '2026-11-28');
     // Only live sales invoices: cancelled and optional vouchers and non-sales types are left out.
     assert.deepEqual(s.invoices, [{ guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'A', amount: 1180 }]);
-    assert.deepEqual(calls.map((c) => c.path), ['/api/v1/companies', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch']);
+    assert.deepEqual(calls.map((c) => c.path), ['/api/v1/companies', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch']);
     assert.equal(calls.every((c) => !c.init || c.init.method === 'POST' || c.init.method === undefined), true);
   });
   test('complete is false when a fetch reports a count mismatch or fewer records than it returned', async () => {

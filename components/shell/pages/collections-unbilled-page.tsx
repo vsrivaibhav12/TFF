@@ -26,8 +26,11 @@ const intParam = (v: string | undefined, fallback: number, max: number) => {
 export default async function CollectionsUnbilledPage({ rolePrefix, searchParams }: { rolePrefix: string; searchParams: { gap?: string; min?: string } }) {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'collections.reports');
-  // The report reads every client's tasks, so anyone who is not an admin also needs to see all tasks.
-  if (me.role !== 'admin') await requireCapabilityOrRedirect(me, 'tasks.view');
+  // The report reads every client's tasks, so anyone who is not an admin also needs to see all tasks and all clients.
+  if (me.role !== 'admin') {
+    await requireCapabilityOrRedirect(me, 'tasks.view');
+    await requireCapabilityOrRedirect(me, 'clients.read.all');
+  }
 
   const today = todayIST();
   const inputs = await loadUnbilledInputs(fyStart(today));
