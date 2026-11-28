@@ -63,6 +63,16 @@ describe('balances as of the sync date', () => {
   });
 });
 
+describe('unreachable connector message', () => {
+  test('names the page address and the allowedOrigins setting, because a blocked address looks like a network failure', async () => {
+    const { impl } = fakeFetch(() => new TypeError('Failed to fetch'));
+    await assert.rejects(
+      fetchSnapshotFromConnector({ fetchImpl: impl, origin: 'https://tff-example.vercel.app' }),
+      (e: any) => e.code === 'UNREACHABLE' && e.message.includes('https://tff-example.vercel.app') && e.message.includes('allowedOrigins'),
+    );
+  });
+});
+
 describe('nested sales voucher types', () => {
   test('a type under a type under Sales counts as sales; a loop in the parents does not hang', async () => {
     const types = { data: [

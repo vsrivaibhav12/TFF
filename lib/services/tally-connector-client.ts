@@ -22,8 +22,11 @@ function fyStart(date: string): string {
   return `${year}-04-01`;
 }
 
-export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetch; today?: string; includeInvoices?: boolean } = {}): Promise<TallySnapshot> {
+export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetch; today?: string; includeInvoices?: boolean; origin?: string } = {}): Promise<TallySnapshot> {
   const doFetch = opts.fetchImpl ?? fetch;
+  // The address of this page. The connector refuses addresses that are not in its allowedOrigins, and the
+  // browser then reports a plain network failure, so the message names the address to add.
+  const pageOrigin = opts.origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
   // Balances and pending bills are as of today in India.
   const asOf = opts.today ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -32,7 +35,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
     try {
       response = await doFetch(`${CONNECTOR_URL}${path}`, init);
     } catch {
-      throw new ConnectorError('UNREACHABLE', 'Could not reach the Tally connector on this computer. Start the connector, open Tally, and check that your browser allows this site to connect to local apps.');
+      throw new ConnectorError('UNREACHABLE', `Could not reach the Tally connector on this computer. Check that the connector is running and Tally is open. If it is, this page's address${pageOrigin ? ` (${pageOrigin})` : ''} may be missing from allowedOrigins in the connector's settings.json (restart the connector after adding it), or your browser blocked the connection to local apps.`);
     }
     let body: any = null;
     if (as === 'text' && response.ok) body = await response.text();
