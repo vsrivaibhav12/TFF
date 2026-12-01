@@ -54,22 +54,20 @@ Give access in **Team**, under each person's capabilities or in a role template.
 
 | Capability | What it allows |
 |---|---|
-| View outstanding (`collections.view`) | See what clients owe, ageing and open bills, for clients the person can already see |
-| Manage follow-ups (`collections.manage`) | Start cases, log calls and promises, reassign, close |
-| View collections reports (`collections.reports`) | Firm-wide analytics and the unbilled work report |
+| View outstanding (`collections.view`) | See outstanding bills and their history |
+| Manage billing (`collections.manage`) | Log bills sent, follow-ups, promises and payments received, assign bills |
 
-Staff only ever see the clients they are assigned to, unless they also have view-all access to clients. The unbilled work report also needs view-all access to clients and tasks for anyone who is not an admin.
+On the person's capabilities page, set which receivables they cover: all, chosen groups or chosen clients. They see nothing until one is set. Analytics and the unbilled work report are for super admins only.
 
 Only a super admin can create admins, promote or demote them, or reset a super admin password. A super admin can reset only their own.
 
 ## 5. Chasing overdue payments (staff with follow-up access)
 
-1. Open **Collections**. The list shows what each client owes, split by how overdue it is. Click a client to see every open bill.
-2. Open **Follow-ups**. The top shows existing cases, most urgent first: missed promises, follow-ups that are overdue, then today's. The bottom lists overdue clients with no case yet, with a priority.
-3. On a client's page click **Start follow-up**. Pick who looks after it and the date of the first follow-up.
-4. After each call, message or visit, use **Log a follow-up**: how you got in touch, what came of it, the next follow-up date, and a note. If the client promised to pay, add the promised date and amount.
-5. Use **My cases** on the Follow-ups page to see only yours.
-6. When a client has paid, the next sync closes the case. You can also close it yourself and say why.
+1. Open **Billing**. Switch between by client, by group and by bill. Click a client or a bill to open its window with every earlier follow-up, promise and payment.
+2. When you send a bill, log it. After each call, message or visit, log a follow-up with what came of it and the next date (a date is suggested: 3 days after the first chase, then 7, then 14, skipping Sundays). If the client promised to pay, add the date and amount.
+3. When money is received, record it on the bill. Part payments are fine: record each instalment. The next sync checks it against Tally and marks it confirmed, not in Tally yet (after 3 days) or mismatch.
+4. If Tally shows a bill paid and nobody recorded it, the bill carries a Payment received tag until you acknowledge it.
+5. Each morning you get a notification when bills assigned to you are due for a follow-up.
 
 Things to know:
 
@@ -77,9 +75,9 @@ Things to know:
 - **Check bills** on a client means the open bills do not add up to the Tally ledger balance, so ageing is not trusted for that ledger. Ask whoever keeps the books to look at it in Tally.
 - A logged follow-up cannot be edited or deleted. If you made a mistake, add another entry.
 
-## 6. Reports (people with report access)
+## 6. Reports (super admin)
 
-- **Analytics:** the amount owed, overdue and over 90 days across syncs, ageing by Tally group, how many promises were kept, and each person's results. The trend appears after syncs on two or more different days.
+- **Analytics (super admin):** the amount owed, overdue and over 90 days across syncs, ageing by Tally group, how many promises were kept, and each person's results. The trend appears after syncs on two or more different days.
 - **Unbilled work:** clients with completed work this financial year but no recent invoice in Tally. By default it lists clients whose last invoice is over 90 days old and who have at least 2 tasks since, plus clients with old work and no invoice at all. Change the two numbers at the top to look wider. It is a prompt to check, not a verdict: some clients are billed yearly.
 
 ## 7. If something is refused
