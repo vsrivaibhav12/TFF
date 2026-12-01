@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
+import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { listTasks, countTasksByStatus, countOverdueTasks, enrichTasksWithProgress } from '@/lib/repositories/tasks';
 import { listAccessibleClients } from '@/lib/repositories/clients';
 import { listLeaveRequests } from '@/lib/repositories/leave';
@@ -52,6 +53,8 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const canApprovePermission = me.role === 'admin' || approvalCaps.has('permission.approve');
   const canApproveAttendance = me.role === 'admin' || approvalCaps.has('attendance.approve');
   const canVerify = me.role === 'admin' || approvalCaps.has('verify_tasks');
+  const billingCaps = await hasCapabilities(me, ['collections.view', 'collections.manage']);
+  const billing = billingCaps.has('collections.view') || billingCaps.has('collections.manage') ? await getBillingHeadline() : null;
   const canSeeApprovals = canApproveLeave || canApprovePermission || canApproveAttendance || isManager;
 
   const reportIdsForHome = directReports.map((r) => r.id);
@@ -104,6 +107,9 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
               <span className="tff-pill tff-pill-good tff-pill-dot">All on track</span>
             )}
             <Link href="/team/tasks" className="tff-pill tff-pill-accent tff-pill-dot">{counts.pending ?? 0} pending</Link>
+            {billing && billing.followUpsDue > 0 && (
+              <Link href="/team/billing?tab=followups" className="tff-pill tff-pill-warn tff-pill-dot">{billing.followUpsDue} bill follow-up{billing.followUpsDue === 1 ? '' : 's'} due</Link>
+            )}
           </div>
           <TeamQuickActions />
         </div>

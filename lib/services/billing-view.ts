@@ -2,6 +2,7 @@
 import { bucketFor, daysBetween, type AgeBucket } from '@/lib/services/collections-math';
 import { followUpState, promiseBroken, CHANNELS, OUTCOMES, type DueState } from '@/lib/services/collections-cases';
 import { deriveStage, paidInTally, reconcileClaims, type BillFacts, type ClaimFact, type ClaimStatus, type PaidTag, type Stage, PAY_MODES } from '@/lib/services/billing-claims';
+import { CLAIM_EVENT_NOTE } from '@/lib/services/billing-reconcile';
 import type { EventRow } from '@/lib/repositories/billing';
 
 export interface BillInput {
@@ -205,7 +206,11 @@ export function describeEvent(e: EventRow): string {
     case 'acknowledge': return 'Payment seen in Tally acknowledged';
     case 'assign': return 'Assigned';
     case 'dispute': return 'Marked as disputed';
-    case 'system': return e.note ?? 'Update from Tally';
+    case 'system': {
+      const d = e.data as { kind?: string; amount?: number; to?: ClaimStatus };
+      if (d.kind === 'claim_check' && d.to && CLAIM_EVENT_NOTE[d.to]) return `Payment of ${num(d.amount)}: ${CLAIM_EVENT_NOTE[d.to]!.toLowerCase()}`;
+      return e.note ?? 'Update from Tally';
+    }
     default: return 'Note';
   }
 }

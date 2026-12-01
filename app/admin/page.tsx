@@ -5,6 +5,7 @@ import { listComplianceTasks } from '@/lib/repositories/compliance-tasks';
 import { listExpiringDsc } from '@/lib/repositories/dsc';
 import { DeadlineProgress, WorkloadBars } from '@/components/dashboard/home-widgets';
 import { getAdminHome } from '@/lib/services/home-service';
+import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { addDaysIso, formatInrCompact } from '@/lib/services/home-metrics';
 import Link from 'next/link';
 import {
@@ -53,11 +54,13 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
     dscExpiring,
     complianceTasks,
     home,
+    billing,
   ] = await Promise.all([
     getAdminDashboardData(),
     listExpiringDsc(90),
     listComplianceTasks(bounds.from < todayIST() ? bounds.from : todayIST(), bounds.to > addDaysIso(todayIST(), 14) ? bounds.to : addDaysIso(todayIST(), 14)),
     getAdminHome(),
+    getBillingHeadline(),
   ]);
 
   const inPeriod = complianceTasks.filter((t) => t.due_date >= bounds.from && t.due_date <= bounds.to);
@@ -147,11 +150,13 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
           tone="red"
         />
         <StatCard
-          label="Done, not yet billed"
-          value={formatInrCompact(home.unbilled.amount)}
-          hint={`${home.unbilled.count.toLocaleString('en-IN')} task${home.unbilled.count === 1 ? '' : 's'}`}
+          label={billing ? 'Outstanding bills' : 'Done, not yet billed'}
+          value={billing ? formatInrCompact(billing.open) : formatInrCompact(home.unbilled.amount)}
+          hint={billing
+            ? `${billing.followUpsDue} follow-up${billing.followUpsDue === 1 ? '' : 's'} due${billing.paymentReceived > 0 ? `, ${billing.paymentReceived} payment${billing.paymentReceived === 1 ? '' : 's'} to check` : ''}`
+            : `${home.unbilled.count.toLocaleString('en-IN')} task${home.unbilled.count === 1 ? '' : 's'}`}
           icon={<Wallet className="h-5 w-5" />}
-          href="/admin/reports/pending-billing"
+          href={billing ? '/admin/billing' : '/admin/reports/pending-billing'}
         />
         <StatCard
           label="Team present today"

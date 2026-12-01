@@ -5,6 +5,7 @@ import { BillingActions, NoteForm, type ActionClaim } from '@/components/billing
 import { Badge } from '@/components/ui/badge';
 import { listBillEvents, listClaims, listClientEvents, listEligibleAssignees } from '@/lib/repositories/billing';
 import { claimableAmount } from '@/lib/services/billing-claims';
+import { suggestNextFollowUp } from '@/lib/services/billing-followup';
 import type { BillItem } from '@/lib/services/billing-view';
 import { formatCurrencyINR, formatDateIST } from '@/lib/utils';
 
@@ -14,14 +15,6 @@ export const STAGE_LABEL: Record<BillItem['stage'], string> = {
 export const TAG_LABEL: Record<BillItem['tag'], string> = {
   none: '', payment_received: 'Payment received', claim_unposted: 'Not in Tally yet', claim_mismatch: 'Check with a super admin',
 };
-
-/** The next follow-up date to suggest: three days on, skipping Sunday. */
-export function suggestNextDate(today: string): string {
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 3);
-  if (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
 
 interface Props {
   items: BillItem[];
@@ -125,7 +118,7 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
           claimable={claimable}
           eligible={eligible}
           today={today}
-          suggestedNextDate={suggestNextDate(today)}
+          suggestedNextDate={suggestNextFollowUp({ today, dueDate: item.dueDate, followUpsSoFar: events.filter((e) => e.eventType === 'follow_up').length, typicalDelayDays: null })}
           canManage={canManage}
         />
 
