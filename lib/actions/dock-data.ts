@@ -147,8 +147,7 @@ export async function getClientDockData(id: string) {
 
 export async function getTeamMemberDockData(id: string) {
   try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'staff.manage');
+    const me = await requireRole(['admin']);
 
     const sb = createClient();
     const { data: user } = await sb

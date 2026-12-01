@@ -23,8 +23,7 @@ const definitionSchema = z.object({
 
 export async function createCustomFieldDefinitionAction(input: any): Promise<ActionResult<{ id: string }>> {
   try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'manage_custom_fields');
+    const me = await requireRole(['admin']);
     const parsed = definitionSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
@@ -43,8 +42,7 @@ export async function createCustomFieldDefinitionAction(input: any): Promise<Act
 
 export async function deleteCustomFieldDefinitionAction(id: string): Promise<ActionResult<void>> {
   try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'manage_custom_fields');
+    const me = await requireRole(['admin']);
     const sb = createClient();
     const { error } = await sb.from('task_custom_field_definitions').delete().eq('id', id);
     if (error) return fail(error.message, 'DB');

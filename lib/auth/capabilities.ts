@@ -8,6 +8,8 @@
  * - Removed dead capabilities with zero enforcement: documents.upload, documents.delete,
  *   labels.view, custom_fields.view, billing.view, compliance_rules.view, payroll.view
  * - Nov 2026: removed documents.view (never enforced) and promote_to_admin (only a super admin promotes or demotes admins)
+ * - Dec 2026: removed staff.manage, staff.grant_capabilities (only admins manage staff and grants: no screen or action ever let a team member use them),
+ *   compliance.view, compliance.enter, manage_compliance_rules (the old compliance calendar is retired) and manage_custom_fields (no screen)
  * - Nov 2026: removed capabilities for deleted modules (notices, hearings, queries, BizLens, vCFO, insights, payroll, client portal)
  * - tasks.view remains the read-all tasks capability (enforced in pages + RLS)
  */
@@ -19,9 +21,6 @@ export const ALL_CAPABILITIES = [
   // Services catalogue
   'services.view', 'services.manage', 'services.assign',
 
-  // Staff / roles
-  'staff.manage', 'staff.grant_capabilities',
-
   // Vault
   'dsc.view', 'dsc.manage',
   'credentials.view', 'credentials.manage',
@@ -30,7 +29,7 @@ export const ALL_CAPABILITIES = [
   'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign', 'tasks.complete', 'tasks.delete',
 
   // Compliance
-  'compliance.view', 'compliance.enter', 'compliance.generate_tasks',
+  'compliance.generate_tasks',
 
   // Payroll / HR / approvals
   'attendance.view_all', 'attendance.approve', 'leave.approve', 'permission.approve',
@@ -40,8 +39,6 @@ export const ALL_CAPABILITIES = [
 
   // Billing / settings
   'manage_billing_entities',
-  'manage_compliance_rules',
-  'manage_custom_fields',
   'manage_labels',
 
   // Collections (money owed to the firm, from Tally)
@@ -124,20 +121,6 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     category: 'Services',
   },
 
-  // Staff
-  'staff.manage': {
-    label: 'Manage staff',
-    description: 'Add, edit, deactivate, and manage staff accounts and basic profiles.',
-    persona: 'admin',
-    category: 'Staff',
-  },
-  'staff.grant_capabilities': {
-    label: 'Grant capabilities',
-    description: 'Assign or revoke capabilities for team members and apply role templates.',
-    persona: 'admin',
-    category: 'Staff',
-  },
-
   // Vault
   'dsc.view': {
     label: 'View DSC records',
@@ -203,27 +186,9 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
   },
 
   // Compliance, notices, hearings
-  'compliance.view': {
-    label: 'View compliance calendar',
-    description: 'View compliance events and filing deadlines.',
-    persona: 'supervisory',
-    category: 'Compliance',
-  },
-  'compliance.enter': {
-    label: 'Enter compliance data',
-    description: 'Record filing status, dates, and notes against compliance events.',
-    persona: 'supervisory',
-    category: 'Compliance',
-  },
   'compliance.generate_tasks': {
     label: 'Create tasks from deadlines',
     description: 'Create tasks for every linked client of a compliance deadline and assign them. Only a super admin can grant this.',
-    persona: 'supervisory',
-    category: 'Compliance',
-  },
-  'manage_compliance_rules': {
-    label: 'Manage compliance rules',
-    description: 'Create and edit compliance calendar rules and recurrence logic.',
     persona: 'supervisory',
     category: 'Compliance',
   },
@@ -283,12 +248,6 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
   'manage_billing_entities': {
     label: 'Manage billing entities',
     description: 'Manage billing organisations, GSTINs, and invoice entities.',
-    persona: 'supervisory',
-    category: 'Billing & Settings',
-  },
-  'manage_custom_fields': {
-    label: 'Manage custom fields',
-    description: 'Create and edit custom field definitions for tasks.',
     persona: 'supervisory',
     category: 'Billing & Settings',
   },

@@ -2,7 +2,6 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapability } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service-role';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
@@ -35,7 +34,6 @@ export async function createTeamMemberAction(
 ): Promise<ActionResult<{ user_id: string }>> {
   try {
     const me = await requireRole('admin');
-    await requireCapability(me, 'staff.manage');
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) {
       return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
@@ -107,7 +105,6 @@ export async function updateTeamMemberProfileAction(
 ): Promise<ActionResult<void>> {
   try {
     const me = await requireRole('admin');
-    await requireCapability(me, 'staff.manage');
     const parsed = updateProfileSchema.safeParse(input);
     if (!parsed.success) return fail('Invalid input', 'VALIDATION');
     const sb = createClient();
@@ -134,7 +131,6 @@ export async function updateTeamMemberManagerAction(
 ): Promise<ActionResult<void>> {
   try {
     const me = await requireRole('admin');
-    await requireCapability(me, 'staff.manage');
     const parsed = updateManagerSchema.safeParse(input);
     if (!parsed.success) return fail('Invalid input', 'VALIDATION');
     const sb = createClient();
@@ -157,7 +153,6 @@ export async function toggleTeamMemberActiveAction(
 ): Promise<ActionResult<void>> {
   try {
     const me = await requireRole('admin');
-    await requireCapability(me, 'staff.manage');
     const parsed = toggleActiveSchema.safeParse(input);
     if (!parsed.success) return fail('Invalid input', 'VALIDATION');
     if (parsed.data.user_id === me.id) {
@@ -200,7 +195,6 @@ export async function removeTeamMemberAction(
 ): Promise<ActionResult<void>> {
   try {
     const me = await requireRole('admin');
-    await requireCapability(me, 'staff.manage');
     const parsed = removeSchema.safeParse(input);
     if (!parsed.success) return fail('Invalid input', 'VALIDATION');
 

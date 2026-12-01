@@ -26,10 +26,39 @@ describe('capability list', () => {
       assert.ok(m && m.label && m.description && m.category, `${c} is missing details`);
     }
   });
-  it('every capability is enforced somewhere outside the definition file (no dead capabilities)', () => {
-    for (const c of ALL_CAPABILITIES) {
-      assert.ok(text.includes(`'${c}'`) || text.includes(`"${c}"`), `${c} is never checked anywhere`);
+  it('every capability is checked inside a real gate call, not merely named in a list (no dead capabilities)', () => {
+    const gated = new Set<string>();
+    for (const call of text.matchAll(/(?:requireCapability|hasCapability|hasCapabilities|hasAnyCapability|requireCapabilityOrRedirect|requireCapabilities)\(([\s\S]{0,300}?)\)/g)) {
+      for (const m of call[1].matchAll(/'([a-z_.]+)'/g)) gated.add(m[1]);
     }
+    for (const m of text.matchAll(/cap:\s*(\[[^\]]*\]|'[^']+')/g)) for (const x of m[1].matchAll(/'([a-z_.]+)'/g)) gated.add(x[1]);
+    for (const c of ALL_CAPABILITIES) assert.ok(gated.has(c), `${c} is never checked by a gate, so granting it changes nothing`);
+  });
+  it('no admin-only action also checks a capability: admins pass every capability check, so it would protect nothing and mislead', () => {
+    for (const f of sources.filter((s) => s.startsWith('lib/actions/'))) {
+      for (const part of read(f).split(/\nexport async function /).slice(1)) {
+        const adminOnly = /requireRole\(\s*(?:\[\s*'admin'\s*\]|'admin')\s*\)/.test(part) && !/requireRole\(\s*\[[^\]]*'team'/.test(part);
+        if (adminOnly) assert.doesNotMatch(part, /requireCapability\(me,/, `${f}: ${part.split('(')[0]} is admin-only but checks a capability`);
+      }
+    }
+  });
+  it('the retired capabilities stay gone', () => {
+    const list: readonly string[] = ALL_CAPABILITIES;
+    for (const c of ['staff.manage', 'staff.grant_capabilities', 'compliance.view', 'compliance.enter', 'manage_compliance_rules', 'manage_custom_fields']) {
+      assert.ok(!list.includes(c), `${c} has no screen or action a team member can use`);
+    }
+  });
+  it('the capability hardening migration closes the database gaps', () => {
+    const sql = read('db/migrations/2026-12-02-capability-hardening.sql');
+    assert.match(sql, /drop policy if exists staff_caps_team_grant/);
+    assert.match(sql, /drop policy if exists users_profile_team_manage/);
+    assert.match(sql, /create policy attendance_own_view[\s\S]*current_user_role\(\)\) = 'admin'/);
+    assert.doesNotMatch(sql, /'team'/, 'attendance must not be opened to every team member again');
+  });
+  it('the capability save action checks that each write changed a row', () => {
+    const src = read('lib/actions/staff-capabilities.ts');
+    assert.ok((src.match(/\.select\('id'\)/g) ?? []).length >= 4);
+    assert.doesNotMatch(src, /setUserCapabilitiesAction/);
   });
   it('every capability named in the navigation map exists', () => {
     const known = new Set<string>(ALL_CAPABILITIES);
@@ -70,5 +99,11 @@ describe('billing settings gating matches the capability', () => {
       if (!p.includes(`requireCapability(me, 'manage_billing_entities')`)) continue;
       assert.match(p, /requireRole\(\['admin', 'team'\]\)/, `${p.split('(')[0]} blocks team members who hold the capability`);
     }
+  });
+});
+
+describe('command palette shortcuts', () => {
+  it('no shortcut points at the removed GST module', () => {
+    assert.doesNotMatch(read('lib/cmdk/natural-language.ts'), /\/gst`/);
   });
 });

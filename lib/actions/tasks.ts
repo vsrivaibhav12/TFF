@@ -256,7 +256,7 @@ export async function updateTaskLabelsAction(taskId: string, labels: string[]): 
 export async function updateTaskCustomFieldsAction(taskId: string, fields: Record<string, unknown>): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'manage_custom_fields');
+    await requireCapability(me, 'tasks.edit');
     const task = await taskRepo.getTask(taskId);
     if (!task) return fail('Task not found', 'NOT_FOUND');
     const check = canEditTaskFields(task, ['custom_fields'], { isAdmin: me.role === 'admin' });

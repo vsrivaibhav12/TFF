@@ -80,7 +80,6 @@ export function parseNaturalLanguage(
       inbox: `${basePath}/inbox`,
       clients: `${basePath}/clients`,
       tasks: `${basePath}/tasks`,
-      gst: `${basePath}/gst`,
       billing: `${basePath}/billing`,
       attendance: `${basePath}/attendance`,
       leave: `${basePath}/leave`,

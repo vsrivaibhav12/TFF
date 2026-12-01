@@ -16,13 +16,12 @@ export const NAV_CAPABILITY_MAP: Record<string, string | string[]> = {
   // Admin-delegated pages (shown in team sidebar when granted)
   '/admin/dsc': ['dsc.view', 'dsc.manage'],
   '/admin/credentials': ['credentials.view', 'credentials.manage'],
-  '/admin/compliance': ['compliance.view', 'compliance.enter', 'manage_compliance_rules', 'compliance.generate_tasks'],
+  '/admin/compliance': ['compliance.generate_tasks'],
   '/admin/billing': ['collections.view', 'collections.manage'],
   '/admin/services': ['services.view', 'services.manage'],
-  '/admin/team': 'staff.manage',
   '/admin/reports': ['view_workdone_reports', 'audit.view', 'attendance.view_all'],
   '/admin/audit': 'audit.view',
-  '/admin/settings': ['staff.manage', 'manage_custom_fields', 'manage_compliance_rules', 'manage_billing_entities'],
+  '/admin/settings': ['manage_labels', 'manage_billing_entities', 'services.manage'],
   '/admin/work-done': ['workdone.manage', 'view_workdone_reports'],
 
   // Team equivalents of admin-delegated pages
@@ -33,7 +32,7 @@ export const NAV_CAPABILITY_MAP: Record<string, string | string[]> = {
   '/team/reports': ['view_workdone_reports', 'audit.view', 'attendance.view_all'],
   '/team/audit': 'audit.view',
   '/team/compliance': 'compliance.generate_tasks',
-  '/team/settings': ['staff.manage', 'manage_custom_fields', 'manage_compliance_rules', 'manage_billing_entities'],
+  '/team/settings': ['manage_labels', 'manage_billing_entities', 'services.manage'],
 };
 
 /**

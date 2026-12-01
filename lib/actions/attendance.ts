@@ -3,7 +3,6 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { writeAudit } from '@/lib/services/audit-service';
 import { todayIST, nowIST } from '@/lib/utils';
@@ -141,7 +140,6 @@ export async function overrideAttendanceAction(
 ): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'attendance.approve');
     const parsed = overrideSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();

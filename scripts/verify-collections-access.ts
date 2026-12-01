@@ -38,6 +38,7 @@ const MIGRATIONS = [
   '2026-12-01-billing-access.sql',
   '2026-12-01-billing-tracking.sql',
   '2026-12-02-cash-flow.sql',
+  '2026-12-02-capability-hardening.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -264,6 +265,31 @@ function extraChecks(): string {
   ${count('staff_cash_accounts', 'tally_cash_accounts', "guid = 'ZZ-BANK'")}
   ${back}
 
+  -- P. capability hardening: attendance is private unless the capability is held, and a team member cannot manage staff or grants
+  INSERT INTO public.attendance_logs (user_id, attendance_date) VALUES (prime, date '2099-01-01');
+  INSERT INTO public.attendance_logs (user_id, attendance_date) VALUES (tm, date '2099-01-01');
+  ${asUser('tm')}
+  ${count('team_reads_others_attendance', 'attendance_logs', "attendance_date = date '2099-01-01' AND user_id = (SELECT id FROM public.users_profile WHERE role = 'admin' AND is_prime_admin LIMIT 1)")}
+  ${count('team_reads_own_attendance', 'attendance_logs', "attendance_date = date '2099-01-01' AND user_id = (SELECT auth.uid())")}
+  ${back}
+  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'attendance.view_all', prime);
+  ${asUser('tm')}
+  ${count('view_all_reads_attendance', 'attendance_logs', "attendance_date = date '2099-01-01' AND user_id = (SELECT id FROM public.users_profile WHERE role = 'admin' AND is_prime_admin LIMIT 1)")}
+  ${back}
+  ${asUser('adm')}
+  ${count('admin_reads_attendance', 'attendance_logs', "attendance_date = date '2099-01-01'")}
+  ${back}
+  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'staff.manage', prime), (tm, 'staff.grant_capabilities', prime);
+  ${asUser('tm')}
+  ${attempt('team_deactivates_user', "UPDATE public.users_profile SET is_active = false WHERE id = adm")}
+  ${attempt('team_grants_capability', "INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'compliance.generate_tasks', tm)")}
+  ${back}
+  SELECT count(*) INTO n FROM public.users_profile WHERE id = adm AND is_active;
+  res := res || 'admin_still_active=' || n || ';';
+  SELECT count(*) INTO n FROM public.staff_capabilities WHERE user_id = tm AND capability = 'compliance.generate_tasks';
+  res := res || 'self_grant_rows=' || n || ';';
+  DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability IN ('staff.manage', 'staff.grant_capabilities', 'attendance.view_all');
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -403,6 +429,13 @@ const EXTRA_EXPECTED: Record<string, string> = {
   ordinary_admin_outflows: '0',
   ordinary_admin_writes_cash: 'blocked',
   staff_cash_accounts: '0',
+  team_reads_others_attendance: '0',
+  team_reads_own_attendance: '1',
+  view_all_reads_attendance: '1',
+  admin_reads_attendance: '>=1',
+  team_grants_capability: 'blocked',
+  admin_still_active: '1',
+  self_grant_rows: '0',
 };
 
 run().catch((e) => { console.error(e); process.exitCode = 2; });

@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
 import { ALL_CAPABILITIES } from '@/lib/auth/capabilities';
-import { requireCapability } from '@/lib/auth/require-capability';
 import { canGrantCapability, restrictedCapabilityChanges } from '@/lib/auth/capability-grant';
 import { writeAudit } from '@/lib/services/audit-service';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
@@ -24,7 +23,6 @@ export async function upsertRoleTemplateAction(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'staff.manage');
     const parsed = upsertSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
 
@@ -95,7 +93,6 @@ export async function upsertRoleTemplateAction(
 export async function deleteRoleTemplateAction(id: string): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'staff.manage');
     const sb = createClient();
     const { error } = await sb
       .from('staff_role_templates')
@@ -127,7 +124,6 @@ export async function applyRoleTemplateAction(input: {
 }): Promise<ActionResult<{ template_caps: number; overrides_kept: number }>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'staff.grant_capabilities');
     const sb = createClient();
     const { data: caps, error } = await sb
       .from('staff_role_template_capabilities')
@@ -193,7 +189,6 @@ export async function applyRoleTemplateAction(input: {
 export async function clearRoleTemplateAction(userId: string): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'staff.grant_capabilities');
     const sb = createClient();
 
     // Clearing a template that carries a super-admin-only capability revokes it.

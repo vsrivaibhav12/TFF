@@ -3,7 +3,6 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
 import { ALL_CAPABILITIES, type Capability } from '@/lib/auth/capabilities';
-import { requireCapability } from '@/lib/auth/require-capability';
 import { writeAudit } from '@/lib/services/audit-service';
 import { canGrantCapability } from '@/lib/auth/capability-grant';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
@@ -26,7 +25,6 @@ export async function setUserCapabilityOverridesAction(input: {
 }): Promise<ActionResult<{ granted: number; revoked: number }>> {
   try {
     const me = await requireRole(['admin']);
-    await requireCapability(me, 'staff.grant_capabilities');
 
     // Validate capability strings against the closed list
     const valid = new Set<string>(ALL_CAPABILITIES);
@@ -105,16 +103,19 @@ export async function setUserCapabilityOverridesAction(input: {
     for (const cap of toGrant) {
       const row = known[cap];
       if (row?.revoked) {
-        await sb
+        const { data, error } = await sb
           .from('staff_capabilities')
           .update({ revoked_at: null, revoked_by: null, granted_at: new Date().toISOString(), granted_by: me.id })
-          .eq('id', row.id);
+          .eq('id', row.id)
+          .select('id');
+        if (error || !data || data.length === 0) return fail(`Could not grant ${cap}`, 'DB');
       } else if (!row) {
-        await sb.from('staff_capabilities').insert({
+        const { data, error } = await sb.from('staff_capabilities').insert({
           user_id: input.user_id,
           capability: cap,
           granted_by: me.id,
-        });
+        }).select('id');
+        if (error || !data || data.length === 0) return fail(`Could not grant ${cap}`, 'DB');
       }
       await writeAudit({
         action: 'capability.grant',
@@ -130,18 +131,21 @@ export async function setUserCapabilityOverridesAction(input: {
       const row = known[cap];
       if (row?.revoked) continue;
       if (row) {
-        await sb
+        const { data, error } = await sb
           .from('staff_capabilities')
           .update({ revoked_at: new Date().toISOString(), revoked_by: me.id })
-          .eq('id', row.id);
+          .eq('id', row.id)
+          .select('id');
+        if (error || !data || data.length === 0) return fail(`Could not revoke ${cap}`, 'DB');
       } else {
-        await sb.from('staff_capabilities').insert({
+        const { data, error } = await sb.from('staff_capabilities').insert({
           user_id: input.user_id,
           capability: cap,
           granted_by: me.id,
           revoked_at: new Date().toISOString(),
           revoked_by: me.id,
-        });
+        }).select('id');
+        if (error || !data || data.length === 0) return fail(`Could not revoke ${cap}`, 'DB');
       }
       await writeAudit({
         action: 'capability.revoke',
@@ -155,7 +159,8 @@ export async function setUserCapabilityOverridesAction(input: {
     // Clean up redundant grants (capabilities that are now in the template and explicitly granted)
     for (const cap of target) {
       if (templateCaps.has(cap) && known[cap] && !known[cap].revoked) {
-        await sb.from('staff_capabilities').delete().eq('id', known[cap].id);
+        const { error } = await sb.from('staff_capabilities').delete().eq('id', known[cap].id);
+        if (error) return fail(`Could not tidy the grant for ${cap}`, 'DB');
       }
     }
 
@@ -174,15 +179,4 @@ export async function setUserCapabilityOverridesAction(input: {
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
   }
-}
-
-/**
- * @deprecated Use setUserCapabilityOverridesAction instead.
- * Kept for backward compatibility during transition.
- */
-export async function setUserCapabilitiesAction(input: {
-  user_id: string;
-  capabilities: Capability[];
-}): Promise<ActionResult<{ granted: number; revoked: number }>> {
-  return setUserCapabilityOverridesAction(input);
 }
