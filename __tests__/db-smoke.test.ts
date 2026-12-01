@@ -14,7 +14,6 @@ const SCAN_DIRS = ['lib', 'app', 'components', 'scripts'];
 // Tables/views that have migrations ready but may not be applied yet
 const PENDING_MIGRATIONS = new Set<string>([
   // Remove each entry once its migration has been applied.
-  'tally_cash_accounts', 'tally_monthly_outflows', // 2026-12-02-cash-flow.sql
 ]);
 const ENV_PATH = path.join(ROOT, '.env.local');
 
