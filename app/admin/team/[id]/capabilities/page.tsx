@@ -6,6 +6,9 @@ import { createClient } from '@/lib/supabase/server';
 import { ALL_CAPABILITIES } from '@/lib/auth/capabilities';
 import { listEffectiveCapabilities } from '@/lib/repositories/staff-capabilities';
 import CapabilitiesForm from './capabilities-form';
+import { ReceivablesAccessForm } from '@/components/collections/ReceivablesAccessForm';
+import { collectionsAccess } from '@/lib/services/collections-access-wired';
+import { listGroups, clientNames } from '@/lib/repositories/collections-access';
 import { ChevronLeft } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +32,9 @@ export default async function CapabilitiesPage({ params }: { params: { id: strin
       </div>
     );
   }
+
+  const [initialAccess, groups] = await Promise.all([collectionsAccess.getAccess(me, id), listGroups()]);
+  const names = await clientNames(initialAccess.clientIds);
 
   const [granted, templateCaps] = await Promise.all([
     listEffectiveCapabilities(id),
@@ -62,6 +68,14 @@ export default async function CapabilitiesPage({ params }: { params: { id: strin
         granted={granted}
         templateCaps={templateCaps}
         isSuperAdmin={me.is_prime_admin === true}
+      />
+      <ReceivablesAccessForm
+        userId={id}
+        userName={(user as any).full_name}
+        initial={initialAccess}
+        groups={groups}
+        clientNames={Object.fromEntries(names)}
+        canEdit={me.is_prime_admin === true}
       />
     </div>
   );

@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import type { AttemptFact, CaseFact, GroupRow, HistoryRow } from '@/lib/services/collections-analytics';
 
-// Database access only. Row level security limits reads to admins and people with collections.reports.
+// Database access only. Row level security limits these reads to the super admin.
 
 const n = (v: unknown) => Number(v ?? 0);
 

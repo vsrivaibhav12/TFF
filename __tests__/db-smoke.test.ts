@@ -12,7 +12,10 @@ const ROOT = process.cwd();
 const SCAN_DIRS = ['lib', 'app', 'components', 'scripts'];
 
 // Tables/views that have migrations ready but may not be applied yet
-const PENDING_MIGRATIONS = new Set<string>([]);
+const PENDING_MIGRATIONS = new Set<string>([
+  // Remove each entry once its migration has been applied.
+  'collections_access', // 2026-12-01-billing-access.sql
+]);
 const ENV_PATH = path.join(ROOT, '.env.local');
 
 // ── Env parser (no dotenv dependency) ──

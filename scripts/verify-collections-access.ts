@@ -1,5 +1,5 @@
 /**
- * Access checks for the Tally, collections and super-admin migrations. Read-only: everything runs inside
+ * Access checks for the Tally, billing and collections migrations. Read-only: everything runs inside
  * one transaction that always ends in an error, so nothing is ever saved.
  *
  *   npm run db:collections-test                      checks the live database (after the migrations are applied)
@@ -7,14 +7,15 @@
  *                                                    transaction first, so they can be proven before applying
  *
  * What it proves:
- *   - an ordinary admin cannot make anyone a super admin or promote an admin; a super admin can
- *   - staff see Tally balances and bills only for clients they are assigned, and only with collections.view
- *   - only people with collections.manage can open or change cases, and only on clients they can see
- *   - attempts can be added but never edited or deleted
- *   - history, invoices and firm-wide case reads need the right capability
+ *   - an ordinary admin cannot make anyone a super admin, promote an admin, or disable one; a super admin can
+ *   - receivables reach comes from grants: none, one client, one group, or all; and needs the capability
+ *   - only people with collections.manage can change anything, and only for clients they are granted
+ *   - case rows cannot be rewritten or reopened; attempts and events are append-only
+ *   - firm-wide data (history, invoices, ledger links) is super admin only, not even other admins
+ *   - billing tracking, claims and events obey the same grants (checks added with those tables)
  */
 import * as dotenv from 'dotenv';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 dotenv.config({ path: '.env.local' });
 
@@ -34,7 +35,9 @@ const MIGRATIONS = [
   '2026-11-29-collections-followups.sql',
   '2026-11-29-collections-analytics.sql',
   '2026-11-29-collections-invoices.sql',
-];
+  '2026-12-01-billing-access.sql',
+  '2026-12-01-billing-tracking.sql',
+].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
   `PERFORM set_config('request.jwt.claims', json_build_object('sub', ${id}, 'role', 'authenticated')::text, true); SET LOCAL ROLE authenticated;`;
@@ -43,11 +46,15 @@ const back = 'RESET ROLE;';
 /** Run a statement as the current role and record whether it was allowed. */
 const attempt = (label: string, sql: string) =>
   `BEGIN ${sql}; res := res || '${label}=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || '${label}=blocked;'; END;`;
-const count = (label: string, table: string) =>
-  `BEGIN SELECT count(*) INTO n FROM public.${table}; res := res || '${label}=' || n || ';'; EXCEPTION WHEN OTHERS THEN res := res || '${label}=blocked;'; END;`;
+/** Count rows (optionally filtered) as the current role. A blocked read counts as "blocked". */
+const count = (label: string, table: string, where = 'true') =>
+  `BEGIN SELECT count(*) INTO n FROM public.${table} WHERE ${where}; res := res || '${label}=' || n || ';'; EXCEPTION WHEN OTHERS THEN res := res || '${label}=blocked;'; END;`;
+
+const ZZ_LEDGERS = `guid LIKE 'ZZ-%'`;
+const ZZ_BILLS = `ledger_guid LIKE 'ZZ-%'`;
 
 const body = `
-  -- Set-up as the database owner: an ordinary admin, a super admin, a team member and two clients.
+  -- Set-up as the database owner: an ordinary admin, a super admin, a team member, two clients, one group.
   SELECT id INTO prime FROM public.users_profile WHERE role='admin' AND is_active ORDER BY is_prime_admin DESC, id LIMIT 1;
   SELECT id INTO adm FROM public.users_profile WHERE role='admin' AND is_active AND id <> prime ORDER BY id LIMIT 1;
   UPDATE public.users_profile SET is_prime_admin = true WHERE id = prime;
@@ -55,46 +62,93 @@ const body = `
   SELECT id INTO tm FROM public.users_profile WHERE role='team' AND is_active ORDER BY id LIMIT 1;
   UPDATE public.users_profile SET active_role_template_id = NULL WHERE id = tm;
   DELETE FROM public.staff_capabilities WHERE user_id = tm;
-  DELETE FROM public.team_client_assignment WHERE team_user_id = tm;
+  DELETE FROM public.collections_access WHERE user_id = tm;
   SELECT id INTO c1 FROM public.clients WHERE NOT is_deleted ORDER BY id LIMIT 1;
   SELECT id INTO c2 FROM public.clients WHERE NOT is_deleted ORDER BY id OFFSET 1 LIMIT 1;
-  INSERT INTO public.team_client_assignment (team_user_id, client_id, role, assigned_from) VALUES (tm, c1, 'support', current_date);
+  DELETE FROM public.collection_attempts WHERE case_id IN (SELECT id FROM public.collection_cases WHERE client_id IN (c1, c2));
+  DELETE FROM public.collection_cases WHERE client_id IN (c1, c2);
+  INSERT INTO public.client_groups (name) VALUES ('ZZ test group') RETURNING id INTO gz;
+  UPDATE public.clients SET group_id = NULL WHERE id = c1;
+  UPDATE public.clients SET group_id = gz WHERE id = c2;
   INSERT INTO public.tally_ledgers (guid, name, group_name, client_id) VALUES ('ZZ-A', 'Ledger A', 'Office Clients', c1), ('ZZ-B', 'Ledger B', 'Office Clients', c2), ('ZZ-C', 'Ledger C', 'Office Clients', NULL);
   INSERT INTO public.tally_bills (ledger_guid, reference, bill_date, due_date, amount) VALUES ('ZZ-A', 'R1', current_date, current_date, 100), ('ZZ-B', 'R2', current_date, current_date, 200);
   INSERT INTO public.tally_invoices (guid, ledger_guid, invoice_date, voucher_type, amount) VALUES ('ZZ-I1', 'ZZ-A', current_date, 'GST', 100);
+  INSERT INTO public.collections_history (as_of, owed, credit, overdue, not_due, d1_30, d31_60, d61_90, d90_plus, clients_owing, not_reconciling, open_cases) VALUES (date '2099-01-01', 0,0,0,0,0,0,0,0,0,0,0);
 
-  -- A. an ordinary admin cannot create super admins or promote anyone
+  -- A. an ordinary admin cannot create super admins, promote anyone, or disable a super admin
   ${asUser('adm')}
   ${attempt('ordinary_admin_makes_super_admin', `UPDATE public.users_profile SET is_prime_admin = true WHERE id = adm`)}
   ${attempt('ordinary_admin_promotes', `UPDATE public.users_profile SET role = 'admin' WHERE id = tm`)}
   ${attempt('ordinary_admin_edits_profile', `UPDATE public.users_profile SET full_name = full_name WHERE id = tm`)}
   ${attempt('ordinary_admin_disables_super_admin', `UPDATE public.users_profile SET is_active = false WHERE id = prime`)}
   ${attempt('ordinary_admin_disables_team_member', `UPDATE public.users_profile SET is_active = is_active WHERE id = tm`)}
+  ${attempt('ordinary_admin_grants_access', `INSERT INTO public.collections_access (user_id, scope, granted_by) VALUES (tm, 'all', adm)`)}
   ${back}
   ${asUser('prime')}
   ${attempt('super_admin_promotes', `UPDATE public.users_profile SET role = 'admin' WHERE id = tm`)}
   ${back}
   UPDATE public.users_profile SET role = 'team' WHERE id = tm;
 
-  -- B. no capability: nothing
-  ${asUser('tm')}
-  ${count('no_capability_ledgers', 'tally_ledgers')}
-  ${count('no_capability_bills', 'tally_bills')}
+  -- B. firm-wide data is for the super admin only: not other admins, not staff
+  ${asUser('prime')}
+  ${count('super_admin_history', 'collections_history', `as_of = date '2099-01-01'`)}
+  ${count('super_admin_invoices', 'tally_invoices', `guid = 'ZZ-I1'`)}
+  ${count('super_admin_ledger_links', 'tally_ledger_links', ZZ_LEDGERS)}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_history', 'collections_history', `as_of = date '2099-01-01'`)}
+  ${count('ordinary_admin_invoices', 'tally_invoices', `guid = 'ZZ-I1'`)}
+  ${count('ordinary_admin_ledger_links', 'tally_ledger_links', ZZ_LEDGERS)}
   ${back}
 
-  -- C. collections.view: only the assigned client's ledger and bills
+  -- C. no capability and no grant: nothing
+  ${asUser('tm')}
+  ${count('no_capability_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${count('no_capability_bills', 'tally_bills', ZZ_BILLS)}
+  ${back}
+
+  -- D. a grant without the capability, and the capability without a grant, both give nothing
+  INSERT INTO public.collections_access (user_id, scope, client_id, granted_by) VALUES (tm, 'client', c1, prime);
+  ${asUser('tm')}
+  ${count('grant_without_capability_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${back}
+  DELETE FROM public.collections_access WHERE user_id = tm;
   INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.view', prime);
   ${asUser('tm')}
-  ${count('view_ledgers', 'tally_ledgers')}
-  ${count('view_bills', 'tally_bills')}
-  ${count('view_invoices', 'tally_invoices')}
+  ${count('capability_without_grant_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${back}
+
+  -- E. collections.view plus a client grant: only that client's ledger and bills
+  INSERT INTO public.collections_access (user_id, scope, client_id, granted_by) VALUES (tm, 'client', c1, prime);
+  ${asUser('tm')}
+  ${count('client_grant_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${count('client_grant_bills', 'tally_bills', ZZ_BILLS)}
+  ${count('view_sees_invoices', 'tally_invoices', `guid = 'ZZ-I1'`)}
   ${attempt('view_opens_case', `INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c1, tm, tm)`)}
   ${back}
 
-  -- D. collections.manage: open and log on the assigned client only
+  -- F. a group grant reaches clients in that group (c2), not c1
+  DELETE FROM public.collections_access WHERE user_id = tm;
+  INSERT INTO public.collections_access (user_id, scope, group_id, granted_by) VALUES (tm, 'group', gz, prime);
+  ${asUser('tm')}
+  ${count('group_grant_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${count('group_grant_sees_c2_bills', 'tally_bills', `${ZZ_BILLS} AND reference = 'R2'`)}
+  ${count('group_grant_sees_c1_bills', 'tally_bills', `${ZZ_BILLS} AND reference = 'R1'`)}
+  ${back}
+
+  -- G. an all grant reaches every linked ledger
+  DELETE FROM public.collections_access WHERE user_id = tm;
+  INSERT INTO public.collections_access (user_id, scope, granted_by) VALUES (tm, 'all', prime);
+  ${asUser('tm')}
+  ${count('all_grant_ledgers', 'tally_ledgers', ZZ_LEDGERS)}
+  ${back}
+
+  -- H. collections.manage: change things only for granted clients
+  DELETE FROM public.collections_access WHERE user_id = tm;
+  INSERT INTO public.collections_access (user_id, scope, client_id, granted_by) VALUES (tm, 'client', c1, prime);
   INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.manage', prime);
   ${asUser('tm')}
-  ${attempt('manage_case_assigned_client', `INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c1, tm, tm)`)}
+  ${attempt('manage_case_granted_client', `INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c1, tm, tm)`)}
   ${attempt('manage_case_other_client', `INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c2, tm, tm)`)}
   ${attempt('second_open_case_same_client', `INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c1, tm, tm)`)}
   ${attempt('attempt_insert', `INSERT INTO public.collection_attempts (case_id, performed_by, channel, outcome, next_follow_up_date) SELECT id, tm, 'call', 'no_answer', current_date + 3 FROM public.collection_cases WHERE client_id = c1`)}
@@ -108,32 +162,30 @@ const body = `
   ${attempt('case_close_with_reason', `UPDATE public.collection_cases SET status = 'closed', closed_reason = 'paid', closed_at = now() WHERE client_id = c1`)}
   ${attempt('closed_case_reopen', `UPDATE public.collection_cases SET status = 'open', closed_reason = NULL, closed_at = NULL WHERE client_id = c1`)}
   ${attempt('closed_case_edit', `UPDATE public.collection_cases SET next_follow_up_date = current_date + 9 WHERE client_id = c1`)}
+  ${count('eligible_assignees_for_granted_client', 'collections_eligible_assignees(c1)')}
+  ${count('eligible_assignees_for_other_client', 'collections_eligible_assignees(c2)')}
   ${back}
-  -- the update and delete above must have changed nothing, not just raised no error
   SELECT count(*) INTO n FROM public.collection_attempts WHERE note = 'edited';
   res := res || 'attempts_edited_rows=' || n || ';';
 
-  -- an admin cannot delete a case and take its attempt log with it
+  -- I. an admin cannot delete a case and take its attempt log with it
   ${asUser('prime')}
   ${attempt('admin_deletes_case_with_attempts', `DELETE FROM public.collection_cases WHERE client_id = c1`)}
   ${back}
 
-  -- E. reports: history, invoices and every case need collections.reports
+  -- J. history writes: staff cannot
   ${asUser('tm')}
-  ${attempt('history_insert', `INSERT INTO public.collections_history (as_of, owed, credit, overdue, not_due, d1_30, d31_60, d61_90, d90_plus, clients_owing, not_reconciling, open_cases) VALUES (current_date, 0,0,0,0,0,0,0,0,0,0,0)`)}
-  ${count('no_reports_history', 'collections_history')}
+  ${attempt('history_insert', `INSERT INTO public.collections_history (as_of, owed, credit, overdue, not_due, d1_30, d31_60, d61_90, d90_plus, clients_owing, not_reconciling, open_cases) VALUES (date '2099-02-02', 0,0,0,0,0,0,0,0,0,0,0)`)}
+  ${count('manager_reads_history', 'collections_history', `as_of = date '2099-01-01'`)}
+  ${count('manager_reads_ledger_links', 'tally_ledger_links', ZZ_LEDGERS)}
   ${back}
-  INSERT INTO public.collection_cases (client_id, assigned_to, created_by) VALUES (c2, prime, prime);
-  -- from here the person holds reports only: no view, no manage, not assigned to c2
-  DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability IN ('collections.view', 'collections.manage');
-  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.reports', prime);
-  ${asUser('tm')}
-  ${count('reports_cases_all_clients', 'collection_cases')}
-  ${count('reports_invoices', 'tally_invoices')}
-  ${count('reports_read_ledger_table', 'tally_ledgers')}
-  ${count('reports_ledger_links', 'tally_ledger_links')}
-  ${back}
+${extraChecks()}
 `;
+
+/** Checks for tables added later in the build are appended here by the tracking migration's tests. */
+function extraChecks(): string {
+  return '';
+}
 
 async function run(): Promise<void> {
   const withMigrations = process.argv.includes('--with-migrations');
@@ -148,7 +200,7 @@ async function run(): Promise<void> {
   }
   const sql = `${withMigrations ? 'BEGIN;' : ''}
     ${migrations}
-    DO $$ DECLARE prime uuid; adm uuid; tm uuid; c1 uuid; c2 uuid; n bigint; res text := ''; BEGIN
+    DO $$ DECLARE prime uuid; adm uuid; tm uuid; c1 uuid; c2 uuid; gz uuid; n bigint; res text := ''; BEGIN
       ${body}
       RAISE EXCEPTION 'RESULT|%', res;
     END $$;`;
@@ -162,7 +214,8 @@ async function run(): Promise<void> {
   const m = text.match(/RESULT\|([^"\\]*)/);
   if (!m) {
     console.error('The checks did not finish. The database said:\n' + text.slice(0, 1500));
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   const got = Object.fromEntries(m[1].split(';').filter(Boolean).map((p) => p.split('=') as [string, string]));
 
@@ -172,14 +225,27 @@ async function run(): Promise<void> {
     ordinary_admin_edits_profile: 'allowed',
     ordinary_admin_disables_super_admin: 'blocked',
     ordinary_admin_disables_team_member: 'allowed',
+    ordinary_admin_grants_access: 'blocked',
     super_admin_promotes: 'allowed',
+    super_admin_history: '1',
+    super_admin_invoices: '1',
+    super_admin_ledger_links: '2',
+    ordinary_admin_history: '0',
+    ordinary_admin_invoices: '0',
+    ordinary_admin_ledger_links: '0',
     no_capability_ledgers: '0',
     no_capability_bills: '0',
-    view_ledgers: '1',
-    view_bills: '1',
-    view_invoices: '0',
+    grant_without_capability_ledgers: '0',
+    capability_without_grant_ledgers: '0',
+    client_grant_ledgers: '1',
+    client_grant_bills: '1',
+    view_sees_invoices: '0',
     view_opens_case: 'blocked',
-    manage_case_assigned_client: 'allowed',
+    group_grant_ledgers: '1',
+    group_grant_sees_c2_bills: '1',
+    group_grant_sees_c1_bills: '0',
+    all_grant_ledgers: '2',
+    manage_case_granted_client: 'allowed',
     manage_case_other_client: 'blocked',
     second_open_case_same_client: 'blocked',
     attempt_insert: 'allowed',
@@ -192,32 +258,26 @@ async function run(): Promise<void> {
     case_close_with_reason: 'allowed',
     closed_case_reopen: 'blocked',
     closed_case_edit: 'blocked',
+    eligible_assignees_for_granted_client: '>=1',
+    eligible_assignees_for_other_client: '0',
     admin_deletes_case_with_attempts: 'blocked',
     history_insert: 'blocked',
-    no_reports_history: '0',
-    reports_invoices: '1',
-    reports_read_ledger_table: '0',
+    manager_reads_history: '0',
+    manager_reads_ledger_links: '0',
+    ...EXTRA_EXPECTED,
   };
   let failed = 0;
   for (const [k, want] of Object.entries(expected)) {
-    const ok = got[k] === want;
+    const have = got[k];
+    const ok = want.startsWith('>=') ? Number(have) >= Number(want.slice(2)) : have === want;
     if (!ok) failed += 1;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${k}: ${got[k] ?? 'missing'} (expected ${want})`);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${k}: ${have ?? 'missing'} (expected ${want})`);
   }
-  // Reports see every linked ledger through the narrow view (at least the two we made).
-  const links = Number(got['reports_ledger_links']);
-  const linksOk = Number.isFinite(links) && links >= 2;
-  if (!linksOk) failed += 1;
-  console.log(`${linksOk ? 'PASS' : 'FAIL'}  reports_ledger_links: ${got['reports_ledger_links'] ?? 'missing'} (expected at least 2)`);
-
-  // Counts that depend on how many cases the live data already has: at least the two we made.
-  const allCases = Number(got['reports_cases_all_clients']);
-  const casesOk = Number.isFinite(allCases) && allCases >= 2;
-  if (!casesOk) failed += 1;
-  console.log(`${casesOk ? 'PASS' : 'FAIL'}  reports_cases_all_clients: ${got['reports_cases_all_clients'] ?? 'missing'} (expected at least 2)`);
-
   console.log(failed === 0 ? '\nAll access checks passed. Nothing was saved.' : `\n${failed} access check(s) failed. Nothing was saved.`);
   process.exitCode = failed === 0 ? 0 : 1;
 }
 
-run().catch((e) => { console.error(e); process.exit(2); });
+/** Expected results for checks that later migrations add through extraChecks(). */
+const EXTRA_EXPECTED: Record<string, string> = {};
+
+run().catch((e) => { console.error(e); process.exitCode = 2; });

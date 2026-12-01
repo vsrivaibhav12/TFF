@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import { notFound } from 'next/navigation';
 import { listAttemptFacts, listCaseFacts, listHistory } from '@/lib/repositories/collections-analytics';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { promiseStats, staffPerformance } from '@/lib/services/collections-analytics';
@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePrefix: string }) {
   const me = await requireRole(['admin', 'team']);
-  await requireCapabilityOrRedirect(me, 'collections.reports');
+  // Firm-wide money: super admin only, and a plain 404 for anyone else.
+  if (me.is_prime_admin !== true) notFound();
 
   const today = todayIST();
   const [history, cases, attempts, staff] = await Promise.all([listHistory(), listCaseFacts(), listAttemptFacts(), listTeamUsers()]);

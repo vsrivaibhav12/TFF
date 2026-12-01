@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import { notFound } from 'next/navigation';
 import { loadUnbilledInputs } from '@/lib/repositories/unbilled';
 import { findUnbilled, DEFAULT_GAP_DAYS, DEFAULT_MIN_TASKS } from '@/lib/services/unbilled';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
@@ -25,12 +25,8 @@ const intParam = (v: string | undefined, fallback: number, max: number) => {
 
 export default async function CollectionsUnbilledPage({ rolePrefix, searchParams }: { rolePrefix: string; searchParams: { gap?: string; min?: string } }) {
   const me = await requireRole(['admin', 'team']);
-  await requireCapabilityOrRedirect(me, 'collections.reports');
-  // The report reads every client's tasks, so anyone who is not an admin also needs to see all tasks and all clients.
-  if (me.role !== 'admin') {
-    await requireCapabilityOrRedirect(me, 'tasks.view');
-    await requireCapabilityOrRedirect(me, 'clients.read.all');
-  }
+  // Firm-wide money: super admin only, and a plain 404 for anyone else.
+  if (me.is_prime_admin !== true) notFound();
 
   const today = todayIST();
   const inputs = await loadUnbilledInputs(fyStart(today));

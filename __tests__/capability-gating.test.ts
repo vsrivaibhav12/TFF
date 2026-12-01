@@ -41,6 +41,7 @@ describe('capability list', () => {
     const list: readonly string[] = ALL_CAPABILITIES;
     assert.ok(!list.includes('documents.view'));
     assert.ok(!list.includes('promote_to_admin'));
+    assert.ok(!list.includes('collections.reports'), 'firm-wide reports are for the super admin, not a capability');
   });
   it('descriptions do not mention the removed lifecycle stage', () => {
     for (const c of ALL_CAPABILITIES) assert.doesNotMatch(CAPABILITY_DETAILS[c].description, /lifecycle/i, c);

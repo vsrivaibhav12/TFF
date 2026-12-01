@@ -68,9 +68,9 @@ describe('follow-up case panel', () => {
 });
 
 describe('collections analytics', () => {
-  it('the analytics page needs collections.reports before reading anything, on both routes', () => {
+  it('the analytics page is for a super admin only, checked before reading anything, on both routes', () => {
     const src = read('components/shell/pages/collections-analytics-page.tsx');
-    const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.reports')");
+    const gate = src.indexOf('me.is_prime_admin !== true');
     assert.ok(gate > 0 && gate < src.indexOf('listHistory('));
     for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/analytics/page.tsx`), /rolePrefix="\/(admin|team)"/);
   });
@@ -97,11 +97,10 @@ describe('collections analytics', () => {
 
 describe('unbilled work report', () => {
   const page = 'components/shell/pages/collections-unbilled-page.tsx';
-  it('needs collections.reports before reading, and tasks.view for non-admins because it reads every client\'s tasks', () => {
+  it('is for a super admin only, checked before reading anything', () => {
     const src = read(page);
-    const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.reports')");
+    const gate = src.indexOf('me.is_prime_admin !== true');
     assert.ok(gate > 0 && gate < src.indexOf('loadUnbilledInputs('));
-    assert.match(src, /me\.role !== 'admin'\) \{[\s\S]*requireCapabilityOrRedirect\(me, 'tasks\.view'\)[\s\S]*requireCapabilityOrRedirect\(me, 'clients\.read\.all'\)/);
     for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/unbilled/page.tsx`), /rolePrefix="\/(admin|team)"/);
   });
   it('is described as a prompt to check, has no emoji or exclamation marks, and uses the shared money format', () => {

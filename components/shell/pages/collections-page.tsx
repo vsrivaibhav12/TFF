@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Wallet, Clock, AlertTriangle, Users, ShieldAlert } from 'lucide-react';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect, hasCapability } from '@/lib/auth/require-capability';
+import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { loadOutstandingInputs } from '@/lib/repositories/collections';
 import { buildOutstanding } from '@/lib/services/collections-view';
 import { AGE_BUCKETS, type AgeBucket } from '@/lib/services/collections-math';
@@ -30,7 +30,8 @@ export default async function CollectionsPage({ rolePrefix, searchParams }: Prop
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'collections.view');
 
-  const [inputs, canSeeReports] = await Promise.all([loadOutstandingInputs(), hasCapability(me, 'collections.reports')]);
+  const inputs = await loadOutstandingInputs();
+  const canSeeReports = me.is_prime_admin === true;
   const asOf = inputs.asOf ?? todayIST();
   const all = buildOutstanding({ asOf, clients: inputs.clients, ledgers: inputs.ledgers, bills: inputs.bills });
 
