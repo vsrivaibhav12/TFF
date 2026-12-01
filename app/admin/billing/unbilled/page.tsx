@@ -1,5 +1,5 @@
 import CollectionsUnbilledPage from '@/components/shell/pages/collections-unbilled-page';
 
-export default function AdminCollectionsUnbilledPage(props: { searchParams: { gap?: string; min?: string } }) {
+export default function AdminBillingUnbilledPage(props: { searchParams: { gap?: string; min?: string } }) {
   return <CollectionsUnbilledPage {...props} rolePrefix="/admin" />;
 }

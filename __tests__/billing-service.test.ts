@@ -56,6 +56,7 @@ describe('logFollowUp', () => {
     const { svc, calls } = fake();
     await svc.logFollowUp(me, { ...key, channel: 'call', outcome: 'no_answer', note: 'Phone off', nextFollowUpDate: '2026-12-04', promiseDate: null, promiseAmount: null });
     assert.equal(calls.upsertTracking[0][3].nextFollowUpDate, '2026-12-04');
+    assert.equal(calls.upsertTracking[0][3].lastFollowUpOn, TODAY);
     assert.equal(calls.insertEvent[0][0].eventType, 'follow_up');
     assert.equal(calls.insertEvent[0][0].outcome, 'no_answer');
   });

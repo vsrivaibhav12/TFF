@@ -62,7 +62,7 @@ export function makeBillingService({ repo, today }: BillingDeps) {
       if (input.promiseAmount !== null && input.promiseAmount > b.openAmount) throw new ServiceError('The promised amount cannot be more than what is still open on the bill', 'VALIDATION');
     }
 
-    const patch: { nextFollowUpDate?: string | null; promiseDate?: string | null; promiseAmount?: number | null } = {};
+    const patch: { nextFollowUpDate?: string | null; promiseDate?: string | null; promiseAmount?: number | null; lastFollowUpOn?: string } = { lastFollowUpOn: today() };
     if (input.nextFollowUpDate) patch.nextFollowUpDate = input.nextFollowUpDate;
     if (input.outcome === 'promised') { patch.promiseDate = input.promiseDate; patch.promiseAmount = input.promiseAmount; }
     await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, patch);

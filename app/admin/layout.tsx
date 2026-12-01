@@ -21,7 +21,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/compliance', label: 'Compliance', icon: 'file-check' as const, section: 'Work' },
     { href: '/admin/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/admin/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },
-    { href: '/admin/collections', label: 'Collections', icon: 'wallet' as const, section: 'Work' },
     { href: '/admin/services', label: 'Services', icon: 'layers' as const, section: 'Work' },
 
     /* ── People ── */

@@ -16,6 +16,7 @@ export interface TrackingRow {
   clientId: string;
   assignedTo: string | null;
   sentOn: string | null;
+  lastFollowUpOn: string | null;
   nextFollowUpDate: string | null;
   promiseDate: string | null;
   promiseAmount: number | null;
@@ -54,7 +55,7 @@ export interface EventRow {
 }
 
 const toTracking = (r: any): TrackingRow => ({
-  id: r.id, ledgerGuid: r.ledger_guid, reference: r.reference, clientId: r.client_id, assignedTo: r.assigned_to, sentOn: r.sent_on,
+  id: r.id, ledgerGuid: r.ledger_guid, reference: r.reference, clientId: r.client_id, assignedTo: r.assigned_to, sentOn: r.sent_on, lastFollowUpOn: r.last_follow_up_on ?? null,
   nextFollowUpDate: r.next_follow_up_date, promiseDate: r.promise_date, promiseAmount: r.promise_amount === null ? null : n(r.promise_amount),
   acknowledgedExtra: n(r.acknowledged_extra),
 });
@@ -89,12 +90,13 @@ export async function getTracking(ledgerGuid: string, reference: string): Promis
 /** Create the tracking row if it is missing, otherwise change only the fields given. */
 export async function upsertTracking(
   ledgerGuid: string, reference: string, clientId: string,
-  patch: { assignedTo?: string | null; sentOn?: string | null; nextFollowUpDate?: string | null; promiseDate?: string | null; promiseAmount?: number | null; acknowledgedExtra?: number },
+  patch: { assignedTo?: string | null; sentOn?: string | null; lastFollowUpOn?: string | null; nextFollowUpDate?: string | null; promiseDate?: string | null; promiseAmount?: number | null; acknowledgedExtra?: number },
 ): Promise<void> {
   const sb = createClient();
   const row: Record<string, unknown> = {};
   if (patch.assignedTo !== undefined) row.assigned_to = patch.assignedTo;
   if (patch.sentOn !== undefined) row.sent_on = patch.sentOn;
+  if (patch.lastFollowUpOn !== undefined) row.last_follow_up_on = patch.lastFollowUpOn;
   if (patch.nextFollowUpDate !== undefined) row.next_follow_up_date = patch.nextFollowUpDate;
   if (patch.promiseDate !== undefined) row.promise_date = patch.promiseDate;
   if (patch.promiseAmount !== undefined) row.promise_amount = patch.promiseAmount;
@@ -195,8 +197,16 @@ function toEvent(r: any): EventRow {
   };
 }
 
-export async function listTrackingForClients(clientIds: string[]): Promise<TrackingRow[]> {
+/** Every tracking row the signed-in person may see (row level security limits it). Paged. */
+export async function listAllTracking(): Promise<TrackingRow[]> {
   const sb = createClient();
-  const rows = await fetchAll<any>(() => sb.from('bill_tracking').select('*').in('client_id', clientIds.slice(0, 150)));
+  const rows = await fetchAll<any>(() => sb.from('bill_tracking').select('*'));
   return rows.map(toTracking);
+}
+
+/** Every claim that is not void, for the bills the signed-in person may see. */
+export async function listActiveClaims(): Promise<Array<ClaimRow & { ledgerGuid: string; reference: string }>> {
+  const sb = createClient();
+  const rows = await fetchAll<any>(() => sb.from('bill_claims').select('*').neq('status', 'void'));
+  return rows.map((r) => ({ ...toClaim(r), ledgerGuid: r.ledger_guid as string, reference: r.reference as string }));
 }

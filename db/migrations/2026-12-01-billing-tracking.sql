@@ -115,6 +115,7 @@ create table if not exists public.bill_tracking (
   client_id           uuid not null references public.clients(id),
   assigned_to         uuid references public.users_profile(id),
   sent_on             date,
+  last_follow_up_on   date,
   next_follow_up_date date,
   promise_date        date,
   promise_amount      numeric(14,2),

@@ -93,4 +93,15 @@ const nextConfig = {
     },
   },
 };
+
+// The old Collections pages became part of Billing.
+nextConfig.redirects = async () => [
+  { source: '/admin/collections', destination: '/admin/billing', permanent: false },
+  { source: '/admin/collections/analytics', destination: '/admin/billing/analytics', permanent: false },
+  { source: '/admin/collections/unbilled', destination: '/admin/billing/unbilled', permanent: false },
+  { source: '/admin/collections/:path*', destination: '/admin/billing', permanent: false },
+  { source: '/team/collections/:path*', destination: '/team/billing', permanent: false },
+  { source: '/team/collections', destination: '/team/billing', permanent: false },
+];
+
 module.exports = withBundleAnalyzer(nextConfig);

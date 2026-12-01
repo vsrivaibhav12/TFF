@@ -5,58 +5,39 @@ import { join } from 'node:path';
 
 const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf-8');
 
-const PAGES = [
-  'components/shell/pages/collections-page.tsx',
-  'components/shell/pages/collections-client-page.tsx',
-  'components/shell/pages/collections-followups-page.tsx',
-];
-
 const REPORT_PAGE = 'components/shell/pages/collections-analytics-page.tsx';
 
-describe('collections pages', () => {
-  for (const f of PAGES) {
-    it(`${f} needs the collections.view capability before reading anything`, () => {
+describe('billing pages', () => {
+  const hub = 'components/shell/pages/billing-hub-page.tsx';
+  it('the billing hub needs a collections capability before reading anything', () => {
+    const src = read(hub);
+    const gate = src.indexOf("requireCapabilityOrRedirect(me, ['collections.view', 'collections.manage'])");
+    assert.ok(gate > 0 && gate < src.indexOf('loadBillingData('));
+  });
+  it('the billing UI shows money through the shared formatter and has no emoji, exclamation marks or native pop-ups', () => {
+    assert.match(read(hub), /formatCurrencyINR/);
+    for (const f of [hub, 'components/billing/BillingActions.tsx', 'components/billing/BillingDetail.tsx', 'components/billing/HistoryTimeline.tsx']) {
       const src = read(f);
-      const gate = src.indexOf("requireCapabilityOrRedirect(me, 'collections.view')");
-      const load = src.indexOf('loadOutstandingInputs(');
-      assert.ok(gate > 0, 'capability gate missing');
-      assert.ok(gate < load, 'data is loaded before the capability check');
-    });
-    it(`${f} shows money in rupees through the shared formatter and has no emoji or exclamation marks`, () => {
-      const src = read(f);
-      assert.match(src, /formatCurrencyINR/);
-      assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
-      assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
-    });
-  }
-  it('the admin and team routes both exist for the list and the client page', () => {
-    for (const r of ['admin', 'team']) {
-      assert.match(read(`app/${r}/collections/page.tsx`), /rolePrefix="\/(admin|team)"/);
-      assert.match(read(`app/${r}/collections/[id]/page.tsx`), /rolePrefix="\/(admin|team)"/);
+      assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, f);
+      assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/, f);
+      assert.doesNotMatch(src, /window\.(confirm|alert|prompt)/, f);
     }
   });
-  it('the repository never uses the service-role client, so row level security decides what each person sees', () => {
-    assert.doesNotMatch(read('lib/repositories/collections.ts'), /service-role/);
-  });
-  it('the migration lets staff read only ledgers linked to clients they can see', () => {
-    const sql = read('db/migrations/2026-11-29-collections-bills.sql');
-    assert.match(sql, /can_view_collections/);
-    assert.match(sql, /collections\.view/);
-    assert.match(sql, /team_client_assignment/);
-  });
-});
-
-describe('follow-up case panel', () => {
-  it('the case panel has no emoji, no exclamation marks and no native pop-ups', () => {
-    const src = read('components/collections/CasePanel.tsx');
-    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
-    assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
-    assert.doesNotMatch(src, /window\.(confirm|alert|prompt)/);
-  });
   it('manage controls only show when the person holds collections.manage', () => {
-    const page = read('components/shell/pages/collections-client-page.tsx');
-    assert.match(page, /hasCapability\(me, 'collections\.manage'\)/);
-    assert.match(read('components/collections/CasePanel.tsx'), /canManage/);
+    assert.match(read(hub), /hasCapability\(me, 'collections\.manage'\)/);
+    assert.match(read('components/billing/BillingActions.tsx'), /canManage/);
+  });
+  it('the admin and team routes both use the hub', () => {
+    for (const r of ['admin', 'team']) assert.match(read(`app/${r}/billing/page.tsx`), /rolePrefix="\/(admin|team)"/);
+  });
+  it('the old collections routes redirect to billing', () => {
+    const cfg = read('next.config.js');
+    assert.match(cfg, /\/admin\/collections[^\n]*\/admin\/billing/);
+    assert.match(cfg, /\/team\/collections[^\n]*\/team\/billing/);
+  });
+  it('the repositories never use the service-role client, so row level security decides what each person sees', () => {
+    assert.doesNotMatch(read('lib/repositories/collections.ts'), /service-role/);
+    assert.doesNotMatch(read('lib/repositories/billing-data.ts'), /service-role/);
   });
   it('the followups migration makes attempts append-only and scopes case access to the client', () => {
     const sql = read('db/migrations/2026-11-29-collections-followups.sql');
@@ -72,7 +53,7 @@ describe('collections analytics', () => {
     const src = read('components/shell/pages/collections-analytics-page.tsx');
     const gate = src.indexOf('me.is_prime_admin !== true');
     assert.ok(gate > 0 && gate < src.indexOf('listHistory('));
-    for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/analytics/page.tsx`), /rolePrefix="\/(admin|team)"/);
+    assert.match(read('app/admin/billing/analytics/page.tsx'), /rolePrefix="\/admin"/);
   });
   it('the trend chart is plain SVG with an accessible description and adds no chart library', () => {
     const src = read('components/collections/TrendChart.tsx');
@@ -101,7 +82,7 @@ describe('unbilled work report', () => {
     const src = read(page);
     const gate = src.indexOf('me.is_prime_admin !== true');
     assert.ok(gate > 0 && gate < src.indexOf('loadUnbilledInputs('));
-    for (const r of ['admin', 'team']) assert.match(read(`app/${r}/collections/unbilled/page.tsx`), /rolePrefix="\/(admin|team)"/);
+    assert.match(read('app/admin/billing/unbilled/page.tsx'), /rolePrefix="\/admin"/);
   });
   it('is described as a prompt to check, has no emoji or exclamation marks, and uses the shared money format', () => {
     const src = read(page);

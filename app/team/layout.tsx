@@ -20,7 +20,6 @@ export default async function TeamLayout({ children }: { children: React.ReactNo
     /* ── Work (capability-gated) ── */
     { href: '/team/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/team/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },
-    { href: '/team/collections', label: 'Collections', icon: 'wallet' as const, section: 'Work' },
     { href: '/team/services', label: 'Services', icon: 'layers' as const, section: 'Work' },
     { href: '/team/compliance/create-tasks', label: 'Deadline tasks', icon: 'calendar-check' as const, section: 'Work' },
 

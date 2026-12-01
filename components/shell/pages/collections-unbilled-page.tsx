@@ -40,7 +40,7 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
       <PageHeader
         title="Unbilled work"
         subtitle="Clients with work completed this financial year but no recent invoice in Tally."
-        actions={<Link href={`${rolePrefix}/collections/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Analytics</Link>}
+        actions={<Link href={`${rolePrefix}/billing/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Analytics</Link>}
       />
 
       {inputs.linkedClientIds.size === 0 ? (

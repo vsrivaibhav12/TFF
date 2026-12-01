@@ -34,7 +34,7 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
       <PageHeader
         title="Collections analytics"
         subtitle={latest ? `Latest sync: balances as of ${formatDateIST(latest.asOf)}.` : 'No syncs recorded yet.'}
-        actions={<Link href={`${rolePrefix}/collections`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Outstanding</Link>}
+        actions={<Link href={`${rolePrefix}/billing`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Outstanding</Link>}
       />
 
       {!latest ? (
