@@ -104,11 +104,37 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       closing_balance: l.closingBalance ?? null, balance_as_of: snapshot.asOf ?? null,
     })));
 
-    // Pending bills. Ledger names are unique in Tally, so a bill finds its ledger by name.
-    let billsStored = 0, billsSkipped = 0, billsRemoved = 0;
+    // Ledger names are unique in Tally, so bills, invoices and receipts find their ledger by name.
+    const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
+
+    // Receipts for the financial year, with what each one paid against which bill (part payments show as part amounts).
+    let receiptsStored = 0, receiptsSkipped = 0;
+    let receiptsDeleteSkippedReason: string | undefined;
+    const paidOn = new Map<string, string>(); // ledger|reference -> the latest receipt date that paid it
+    if (snapshot.receipts) {
+      const rows: Array<{ guid: string; ledger_guid: string; receipt_date: string; amount: number; allocations: Array<{ reference: string; amount: number }>; last_seen_at: string }> = [];
+      for (const rc of snapshot.receipts) {
+        const guid = guidByName.get(rc.partyName);
+        if (!guid) { receiptsSkipped += 1; continue; }
+        rows.push({ guid: rc.guid, ledger_guid: guid, receipt_date: rc.date, amount: rc.amount, allocations: rc.allocations, last_seen_at: now });
+        for (const a of rc.allocations) {
+          const k = `${guid}|${a.reference}`;
+          if (!paidOn.has(k) || rc.date > (paidOn.get(k) as string)) paidOn.set(k, rc.date);
+        }
+      }
+      await repo.upsertReceipts(rows);
+      receiptsStored = rows.length;
+      if (snapshot.complete) {
+        const stale = await repo.countStaleReceipts(now);
+        if (tooManyToRemove(stale, rows.length)) receiptsDeleteSkippedReason = `This would remove ${stale} stored receipts. Stored receipts were kept; upload a fresh full snapshot if that is right`;
+        else await repo.deleteUnseenReceipts(now);
+      }
+    }
+
+    // Pending bills.
+    let billsStored = 0, billsSkipped = 0, billsCleared = 0;
     let billsDeleteSkippedReason: string | undefined;
     if (snapshot.bills) {
-      const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
       const rows: Array<{ ledger_guid: string; reference: string; bill_date: string; due_date: string; is_advance: boolean; amount: number; last_seen_at: string }> = [];
       for (const b of snapshot.bills) {
         const guid = guidByName.get(b.ledgerName);
@@ -117,13 +143,21 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       }
       await repo.upsertBills(rows);
       billsStored = rows.length;
-      // Bills that are no longer pending were paid or adjusted. Only a complete snapshot may say so.
+      // Bills that are no longer pending were paid or adjusted. They are kept as cleared, with the date of the
+      // receipt that paid them (or the sync date). Only a complete snapshot may say so.
       if (snapshot.complete) {
         const stale = await repo.countStaleBills(now);
         const emptyButOwed = rows.length === 0 && ledgers.some((l) => (l.closingBalance ?? 0) !== 0);
         if (emptyButOwed) billsDeleteSkippedReason = 'The snapshot has no bills although ledgers still carry balances. Check that bill-wise details are on in Tally; stored bills were kept';
         else if (tooManyToRemove(stale, rows.length)) billsDeleteSkippedReason = `This would remove ${stale} stored bills. Stored bills were kept; upload a fresh full snapshot if that is right`;
-        else billsRemoved = await repo.deleteUnseenBills(now);
+        else {
+          const stalePairs = await repo.listStaleBills(now);
+          if (stalePairs.length > 0) {
+            const fallback = snapshot.asOf ?? now.slice(0, 10);
+            await repo.markBillsCleared(stalePairs.map((b) => ({ ...b, cleared_on: paidOn.get(`${b.ledger_guid}|${b.reference}`) ?? fallback })));
+            billsCleared = stalePairs.length;
+          }
+        }
       }
     }
 
@@ -131,7 +165,6 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     let invoicesStored = 0, invoicesSkipped = 0;
     let invoicesDeleteSkippedReason: string | undefined;
     if (snapshot.invoices) {
-      const guidByName = new Map(ledgers.map((l) => [l.name, l.guid]));
       const rows: Array<{ guid: string; ledger_guid: string; number: string; invoice_date: string; voucher_type: string; amount: number; last_seen_at: string }> = [];
       for (const i of snapshot.invoices) {
         const guid = guidByName.get(i.partyName);
@@ -157,7 +190,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
       performedBy: actor.id, source, company: snapshot.company, ledgerCount: ledgers.length, groupCount: groups.length,
       complete: snapshot.complete, asOf: snapshot.asOf ?? null, billCount: snapshot.bills ? billsStored : null,
     });
-    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsRemoved, billsDeleteSkippedReason, casesClosed, invoicesStored, invoicesSkipped, invoicesDeleteSkippedReason };
+    return { ledgers: ledgers.length, groups: groups.length, markedMissing, missingSkippedReason: gate.ok ? undefined : gate.reason, billsStored, billsSkipped, billsCleared, billsDeleteSkippedReason, casesClosed, invoicesStored, invoicesSkipped, invoicesDeleteSkippedReason, receiptsStored, receiptsSkipped, receiptsDeleteSkippedReason };
   }
 
   async function loadReview(actor: Actor): Promise<{ rows: ReviewRow[]; counts: Record<ReviewTab, number>; lastRun: { performedAt: string; company: string } | null }> {

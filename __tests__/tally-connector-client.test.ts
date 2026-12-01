@@ -35,6 +35,9 @@ const voucherLines = (complete = true) => [
   rec({ tallyGuid: 'v2', date: '2026-05-21', voucherType: 'Receipt', voucherNumber: 'R1', partyName: 'A', amount: '1180', isCancelled: false, isOptional: false }),
   rec({ tallyGuid: 'v3', date: '2026-05-22', voucherType: 'GST', voucherNumber: 'GST002', partyName: 'A', amount: '500', isCancelled: true, isOptional: false }),
   rec({ tallyGuid: 'v4', date: '2026-05-23', voucherType: 'Sales', voucherNumber: 'S1', partyName: 'A', amount: '700', isCancelled: false, isOptional: true }),
+  // A part payment: 700 received, 600 against INV1 and 100 an advance with no bill.
+  rec({ tallyGuid: 'v5', date: '2026-05-24', voucherType: 'Receipt', voucherNumber: 'R2', partyName: 'A', amount: '700', isCancelled: false, isOptional: false, ledgerEntries: [{ ledgerName: 'A', isPartyLedger: true, billAllocations: [{ name: 'INV1', billType: 'Agst Ref', debit: '0', credit: '600' }, { name: 'ADV', billType: 'Advance', debit: '0', credit: '100' }] }, { ledgerName: 'HDFC Bank', isPartyLedger: false, billAllocations: [] }] }),
+  rec({ tallyGuid: 'v6', date: '2026-05-25', voucherType: 'Receipt', voucherNumber: 'R3', partyName: 'A', amount: '300', isCancelled: true, isOptional: false }),
   JSON.stringify({ type: 'report', data: { recordsReturned: 4, countMatch: true } }),
   ...(complete ? [JSON.stringify({ type: 'complete' })] : []),
 ].join('\n');
@@ -131,6 +134,11 @@ describe('fetchSnapshotFromConnector', () => {
     assert.equal(s.asOf, '2026-11-28');
     // Only live sales invoices: cancelled and optional vouchers and non-sales types are left out.
     assert.deepEqual(s.invoices, [{ guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'A', amount: 1180 }]);
+    // Receipts keep part payments: only allocations against a bill reference are listed; cancelled receipts are left out.
+    assert.deepEqual(s.receipts, [
+      { guid: 'v2', date: '2026-05-21', partyName: 'A', amount: 1180, allocations: [] },
+      { guid: 'v5', date: '2026-05-24', partyName: 'A', amount: 700, allocations: [{ reference: 'INV1', amount: 600 }] },
+    ]);
     assert.deepEqual(calls.map((c) => c.path), ['/api/v1/companies', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch', '/api/v1/fetch']);
     assert.equal(calls.every((c) => !c.init || c.init.method === 'POST' || c.init.method === undefined), true);
   });

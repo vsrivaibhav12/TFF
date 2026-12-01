@@ -118,17 +118,27 @@ export async function recordRun(run: { performedBy: string; source: 'upload' | '
 export async function upsertBills(rows: BillUpsert[]): Promise<void> {
   const sb = createClient();
   for (const part of chunkArray(rows, 500)) {
-    const { error } = await sb.from('tally_bills').upsert(part, { onConflict: 'ledger_guid,reference' });
+    // A bill seen again is open (this reopens one that was cleared). original_amount is set by the database.
+    const { error } = await sb.from('tally_bills').upsert(part.map((r) => ({ ...r, status: 'open', cleared_on: null })), { onConflict: 'ledger_guid,reference' });
     if (error) throw error;
   }
 }
 
-/** Remove every bill not refreshed by the sync that started at `syncStartedAt`. Returns how many were removed. */
-export async function deleteUnseenBills(syncStartedAt: string): Promise<number> {
+/** Open bills the sync that started at `syncStartedAt` did not see: paid or adjusted in Tally. */
+export async function listStaleBills(syncStartedAt: string): Promise<Array<{ ledger_guid: string; reference: string }>> {
   const sb = createClient();
-  const { data, error } = await sb.from('tally_bills').delete().lt('last_seen_at', syncStartedAt).select('id');
-  if (error) throw error;
-  return data?.length ?? 0;
+  const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference').eq('status', 'open').lt('last_seen_at', syncStartedAt));
+  return rows.map((r) => ({ ledger_guid: r.ledger_guid as string, reference: r.reference as string }));
+}
+
+/** Mark bills cleared on the given dates. Bills are never deleted: their history stays. */
+export async function markBillsCleared(rows: Array<{ ledger_guid: string; reference: string; cleared_on: string }>): Promise<void> {
+  const sb = createClient();
+  for (const part of chunkArray(rows, 500)) {
+    const { data, error } = await sb.rpc('tally_mark_bills_cleared', { p_rows: part });
+    if (error) throw error;
+    if (Number(data) !== part.length) throw new Error(`clear bills: ${data} of ${part.length} rows changed`);
+  }
 }
 
 export async function getLastRun(): Promise<{ performedAt: string; company: string } | null> {
@@ -297,10 +307,10 @@ export async function deleteUnseenInvoices(syncStartedAt: string): Promise<numbe
   return data?.length ?? 0;
 }
 
-/** How many stored bills were not refreshed by the sync that started at `syncStartedAt`. */
+/** How many open bills were not refreshed by the sync that started at `syncStartedAt`. */
 export async function countStaleBills(syncStartedAt: string): Promise<number> {
   const sb = createClient();
-  const { count, error } = await sb.from('tally_bills').select('id', { count: 'exact', head: true }).lt('last_seen_at', syncStartedAt);
+  const { count, error } = await sb.from('tally_bills').select('id', { count: 'exact', head: true }).eq('status', 'open').lt('last_seen_at', syncStartedAt);
   if (error) throw error;
   return count ?? 0;
 }
@@ -311,4 +321,36 @@ export async function countStaleInvoices(syncStartedAt: string): Promise<number>
   const { count, error } = await sb.from('tally_invoices').select('guid', { count: 'exact', head: true }).lt('last_seen_at', syncStartedAt);
   if (error) throw error;
   return count ?? 0;
+}
+
+export interface ReceiptUpsert {
+  guid: string;
+  ledger_guid: string;
+  receipt_date: string;
+  amount: number;
+  allocations: Array<{ reference: string; amount: number }>;
+  last_seen_at: string;
+}
+
+export async function upsertReceipts(rows: ReceiptUpsert[]): Promise<void> {
+  const sb = createClient();
+  for (const part of chunkArray(rows, 500)) {
+    const { error } = await sb.from('tally_receipts').upsert(part, { onConflict: 'guid' });
+    if (error) throw error;
+  }
+}
+
+/** How many stored receipts the sync that started at `syncStartedAt` did not see (cancelled or deleted in Tally). */
+export async function countStaleReceipts(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { count, error } = await sb.from('tally_receipts').select('guid', { count: 'exact', head: true }).lt('last_seen_at', syncStartedAt);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function deleteUnseenReceipts(syncStartedAt: string): Promise<number> {
+  const sb = createClient();
+  const { data, error } = await sb.from('tally_receipts').delete().lt('last_seen_at', syncStartedAt).select('guid');
+  if (error) throw error;
+  return data?.length ?? 0;
 }

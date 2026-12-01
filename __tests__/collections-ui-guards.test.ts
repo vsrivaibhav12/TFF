@@ -135,3 +135,17 @@ describe('review fixes in the migrations and reads', () => {
     assert.match(read('lib/repositories/unbilled.ts'), /from\('tally_ledger_links'\)/);
   });
 });
+
+describe('durable bills', () => {
+  it('the outstanding reader only counts open bills, so cleared bills stay as history', () => {
+    assert.match(read('lib/repositories/collections.ts'), /from\('tally_bills'\)[^\n]*\.eq\('status', 'open'\)/);
+  });
+  it('the sync clears bills instead of deleting them', () => {
+    const repo = read('lib/repositories/tally-sync.ts');
+    assert.doesNotMatch(repo, /from\('tally_bills'\)\.delete\(\)/);
+    assert.match(repo, /tally_mark_bills_cleared/);
+    const sql = read('db/migrations/2026-12-01-billing-tracking.sql');
+    assert.match(sql, /tally_bills_guard/);
+    assert.match(sql, /status in \('open', 'cleared'\)/);
+  });
+});

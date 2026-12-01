@@ -182,9 +182,37 @@ const body = `
 ${extraChecks()}
 `;
 
-/** Checks for tables added later in the build are appended here by the tracking migration's tests. */
+/** Checks for the durable bills, receipts, and (added with them) the tracking tables. */
 function extraChecks(): string {
-  return '';
+  return `
+  -- K. durable bills: the original amount survives a part payment, clearing is dated, staff cannot clear
+  UPDATE public.tally_bills SET amount = 40 WHERE ledger_guid = 'ZZ-A' AND reference = 'R1';
+  SELECT original_amount INTO n FROM public.tally_bills WHERE ledger_guid = 'ZZ-A' AND reference = 'R1';
+  res := res || 'bill_original_kept=' || n || ';';
+  ${asUser('tm')}
+  SELECT public.tally_mark_bills_cleared('[{"ledger_guid":"ZZ-A","reference":"R1","cleared_on":"2026-11-20"}]'::jsonb) INTO n;
+  res := res || 'staff_clears_bill_rows=' || n || ';';
+  ${back}
+  ${asUser('prime')}
+  SELECT public.tally_mark_bills_cleared('[{"ledger_guid":"ZZ-A","reference":"R1","cleared_on":"2026-11-20"}]'::jsonb) INTO n;
+  res := res || 'super_admin_clears_bill_rows=' || n || ';';
+  ${back}
+  SELECT count(*) INTO n FROM public.tally_bills WHERE ledger_guid = 'ZZ-A' AND reference = 'R1' AND status = 'cleared' AND cleared_on = date '2026-11-20';
+  res := res || 'bill_cleared_with_date=' || n || ';';
+  UPDATE public.tally_bills SET status = 'open', cleared_on = date '2026-01-01' WHERE ledger_guid = 'ZZ-A' AND reference = 'R1';
+  SELECT count(*) INTO n FROM public.tally_bills WHERE ledger_guid = 'ZZ-A' AND reference = 'R1' AND status = 'open' AND cleared_on IS NULL;
+  res := res || 'bill_reopened_clears_date=' || n || ';';
+
+  -- L. receipts follow the same grants as bills
+  INSERT INTO public.tally_receipts (guid, ledger_guid, receipt_date, amount, allocations) VALUES ('ZZ-R1', 'ZZ-A', current_date, 50, '[]'::jsonb), ('ZZ-R2', 'ZZ-B', current_date, 70, '[]'::jsonb);
+  ${asUser('tm')}
+  ${count('granted_client_receipts', 'tally_receipts', "guid LIKE 'ZZ-%'")}
+  ${attempt('staff_writes_receipt', "INSERT INTO public.tally_receipts (guid, ledger_guid, receipt_date, amount) VALUES ('ZZ-R9', 'ZZ-A', current_date, 1)")}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_receipts', 'tally_receipts', "guid LIKE 'ZZ-%'")}
+  ${back}
+`;
 }
 
 async function run(): Promise<void> {
@@ -278,6 +306,15 @@ async function run(): Promise<void> {
 }
 
 /** Expected results for checks that later migrations add through extraChecks(). */
-const EXTRA_EXPECTED: Record<string, string> = {};
+const EXTRA_EXPECTED: Record<string, string> = {
+  bill_original_kept: '100',
+  staff_clears_bill_rows: '0',
+  super_admin_clears_bill_rows: '1',
+  bill_cleared_with_date: '1',
+  bill_reopened_clears_date: '1',
+  granted_client_receipts: '1',
+  staff_writes_receipt: 'blocked',
+  ordinary_admin_receipts: '2', // admins reach every receivable
+};
 
 run().catch((e) => { console.error(e); process.exitCode = 2; });

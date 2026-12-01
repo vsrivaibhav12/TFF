@@ -15,7 +15,7 @@ const snapshot = (over: Partial<TallySnapshot> = {}): TallySnapshot => ({
   ...over,
 });
 
-function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null; hook?: (actor: any) => Promise<number>; staleBills?: number; staleInvoices?: number } = {}) {
+function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?: string | null; hook?: (actor: any) => Promise<number>; staleBills?: number; staleInvoices?: number; staleRows?: Array<{ ledger_guid: string; reference: string }>; staleReceipts?: number } = {}) {
   const calls: Record<string, any[][]> = {};
   const rec = (name: string, ret?: any) => async (...args: any[]) => { (calls[name] ??= []).push(args); return ret; };
   const audits: any[] = [];
@@ -35,7 +35,9 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     setLedgerIgnored: rec('setLedgerIgnored'), createClientFromLedger: rec('createClientFromLedger', 'new-client'),
     archiveClients: rec('archiveClients'), setNotBilledReason: rec('setNotBilledReason'),
     upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
-    upsertBills: rec('upsertBills'), deleteUnseenBills: rec('deleteUnseenBills', 2),
+    upsertBills: rec('upsertBills'), markBillsCleared: rec('markBillsCleared'),
+    listStaleBills: async () => state.staleRows ?? [{ ledger_guid: 'l1', reference: 'OLD1' }, { ledger_guid: 'l1', reference: 'OLD2' }],
+    upsertReceipts: rec('upsertReceipts'), deleteUnseenReceipts: rec('deleteUnseenReceipts', 1), countStaleReceipts: async () => state.staleReceipts ?? 0,
     upsertInvoices: rec('upsertInvoices'), deleteUnseenInvoices: rec('deleteUnseenInvoices', 4),
     countStaleBills: async () => state.staleBills ?? 0, countStaleInvoices: async () => state.staleInvoices ?? 0,
     findActiveClientIdByPan: async (pan: string) => clients.find((c) => c.pan === pan && !c.isDeleted)?.id ?? null,
@@ -166,21 +168,21 @@ describe('balances and bills', () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates' });
     const r = await svc.ingestSnapshot(admin, withBills(), 'upload');
     assert.deepEqual(calls.upsertBills[0][0].map((b: any) => [b.ledger_guid, b.reference, b.amount]), [['l1', 'PRJ001', 5900]]);
-    assert.equal(calls.deleteUnseenBills.length, 1);
+    assert.equal(calls.markBillsCleared.length, 1);
     assert.equal(r.billsStored, 1);
-    assert.equal(r.billsRemoved, 2);
+    assert.equal(r.billsCleared, 2);
   });
   test('an incomplete snapshot stores bills but never removes any', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates' });
     await svc.ingestSnapshot(admin, withBills({ complete: false }), 'upload');
     assert.equal(calls.upsertBills.length, 1);
-    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.equal(calls.markBillsCleared, undefined);
   });
   test('a snapshot without bills leaves the stored bills alone', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates' });
     await svc.ingestSnapshot(admin, withBills({ bills: undefined }), 'upload');
     assert.equal(calls.upsertBills, undefined);
-    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.equal(calls.markBillsCleared, undefined);
   });
   test('after a complete snapshot with bills, cases for paid clients are closed through the hook', async () => {
     const seen: any[] = [];
@@ -326,7 +328,7 @@ describe('mass-removal guard for bills and invoices', () => {
     const seen: any[] = [];
     const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 500, hook: async (a) => { seen.push(a); return 1; } });
     const r = await svc.ingestSnapshot(admin, snap(), 'upload');
-    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.equal(calls.markBillsCleared, undefined);
     assert.match(r.billsDeleteSkippedReason ?? '', /bills/i);
     assert.equal(seen.length, 0);
     assert.equal(r.casesClosed, 0);
@@ -334,13 +336,13 @@ describe('mass-removal guard for bills and invoices', () => {
   test('a handful of paid bills (within 20, or 10 percent) is removed normally', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 15 });
     const r = await svc.ingestSnapshot(admin, snap(), 'upload');
-    assert.equal(calls.deleteUnseenBills.length, 1);
+    assert.equal(calls.markBillsCleared.length, 1);
     assert.equal(r.billsDeleteSkippedReason, undefined);
   });
   test('an empty bill list while ledgers still carry balances is treated as a bad read, not as everything being paid', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates', staleBills: 3 });
     const r = await svc.ingestSnapshot(admin, snap({ bills: [] }), 'upload');
-    assert.equal(calls.deleteUnseenBills, undefined);
+    assert.equal(calls.markBillsCleared, undefined);
     assert.ok(r.billsDeleteSkippedReason);
   });
   test('invoices have the same guard', async () => {
@@ -348,5 +350,48 @@ describe('mass-removal guard for bills and invoices', () => {
     const r = await svc.ingestSnapshot(admin, snap(), 'upload');
     assert.equal(calls.deleteUnseenInvoices, undefined);
     assert.match(r.invoicesDeleteSkippedReason ?? '', /invoices/i);
+  });
+});
+
+describe('durable bills and receipts', () => {
+  const snap = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
+    asOf: '2026-12-01',
+    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 0 }],
+    bills: [],
+    receipts: [
+      { guid: 'r1', date: '2026-11-20', partyName: 'Kumar K_Velan', amount: 5000, allocations: [{ reference: 'OLD1', amount: 3000 }, { reference: 'OLD2', amount: 2000 }] },
+      { guid: 'r2', date: '2026-11-25', partyName: 'Nobody', amount: 10, allocations: [] },
+    ],
+    ...over,
+  });
+  test('bills gone from Tally are marked cleared with the date of the receipt that paid them, or the sync date', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleRows: [{ ledger_guid: 'l1', reference: 'OLD1' }, { ledger_guid: 'l1', reference: 'NOMATCH' }], ledgers: [] });
+    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    assert.deepEqual(calls.markBillsCleared[0][0], [
+      { ledger_guid: 'l1', reference: 'OLD1', cleared_on: '2026-11-20' },
+      { ledger_guid: 'l1', reference: 'NOMATCH', cleared_on: '2026-12-01' },
+    ]);
+    assert.equal(r.billsCleared, 2);
+  });
+  test('a part payment keeps the bill open: only bills absent from Tally are cleared, and nothing is deleted', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates', staleRows: [] });
+    await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    assert.equal(calls.markBillsCleared, undefined);
+  });
+  test('receipts are stored with their allocations against the matching ledger; unknown parties are skipped and counted', async () => {
+    const { svc, calls } = fake({ expected: 'SVMD & Associates' });
+    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    assert.deepEqual(calls.upsertReceipts[0][0].map((x: any) => [x.guid, x.ledger_guid, x.receipt_date, x.amount, x.allocations.length]), [['r1', 'l1', '2026-11-20', 5000, 2]]);
+    assert.equal(r.receiptsStored, 1);
+    assert.equal(r.receiptsSkipped, 1);
+  });
+  test('an incomplete snapshot stores receipts but removes none; a snapshot without receipts keeps the stored ones', async () => {
+    const a = fake({ expected: 'SVMD & Associates' });
+    await a.svc.ingestSnapshot(admin, snap({ complete: false }), 'upload');
+    assert.equal(a.calls.upsertReceipts.length, 1);
+    assert.equal(a.calls.deleteUnseenReceipts, undefined);
+    const b = fake({ expected: 'SVMD & Associates' });
+    await b.svc.ingestSnapshot(admin, snap({ receipts: undefined }), 'upload');
+    assert.equal(b.calls.upsertReceipts, undefined);
   });
 });

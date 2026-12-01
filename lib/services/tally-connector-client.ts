@@ -77,17 +77,20 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
 
   // Live sales invoices for the financial year, from Tally's own voucher list.
   let invoices: Array<{ guid: string; number: string; date: string; voucherType: string; partyName: string; amount: number }> | undefined;
+  let receipts: Array<{ guid: string; date: string; partyName: string; amount: number; allocations: Array<{ reference: string; amount: number }> }> | undefined;
   let invoicesClean = true;
   if (opts.includeInvoices !== false) {
     const types = await fetchResource('voucherTypes');
     const sales = new Set<string>();
-    // A voucher type is a sales type when walking up its parents reaches Sales (at any depth).
+    const receiptTypes = new Set<string>();
+    // A voucher type is a sales (or receipt) type when walking up its parents reaches Sales (or Receipt) at any depth.
     const typeList = (Array.isArray(types.data) ? types.data : []) as Array<{ name: string; parent: string | null }>;
     const parentOf = new Map(typeList.map((t) => [t.name, t.parent]));
     for (const t of typeList) {
       let cur: string | null = t.name;
       for (let hops = 0; cur && hops < 12; hops += 1) {
         if (cur === 'Sales') { sales.add(t.name); break; }
+        if (cur === 'Receipt') { receiptTypes.add(t.name); break; }
         cur = parentOf.get(cur) ?? null;
       }
     }
@@ -97,6 +100,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
       body: JSON.stringify({ resource: 'vouchers', company, from: fyStart(asOf), to: asOf, filters: {} }),
     }, 'text');
     invoices = [];
+    receipts = [];
     let sawComplete = false;
     let countMatch: boolean | null | undefined;
     for (const line of text.split('\n')) {
@@ -108,6 +112,20 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
       else if (item.type === 'error') throw new ConnectorError('HTTP', `The connector stopped while reading vouchers: ${item.data?.error ?? 'unknown error'}`);
       else if (item.type === 'record') {
         const v = item.data;
+        if (v && !v.isCancelled && !v.isOptional && receiptTypes.has(v.voucherType) && v.partyName && v.date) {
+          // Only amounts Tally applied against a bill reference. A part payment shows as a part amount; an
+          // advance or on-account amount is part of the receipt but belongs to no bill.
+          const allocations: Array<{ reference: string; amount: number }> = [];
+          for (const e of (Array.isArray(v.ledgerEntries) ? v.ledgerEntries : []) as any[]) {
+            for (const b of (Array.isArray(e.billAllocations) ? e.billAllocations : []) as any[]) {
+              if (b.billType !== 'Agst Ref' || !b.name) continue;
+              const amount = Math.abs(Number(b.credit) || Number(b.debit) || 0);
+              if (amount > 0) allocations.push({ reference: String(b.name), amount });
+            }
+          }
+          receipts.push({ guid: String(v.tallyGuid), date: v.date, partyName: v.partyName, amount: Math.abs(Number(v.amount)) || 0, allocations });
+          continue;
+        }
         if (!v || v.isCancelled || v.isOptional || !sales.has(v.voucherType) || !v.partyName || !v.date) continue;
         invoices.push({ guid: String(v.tallyGuid), number: String(v.voucherNumber ?? ''), date: v.date, voucherType: v.voucherType, partyName: v.partyName, amount: Math.abs(Number(v.amount)) || 0 });
       }
@@ -117,7 +135,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
 
   const clean = (r: FetchResult) => Array.isArray(r.data) && r.report?.recordsReturned === r.data.length && r.report?.countMatch !== false;
 
-  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers) && clean(balances) && clean(bills) && invoicesClean, asOf, groups: groups.data, ledgers: datedLedgers, bills: bills.data, invoices });
+  const converted = snapshotFromConnectorFile({ company, complete: clean(groups) && clean(ledgers) && clean(balances) && clean(bills) && invoicesClean, asOf, groups: groups.data, ledgers: datedLedgers, bills: bills.data, invoices, receipts });
   if (!converted.ok) throw new ConnectorError('BAD_DATA', `The connector sent data TFF could not read: ${converted.error}`);
   return converted.snapshot;
 }

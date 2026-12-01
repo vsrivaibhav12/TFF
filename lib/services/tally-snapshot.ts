@@ -28,6 +28,17 @@ const billSchema = z.object({
   amount: z.number(),
 });
 
+const receiptSchema = z.object({
+  guid: z.string().min(1).max(100),
+  date: isoDate,
+  /** The party ledger's name. */
+  partyName: z.string().min(1).max(300),
+  /** The receipt value. */
+  amount: z.number().nonnegative(),
+  /** How much of it Tally applied to which bill (against a reference). Part payments show as part amounts. */
+  allocations: z.array(z.object({ reference: z.string().min(1).max(200), amount: z.number().nonnegative() })).max(500),
+});
+
 const invoiceSchema = z.object({
   guid: z.string().min(1).max(100),
   number: z.string().max(100),
@@ -50,6 +61,8 @@ export const tallySnapshotSchema = z.object({
   bills: z.array(billSchema).max(50000).optional(),
   /** Live sales invoices for the financial year. Left out when not fetched, so stored invoices are kept. */
   invoices: z.array(invoiceSchema).max(50000).optional(),
+  /** Receipt vouchers for the financial year. Left out when not fetched, so stored receipts are kept. */
+  receipts: z.array(receiptSchema).max(50000).optional(),
 });
 
 export type TallySnapshot = z.infer<typeof tallySnapshotSchema>;
@@ -119,6 +132,7 @@ const connectorFileSchema = z.object({
     isAdvance: z.boolean().nullable().optional(), closingBalance: connectorBalance,
   })).optional(),
   invoices: z.array(invoiceSchema).optional(),
+  receipts: z.array(receiptSchema).optional(),
 });
 
 /** Convert a file made from the connector's group and ledger records into a TallySnapshot. */
@@ -136,6 +150,7 @@ export function snapshotFromConnectorFile(raw: unknown): { ok: true; snapshot: T
       ledgers: f.ledgers.map((l) => ({ guid: l.tallyGuid, name: l.name, parent: l.parent ?? null, incomeTaxNumber: l.incomeTaxNumber ?? null, aliases: l.aliases ?? [], closingBalance: signed(l.closingBalance) })),
       bills: f.bills?.map((b) => ({ ledgerName: b.ledgerName, reference: b.reference, billDate: b.billDate, dueDate: b.dueDate, isAdvance: b.isAdvance === true, amount: signed(b.closingBalance) ?? 0 })),
       invoices: f.invoices,
+      receipts: f.receipts,
     },
   };
 }

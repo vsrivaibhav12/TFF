@@ -32,7 +32,7 @@ export async function loadOutstandingInputs(opts: { clientId?: string } = {}): P
   const guids = ledgers.map((l) => l.guid);
   const bills: OutBill[] = [];
   for (const part of chunkArray(guids, 150)) {
-    const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, bill_date, due_date, is_advance, amount').in('ledger_guid', part));
+    const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, bill_date, due_date, is_advance, amount').eq('status', 'open').in('ledger_guid', part));
     for (const r of rows) bills.push({ ledgerGuid: r.ledger_guid, reference: r.reference, billDate: r.bill_date, dueDate: r.due_date, amount: Number(r.amount), isAdvance: !!r.is_advance });
   }
 

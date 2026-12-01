@@ -147,3 +147,28 @@ describe('snapshot invoices', () => {
     assert.equal(snapshotFromConnectorFile({ ...base, invoices: [{ ...base.invoices[0], partyName: '' }] }).ok, false);
   });
 });
+
+describe('snapshot receipts', () => {
+  const base = {
+    company: 'SVMD & Associates', complete: true, asOf: '2026-12-01',
+    groups: [{ name: 'Office Clients', tallyGuid: 'g1', parent: 'Sundry Debtors' }],
+    ledgers: [{ name: 'A', tallyGuid: 'l1', parent: 'Office Clients', incomeTaxNumber: null, aliases: [] }],
+    receipts: [{ guid: 'r1', date: '2026-06-10', partyName: 'A', amount: 5000, allocations: [{ reference: 'INV1', amount: 3000 }, { reference: 'INV2', amount: 2000 }] }],
+  };
+  test('receipts with their bill allocations are carried through', () => {
+    const r = snapshotFromConnectorFile(base);
+    assert.ok(r.ok);
+    if (r.ok) assert.deepEqual(r.snapshot.receipts, base.receipts);
+  });
+  test('a file without receipts leaves receipts undefined so stored receipts are kept', () => {
+    const { receipts: _drop, ...rest } = base;
+    const r = snapshotFromConnectorFile(rest);
+    assert.ok(r.ok);
+    if (r.ok) assert.equal(r.snapshot.receipts, undefined);
+  });
+  test('a receipt with a bad date, no party, or a negative allocation is rejected', () => {
+    assert.equal(snapshotFromConnectorFile({ ...base, receipts: [{ ...base.receipts[0], date: 'June 10' }] }).ok, false);
+    assert.equal(snapshotFromConnectorFile({ ...base, receipts: [{ ...base.receipts[0], partyName: '' }] }).ok, false);
+    assert.equal(snapshotFromConnectorFile({ ...base, receipts: [{ ...base.receipts[0], allocations: [{ reference: 'X', amount: -1 }] }] }).ok, false);
+  });
+});

@@ -15,6 +15,7 @@ const SCAN_DIRS = ['lib', 'app', 'components', 'scripts'];
 const PENDING_MIGRATIONS = new Set<string>([
   // Remove each entry once its migration has been applied.
   'collections_access', // 2026-12-01-billing-access.sql
+  'tally_receipts', // 2026-12-01-billing-tracking.sql
 ]);
 const ENV_PATH = path.join(ROOT, '.env.local');
 
