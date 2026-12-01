@@ -212,6 +212,46 @@ function extraChecks(): string {
   ${asUser('adm')}
   ${count('ordinary_admin_receipts', 'tally_receipts', "guid LIKE 'ZZ-%'")}
   ${back}
+
+  -- M. tracking, claims and events follow the grants; claims and events cannot be rewritten
+  INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, performed_by) VALUES ('ZZ-B', 'R2', c2, 'note', prime);
+  ${asUser('tm')}
+  ${attempt('tracking_granted_bill', "INSERT INTO public.bill_tracking (ledger_guid, reference, client_id, assigned_to) VALUES ('ZZ-A', 'R1', c1, tm)")}
+  ${attempt('tracking_other_client_bill', "INSERT INTO public.bill_tracking (ledger_guid, reference, client_id, assigned_to) VALUES ('ZZ-B', 'R2', c2, tm)")}
+  ${attempt('tracking_change_client', "UPDATE public.bill_tracking SET client_id = c2 WHERE ledger_guid = 'ZZ-A'")}
+  ${attempt('tracking_change_follow_up', "UPDATE public.bill_tracking SET next_follow_up_date = current_date + 3 WHERE ledger_guid = 'ZZ-A'")}
+  ${attempt('claim_granted_bill', "INSERT INTO public.bill_claims (ledger_guid, reference, client_id, amount, paid_on, mode, claimed_by) VALUES ('ZZ-A', 'R1', c1, 30, current_date, 'bank', tm)")}
+  ${attempt('claim_part_payment_second', "INSERT INTO public.bill_claims (ledger_guid, reference, client_id, amount, paid_on, mode, claimed_by) VALUES ('ZZ-A', 'R1', c1, 10, current_date, 'cash', tm)")}
+  ${attempt('claim_as_someone_else', "INSERT INTO public.bill_claims (ledger_guid, reference, client_id, amount, paid_on, mode, claimed_by) VALUES ('ZZ-A', 'R1', c1, 5, current_date, 'cash', prime)")}
+  ${attempt('claim_other_client', "INSERT INTO public.bill_claims (ledger_guid, reference, client_id, amount, paid_on, mode, claimed_by) VALUES ('ZZ-B', 'R2', c2, 5, current_date, 'cash', tm)")}
+  ${attempt('claim_edit_amount', "UPDATE public.bill_claims SET amount = 99 WHERE ledger_guid = 'ZZ-A'")}
+  ${attempt('claim_self_confirm', "UPDATE public.bill_claims SET status = 'confirmed' WHERE ledger_guid = 'ZZ-A' AND amount = 30")}
+  ${attempt('claim_void_own', "UPDATE public.bill_claims SET status = 'void' WHERE ledger_guid = 'ZZ-A' AND amount = 10")}
+  ${attempt('claim_unvoid', "UPDATE public.bill_claims SET status = 'claimed' WHERE ledger_guid = 'ZZ-A' AND amount = 10")}
+  ${attempt('event_granted_bill', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, performed_by, channel) VALUES ('ZZ-A', 'R1', c1, 'sent', tm, 'whatsapp')")}
+  ${attempt('event_client_level_note', "INSERT INTO public.bill_events (client_id, event_type, performed_by, note) VALUES (c1, 'note', tm, 'Spoke to the owner')")}
+  ${attempt('event_other_client', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, performed_by) VALUES ('ZZ-B', 'R2', c2, 'follow_up', tm)")}
+  ${attempt('event_as_someone_else', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, performed_by) VALUES ('ZZ-A', 'R1', c1, 'follow_up', prime)")}
+  -- no update or delete policy: the statements run but change nothing (checked below)
+  ${attempt('event_update_runs', "UPDATE public.bill_events SET note = 'edited'")}
+  ${attempt('event_delete_runs', "DELETE FROM public.bill_events")}
+  ${count('reads_own_events', 'bill_events', "ledger_guid = 'ZZ-A'")}
+  ${count('reads_other_client_events', 'bill_events', "ledger_guid = 'ZZ-B'")}
+  ${back}
+  ${asUser('prime')}
+  ${attempt('super_admin_confirms_claim', "UPDATE public.bill_claims SET status = 'confirmed' WHERE ledger_guid = 'ZZ-A' AND amount = 30")}
+  ${back}
+  SELECT count(*) INTO n FROM public.bill_events WHERE note = 'edited';
+  res := res || 'events_edited_rows=' || n || ';';
+  SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid LIKE 'ZZ-%' OR note = 'Spoke to the owner';
+  res := res || 'events_survive_delete=' || n || ';';
+
+  -- N. moving a ledger to another client moves the history of its bills with it
+  UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
+  SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
+  res := res || 'events_follow_relink=' || n || ';';
+  SELECT count(*) INTO n FROM public.bill_claims WHERE ledger_guid = 'ZZ-A' AND client_id = c1;
+  res := res || 'claims_left_behind_after_relink=' || n || ';';
 `;
 }
 
@@ -315,6 +355,29 @@ const EXTRA_EXPECTED: Record<string, string> = {
   granted_client_receipts: '1',
   staff_writes_receipt: 'blocked',
   ordinary_admin_receipts: '2', // admins reach every receivable
+  tracking_granted_bill: 'allowed',
+  tracking_other_client_bill: 'blocked',
+  tracking_change_client: 'blocked',
+  tracking_change_follow_up: 'allowed',
+  claim_granted_bill: 'allowed',
+  claim_part_payment_second: 'allowed',
+  claim_as_someone_else: 'blocked',
+  claim_other_client: 'blocked',
+  claim_edit_amount: 'blocked',
+  claim_self_confirm: 'blocked',
+  claim_void_own: 'allowed',
+  claim_unvoid: 'blocked',
+  event_granted_bill: 'allowed',
+  event_client_level_note: 'allowed',
+  event_other_client: 'blocked',
+  event_as_someone_else: 'blocked',
+  events_survive_delete: '>=3',
+  reads_own_events: '>=1',
+  reads_other_client_events: '0',
+  super_admin_confirms_claim: 'allowed',
+  events_edited_rows: '0',
+  events_follow_relink: '>=1',
+  claims_left_behind_after_relink: '0',
 };
 
 run().catch((e) => { console.error(e); process.exitCode = 2; });
