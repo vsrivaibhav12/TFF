@@ -50,7 +50,7 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
       />
 
       {input.accounts.length === 0 ? (
-        <p className="py-10 text-center text-sm text-zinc-500">No bank or cash balances yet. Run a Tally sync from the Tally sync page, then come back.</p>
+        <p className="py-10 text-center text-sm text-slate-500">No bank or cash balances yet. Run a Tally sync from the Tally sync page, then come back.</p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -73,13 +73,13 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
 
           <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
             <div className="space-y-1">
-              <label htmlFor="min" className="text-xs text-zinc-500">Warn me if cash drops below</label>
-              <input id="min" name="min" type="number" min="0" step="1000" defaultValue={minCash} className="h-9 w-40 rounded-lg border border-zinc-200 px-2" />
+              <label htmlFor="min" className="text-xs text-slate-500">Warn me if cash drops below</label>
+              <input id="min" name="min" type="number" min="0" step="1000" defaultValue={minCash} className="h-9 w-40 rounded-lg border border-slate-200 px-2" />
             </div>
-            <button type="submit" className="h-9 rounded-lg border border-zinc-200 px-3 hover:border-zinc-300">Apply</button>
+            <button type="submit" className="h-9 rounded-lg border border-slate-200 px-3 hover:border-slate-300">Apply</button>
           </form>
 
-          <figure className="rounded-xl border border-zinc-200 p-4">
+          <figure className="tff-card p-4">
             <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={`Expected closing cash by week, from ${formatCurrencyINR(forecast.weeks[0].closing)} to ${formatCurrencyINR(forecast.weeks[forecast.weeks.length - 1].closing)}`}>
               <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="#e4e4e7" />
               {forecast.weeks.map((w, i) => {
@@ -88,10 +88,10 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
                 return <rect key={w.start} x={i * step + 4} y={y} width={step - 8} height={Math.max(1, h)} rx="2" fill={w.closing < minCash ? '#dc2626' : '#0d9488'} />;
               })}
             </svg>
-            <figcaption className="mt-2 text-xs text-zinc-500">Closing cash each week. Red bars are below your warning level.</figcaption>
+            <figcaption className="mt-2 text-xs text-slate-500">Closing cash each week. Red bars are below your warning level.</figcaption>
           </figure>
 
-          <div className="overflow-x-auto rounded-xl border border-zinc-200">
+          <div className="overflow-x-auto tff-card">
             <Table>
               <TableHeader>
                 <TableRow><TableHead>Week</TableHead><TableHead className="text-right">Money in</TableHead><TableHead className="text-right">Money out</TableHead><TableHead className="text-right">Closing cash</TableHead></TableRow>
@@ -109,8 +109,8 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
             </Table>
           </div>
 
-          <section className="space-y-2 text-sm text-zinc-500" aria-label="How this is worked out">
-            <h2 className="text-sm font-medium text-zinc-900">How this is worked out</h2>
+          <section className="space-y-2 text-sm text-slate-500" aria-label="How this is worked out">
+            <h2 className="text-sm font-medium text-slate-900">How this is worked out</h2>
             <ul className="list-disc space-y-1 pl-5">
               <li>Starting cash is the total of the bank and cash ledgers in Tally: {input.accounts.map((a) => `${a.name} ${formatCurrencyINR(a.balance)}`).join(', ')}. Overdraft accounts are not included.</li>
               <li>Each open bill is expected on its due date plus the days that client usually takes to pay (the firm median where the client has no history). A promised date wins. A bill already past that date is placed two weeks out.</li>

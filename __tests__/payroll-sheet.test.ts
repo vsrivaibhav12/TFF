@@ -2,11 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeForPerson, buildSheet, type StoredProfile, type Settings, type RunSnapshot } from '@/lib/services/payroll-sheet';
 import { monthDates } from '@/lib/services/payroll-inputs';
-import { STARTER_RULES } from '@/lib/services/payroll-rules';
+import { EXAMPLE_RULES } from './fixtures/payroll-rules';
 
-const settings: Settings = { weeklyOffs: [0], holidays: [], defaultRules: STARTER_RULES.map((r) => ({ ...r, enabled: r.id === 'excess_leave' })) };
+const settings: Settings = { weeklyOffs: [0], holidays: [], defaultRules: EXAMPLE_RULES.map((r) => ({ ...r, enabled: r.id === 'excess_leave' })) };
 const profile = (o: Partial<StoredProfile> = {}): StoredProfile => ({
-  userId: 'u1', monthlyPay: 26000, dayBasis: 'working', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 1, deductionsApply: true, useDefaultRules: true, rules: [], ...o,
+  userId: 'u1', monthlyPay: 26000, dayBasis: 'working', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 1, leavePlanId: null, deductionsApply: true, useDefaultRules: true, rules: [], ...o,
 });
 const month = '2026-09';
 const today = '2026-10-05';

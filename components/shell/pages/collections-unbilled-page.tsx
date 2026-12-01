@@ -44,7 +44,7 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
       />
 
       {inputs.linkedClientIds.size === 0 ? (
-        <p className="py-10 text-center text-sm text-zinc-500">Sync Tally and link clients to their ledgers first.</p>
+        <p className="py-10 text-center text-sm text-slate-500">Sync Tally and link clients to their ledgers first.</p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -54,15 +54,15 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
           </div>
 
           <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
-            <div className="space-y-1"><label htmlFor="gap" className="text-xs text-zinc-500">Days since the last invoice</label><input id="gap" name="gap" type="number" min="0" max="365" defaultValue={gapDays} className="h-9 w-28 rounded-lg border border-zinc-200 px-2" /></div>
-            <div className="space-y-1"><label htmlFor="min" className="text-xs text-zinc-500">Tasks since the last invoice</label><input id="min" name="min" type="number" min="1" max="50" defaultValue={Math.max(1, minTasksSince)} className="h-9 w-28 rounded-lg border border-zinc-200 px-2" /></div>
-            <button type="submit" className="h-9 rounded-lg border border-zinc-200 px-3 hover:border-zinc-300">Apply</button>
+            <div className="space-y-1"><label htmlFor="gap" className="text-xs text-slate-500">Days since the last invoice</label><input id="gap" name="gap" type="number" min="0" max="365" defaultValue={gapDays} className="h-9 w-28 rounded-lg border border-slate-200 px-2" /></div>
+            <div className="space-y-1"><label htmlFor="min" className="text-xs text-slate-500">Tasks since the last invoice</label><input id="min" name="min" type="number" min="1" max="50" defaultValue={Math.max(1, minTasksSince)} className="h-9 w-28 rounded-lg border border-slate-200 px-2" /></div>
+            <button type="submit" className="h-9 rounded-lg border border-slate-200 px-3 hover:border-slate-300">Apply</button>
           </form>
 
           {rows.length === 0 ? (
-            <p className="py-10 text-center text-sm text-zinc-500">Nothing to check. Every client with completed work has a recent invoice.</p>
+            <p className="py-10 text-center text-sm text-slate-500">Nothing to check. Every client with completed work has a recent invoice.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-zinc-200">
+            <div className="overflow-x-auto tff-card">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -74,13 +74,13 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
                 <TableBody>
                   {rows.map((r) => (
                     <TableRow key={r.clientId}>
-                      <TableCell className="font-medium text-zinc-900">{r.name}</TableCell>
-                      <TableCell className="text-zinc-500">{r.groupName ?? 'None'}</TableCell>
+                      <TableCell className="font-medium text-slate-900">{r.name}</TableCell>
+                      <TableCell className="text-slate-500">{r.groupName ?? 'None'}</TableCell>
                       <TableCell><Badge variant={r.flag === 'never_invoiced' ? 'danger' : 'warning'}>{r.flag === 'never_invoiced' ? 'No invoice this year' : 'Work after last invoice'}</Badge></TableCell>
                       <TableCell className="text-right tabular-nums">{r.tasksCompleted}</TableCell>
-                      <TableCell className="text-zinc-500">{formatDateIST(r.lastCompleted)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-zinc-500">{r.invoicesCount ? `${r.invoicesCount}, ${formatCurrencyINR(r.invoicedTotal)}` : 'None'}</TableCell>
-                      <TableCell className="text-zinc-500">{r.lastInvoice ? `${formatDateIST(r.lastInvoice)} (${r.daysSinceLastInvoice} days ago)` : 'None'}</TableCell>
+                      <TableCell className="text-slate-500">{formatDateIST(r.lastCompleted)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-slate-500">{r.invoicesCount ? `${r.invoicesCount}, ${formatCurrencyINR(r.invoicedTotal)}` : 'None'}</TableCell>
+                      <TableCell className="text-slate-500">{r.lastInvoice ? `${formatDateIST(r.lastInvoice)} (${r.daysSinceLastInvoice} days ago)` : 'None'}</TableCell>
                       <TableCell className="text-right tabular-nums">{r.tasksSinceLastInvoice}</TableCell>
                     </TableRow>
                   ))}
@@ -88,7 +88,7 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
               </Table>
             </div>
           )}
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-slate-500">
             This compares completed tasks with Tally sales invoices for each client. It is a prompt to check, not a verdict: a client may be
             billed yearly or on retainer. Clients not linked to a Tally ledger are not judged.
           </p>

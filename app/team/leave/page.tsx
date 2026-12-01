@@ -24,7 +24,7 @@ export default async function LeavePage() {
     leave_type: r.leave_type,
     from_date: r.from_date,
     to_date: r.to_date,
-    number_of_days: r.number_of_days,
+    number_of_days: r.half_day ? 0.5 : r.number_of_days,
     status: r.status,
   }));
   return (
@@ -55,7 +55,7 @@ export default async function LeavePage() {
                     <TableCell>{r.users_profile?.full_name}</TableCell>
                     <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
                     <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                    <TableCell>{r.number_of_days}</TableCell>
+                    <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
                     <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
                     <TableCell><ReviewLeave id={r.id} /></TableCell>
                   </TableRow>
@@ -82,7 +82,7 @@ export default async function LeavePage() {
                 <TableRow key={r.id}>
                   <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
                   <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                  <TableCell>{r.number_of_days}</TableCell>
+                  <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
                   <TableCell><Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'destructive' : 'warning'}>{r.status}</Badge></TableCell>
                   <TableCell className="text-xs text-slate-500">{r.review_remarks ?? '—'}</TableCell>
                 </TableRow>

@@ -16,14 +16,14 @@ function pages(dir: string, acc: string[] = []): string[] {
 
 describe('payroll is for the super admin only', () => {
   const payrollPages = pages('app/admin/payroll');
-  it('has the four pages', () => assert.equal(payrollPages.length, 4));
+  it('has all eight pages', () => assert.equal(payrollPages.length, 8));
   for (const p of payrollPages) {
     it(`${p} returns a 404 to anyone who is not a super admin`, () => {
       const src = read(p);
       assert.match(src, /requireRole\('admin'\)/);
       assert.match(src, /is_prime_admin !== true\) notFound\(\)/);
     });
-    it(`${p} has a way back and the payroll switcher`, () => assert.match(read(p), /<PayrollNav /));
+    it(`${p} has a way back and the payroll switcher`, () => assert.match(read(p), /<PayrollNav [^>]*back=\{\{/));
   }
   it('every exported action checks for a super admin before doing anything', () => {
     const src = read('lib/actions/payroll.ts');
@@ -34,7 +34,7 @@ describe('payroll is for the super admin only', () => {
   });
   it('actions recompute a payslip from the database and never accept one from the browser', () => {
     const src = read('lib/actions/payroll.ts');
-    assert.match(src, /computeForPerson\(/);
+    assert.match(src, /computeFromContext\(/);
     assert.doesNotMatch(src, /snapshot:\s*input|result:\s*input/);
   });
   it('the audit entries never carry the pay itself', () => {
@@ -84,6 +84,7 @@ describe('billing screens', () => {
       assert.match(read(f), /<BillingNav /, f);
     }
     assert.match(read('components/billing/BillingNav.tsx'), /Back to billing/);
+    assert.match(read('components/billing/BillingNav.tsx'), /Back to dashboard/);
   });
   it('team members do not see firm-wide totals or the ageing strip', () => {
     const src = read('components/shell/pages/billing-hub-page.tsx');
@@ -98,5 +99,38 @@ describe('billing screens', () => {
     assert.match(src, /function SortHead/);
     assert.match(src, /aria-sort/);
     for (const name of ['bucket', 'stage', 'assignee', 'min', 'attention', 'group', 'q']) assert.match(src, new RegExp(`name="${name}"`), `${name} filter is missing`);
+  });
+});
+
+describe('payroll calendar, leave plans and attendance fixes', () => {
+  it('ships no built-in rules: the firm writes its own', () => {
+    assert.doesNotMatch(read('lib/services/payroll-rules.ts'), /STARTER_RULES/);
+    assert.doesNotMatch(read('components/payroll/RuleEditor.tsx'), /ready-made|STARTER/);
+  });
+  it('the calendar migration locks leave plans to a super admin and keeps pay setup private', () => {
+    const sql = read('db/migrations/2026-12-05-payroll-calendar-and-leave-plans.sql');
+    assert.match(sql, /alter table public\.payroll_leave_plans enable row level security/);
+    assert.match(sql, /create policy payroll_leave_plans_super_admin on public\.payroll_leave_plans for all to authenticated\s+using \(public\.current_user_is_prime_admin\(\)\) with check \(public\.current_user_is_prime_admin\(\)\)/);
+    assert.doesNotMatch(sql, /current_user_role|auth\.uid/);
+  });
+  it('attendance corrections are super admin only, need a reason, and are audited', () => {
+    const src = read('lib/actions/payroll.ts');
+    const part = src.slice(src.indexOf('export async function fixAttendanceAction'));
+    assert.match(part, /await superAdmin\(\)/);
+    assert.match(part, /attendanceFixSchema/);
+    assert.match(part, /writeAudit\(\{ action: 'attendance\.override'/);
+    assert.match(read('lib/validation/payroll.ts'), /Say why this is being changed/);
+  });
+  it('every payroll page gives a way back, and the payslip links to the attendance fix', () => {
+    assert.match(read('components/payroll/PayrollNav.tsx'), /BackButton/);
+    assert.match(read('app/admin/payroll/[userId]/page.tsx'), /Fix attendance/);
+    assert.match(read('components/payroll/PayslipView.tsx'), /fixHref/);
+  });
+  it('the new screens use the shared form controls and cards, not one-off styling', () => {
+    for (const f of ['components/payroll/PayrollForms.tsx', 'components/payroll/LeavePlans.tsx', 'components/payroll/RuleEditor.tsx', 'components/payroll/AttendanceFixer.tsx']) {
+      const src = read(f);
+      assert.match(src, /from '@\/components\/ui\/button'/, f);
+      assert.doesNotMatch(src, /zinc-/, f);
+    }
   });
 });

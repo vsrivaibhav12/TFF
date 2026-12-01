@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluatePayroll, unitRates, describeRule, STARTER_RULES, type PayrollRule, type Metrics, type PayProfile } from '@/lib/services/payroll-rules';
+import { evaluatePayroll, unitRates, describeRule, type PayrollRule, type Metrics, type PayProfile } from '@/lib/services/payroll-rules';
+import { EXAMPLE_RULES } from './fixtures/payroll-rules';
 
 const metrics = (o: Partial<Metrics> = {}): Metrics => ({
-  days_in_month: 30, working_days: 26, days_present: 24, absent_days: 0, leaves_taken: 2, leaves_allowed: 2, leaves_excess: 0, leave_days_comp: 0,
+  days_in_month: 30, working_days: 26, days_present: 24, absent_days: 0, leaves_taken: 2, leaves_allowed: 2, leaves_excess: 0, leave_days_comp: 0, leaves_carried_in: 0, holidays: 0,
   hours_target: 208, hours_worked: 208, hours_shortfall: 0, hours_overtime: 0, ...o,
 });
 const profile = (o: Partial<PayProfile> = {}): PayProfile => ({ monthlyPay: 26000, dayBasis: 'working', hoursPerDay: 8, deductionsApply: true, ...o });
@@ -22,7 +23,7 @@ describe('unitRates', () => {
 
 describe('evaluatePayroll', () => {
   it('pays the full amount when no rule matches', () => {
-    const r = evaluatePayroll(profile(), metrics(), STARTER_RULES.map((s) => ({ ...s, enabled: true })));
+    const r = evaluatePayroll(profile(), metrics(), EXAMPLE_RULES.map((s) => ({ ...s, enabled: true })));
     assert.equal(r.net, 26000);
     assert.equal(r.lines.length, 0);
   });
@@ -110,19 +111,19 @@ describe('evaluatePayroll', () => {
 
 describe('starter rules', () => {
   it('ship disabled and in a sensible order, so the admin switches on what the firm uses', () => {
-    assert.ok(STARTER_RULES.length >= 3);
-    assert.ok(STARTER_RULES.every((r) => r.enabled === false));
-    const ids = STARTER_RULES.map((r) => r.id);
+    assert.ok(EXAMPLE_RULES.length >= 3);
+    assert.ok(EXAMPLE_RULES.every((r) => r.enabled === false));
+    const ids = EXAMPLE_RULES.map((r) => r.id);
     assert.ok(ids.indexOf('shortfall_half_day') < ids.indexOf('excess_leave'));
   });
 });
 
 describe('describeRule', () => {
   it('reads a rule as a sentence', () => {
-    const half = STARTER_RULES.find((r) => r.id === 'shortfall_half_day')!;
+    const half = EXAMPLE_RULES.find((r) => r.id === 'shortfall_half_day')!;
     assert.equal(describeRule(half), 'When hours short of the target is at least 4, count 0.5 day(s) as leave.');
-    const hourly = STARTER_RULES.find((r) => r.id === 'hourly_shortfall')!;
-    assert.equal(describeRule(hourly), 'When hours short of the target is more than 4, deduct 1 hour(s) of pay for each hour counted in hours short of the target, after the first 4.');
+    const hourly = EXAMPLE_RULES.find((r) => r.id === 'hourly_shortfall')!;
+    assert.equal(describeRule(hourly), 'When hours short of the target is more than 4, deduct 1 hour(s) of pay for each hour in hours short of the target, after the first 4.');
     assert.equal(describeRule({ ...hourly, when: [], stop: true, effect: { type: 'add', amount: 500, unit: 'rupees' } }), 'Every month, add 500 rupees. Then stop checking further rules.');
   });
 });

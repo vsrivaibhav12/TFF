@@ -3,9 +3,9 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/require-role';
 import { ok, fail, ServiceError, type ActionResult } from '@/lib/actions/result';
 import { writeAudit } from '@/lib/services/audit-service';
-import { computeForPerson } from '@/lib/services/payroll-sheet';
+import { computeFromContext, shiftMonth } from '@/lib/services/payroll-sheet';
 import { todayIST } from '@/lib/utils';
-import { settingsSchema, profileSchema, finaliseSchema, monthSchema, adjustmentSchema, adjustmentRemoveSchema } from '@/lib/validation/payroll';
+import { calendarSchema, defaultRulesSchema, leavePlanSchema, leavePlanRemoveSchema, attendanceFixSchema, profileSchema, finaliseSchema, monthSchema, adjustmentSchema, adjustmentRemoveSchema } from '@/lib/validation/payroll';
 import type { PayrollRule } from '@/lib/services/payroll-rules';
 import * as repo from '@/lib/repositories/payroll';
 
@@ -36,12 +36,23 @@ function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
   return r.data;
 }
 
-export async function savePayrollSettingsAction(input: unknown): Promise<ActionResult<void>> {
+export async function savePayrollCalendarAction(input: unknown): Promise<ActionResult<void>> {
   return guarded(async () => {
     const me = await superAdmin();
-    const s = parse(settingsSchema, input);
-    await repo.saveSettings({ weeklyOffs: s.weeklyOffs, holidays: [...new Set(s.holidays)].sort(), defaultRules: s.defaultRules as PayrollRule[] }, me.id);
-    await writeAudit({ action: 'payroll.settings_save', entity_type: 'payroll', performed_by: me.id, details: { rules: s.defaultRules.length, holidays: s.holidays.length } });
+    const c = parse(calendarSchema, input);
+    const seen = new Set<string>();
+    for (const h of c.holidays) { if (seen.has(h.date)) throw new ServiceError('A date is listed twice in the holidays', 'VALIDATION'); seen.add(h.date); }
+    await repo.saveCalendar({ weeklyOffs: [...new Set(c.weeklyOffs)].sort(), holidays: [...c.holidays].sort((a, b) => a.date.localeCompare(b.date)) }, me.id);
+    await writeAudit({ action: 'payroll.calendar_save', entity_type: 'payroll', performed_by: me.id, details: { holidays: c.holidays.length } });
+  });
+}
+
+export async function savePayrollRulesAction(input: unknown): Promise<ActionResult<void>> {
+  return guarded(async () => {
+    const me = await superAdmin();
+    const s = parse(defaultRulesSchema, input);
+    await repo.saveDefaultRules(s.defaultRules as PayrollRule[], me.id);
+    await writeAudit({ action: 'payroll.rules_save', entity_type: 'payroll', performed_by: me.id, details: { rules: s.defaultRules.length } });
   });
 }
 
@@ -63,9 +74,9 @@ export async function finalisePayrollAction(input: unknown): Promise<ActionResul
     const { userId, month } = parse(finaliseSchema, input);
     const today = todayIST();
     if (month >= today.slice(0, 7)) throw new ServiceError('A month can be finalised only after it has ended', 'MONTH_OPEN');
-    const [settings, profile, data, adjustments] = await Promise.all([repo.loadSettings(), repo.loadProfile(userId), repo.loadMonthData(month), repo.loadAdjustments(month)]);
-    if (!profile) throw new ServiceError('Set up this person’s pay first', 'NOT_SET_UP');
-    const c = computeForPerson({ month, today, settings, profile, attendance: data.attendance.get(userId) ?? [], leaves: data.leaves.get(userId) ?? [], adjustments: adjustments.get(userId) ?? [] });
+    const ctx = await repo.loadContext(month, shiftMonth(month, -1));
+    const c = computeFromContext(ctx, month, today, userId);
+    if (!c) throw new ServiceError('Set up this person pay first', 'NOT_SET_UP');
     await repo.saveRun(userId, month, { net: c.result.net, result: c.result, warnings: c.warnings }, me.id);
     await writeAudit({ action: 'payroll.finalise', entity_type: 'user', entity_id: userId, performed_by: me.id, details: { month } });
     return { net: c.result.net };
@@ -88,12 +99,13 @@ export async function finaliseAllPayrollAction(input: unknown): Promise<ActionRe
     const month = parse(monthSchema as never, (input as { month?: unknown } | null)?.month) as string;
     const today = todayIST();
     if (month >= today.slice(0, 7)) throw new ServiceError('A month can be finalised only after it has ended', 'MONTH_OPEN');
-    const [settings, profiles, runs, data, people, adjustments] = await Promise.all([repo.loadSettings(), repo.loadProfiles(), repo.loadRuns(month), repo.loadMonthData(month), repo.listPeople(), repo.loadAdjustments(month)]);
-    const active = new Set(people.map((p) => p.id));
+    const ctx = await repo.loadContext(month, shiftMonth(month, -1));
+    const active = new Set(ctx.people.map((p) => p.id));
     let count = 0;
-    for (const [userId, profile] of profiles) {
-      if (runs.has(userId) || !active.has(userId)) continue;
-      const c = computeForPerson({ month, today, settings, profile, attendance: data.attendance.get(userId) ?? [], leaves: data.leaves.get(userId) ?? [], adjustments: adjustments.get(userId) ?? [] });
+    for (const userId of ctx.profiles.keys()) {
+      if (ctx.runs.has(userId) || !active.has(userId)) continue;
+      const c = computeFromContext(ctx, month, today, userId);
+      if (!c) continue;
       await repo.saveRun(userId, month, { net: c.result.net, result: c.result, warnings: c.warnings }, me.id);
       count += 1;
     }
@@ -123,5 +135,45 @@ export async function removePayrollAdjustmentAction(input: unknown): Promise<Act
     if (await repo.loadRun(a.userId, a.month)) throw new ServiceError('This month is finalised. Reopen it to change adjustments', 'MONTH_FINAL');
     await repo.deleteAdjustment(id);
     await writeAudit({ action: 'payroll.adjustment_remove', entity_type: 'user', entity_id: a.userId, performed_by: me.id, details: { month: a.month, kind: a.kind } });
+  });
+}
+
+export async function saveLeavePlanAction(input: unknown): Promise<ActionResult<void>> {
+  return guarded(async () => {
+    const me = await superAdmin();
+    const p = parse(leavePlanSchema, input);
+    try {
+      await repo.savePlan({ ...p, carryCap: p.carryForward ? p.carryCap : null }, me.id);
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('already exists')) throw new ServiceError(e.message, 'DUPLICATE');
+      throw e;
+    }
+    await writeAudit({ action: 'payroll.leave_plan_save', entity_type: 'payroll', performed_by: me.id, details: { name: p.name, created: !p.id } });
+  });
+}
+
+export async function removeLeavePlanAction(input: unknown): Promise<ActionResult<void>> {
+  return guarded(async () => {
+    const me = await superAdmin();
+    const { id } = parse(leavePlanRemoveSchema, input);
+    await repo.deletePlan(id);
+    await writeAudit({ action: 'payroll.leave_plan_remove', entity_type: 'payroll', performed_by: me.id, details: { id } });
+  });
+}
+
+const toTimestamp = (date: string, hhmm: string | null) => (hhmm ? `${date}T${hhmm}:00+05:30` : null);
+
+/**
+ * Correct one person's attendance for one day: status and times, with a reason. Fixes a missing check-out or a wrong mark.
+ * A super admin only. The change is audited with the reason, never with pay.
+ */
+export async function fixAttendanceAction(input: unknown): Promise<ActionResult<void>> {
+  return guarded(async () => {
+    const me = await superAdmin();
+    const a = parse(attendanceFixSchema, input);
+    if (a.date >= todayIST()) throw new ServiceError('Attendance can be corrected for days before today', 'VALIDATION');
+    const times = a.status === 'present' || a.status === 'work_from_home';
+    await repo.upsertAttendance({ userId: a.userId, date: a.date, status: a.status, checkIn: times ? toTimestamp(a.date, a.checkIn) : null, checkOut: times ? toTimestamp(a.date, a.checkOut) : null, reason: a.reason }, me.id);
+    await writeAudit({ action: 'attendance.override', entity_type: 'attendance', entity_id: a.userId, performed_by: me.id, details: { date: a.date, status: a.status, reason: a.reason, source: 'payroll' } });
   });
 }

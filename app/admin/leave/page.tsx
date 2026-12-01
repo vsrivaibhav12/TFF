@@ -18,6 +18,7 @@ interface LeaveRow {
   from_date: string;
   to_date: string;
   number_of_days: number;
+  half_day?: boolean;
   reason: string;
   status: string;
   users_profile: { full_name: string } | null;
@@ -34,14 +35,14 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
   // 1. Fetch pending requests (always fetch all pending to show at the top)
   const { data: pendingData } = await sb
     .from('leave_requests')
-    .select('id, leave_type, from_date, to_date, number_of_days, reason, status, users_profile:user_id(full_name)')
+    .select('id, leave_type, from_date, to_date, number_of_days, half_day, reason, status, users_profile:user_id(full_name)')
     .eq('status', 'pending')
     .order('from_date', { ascending: true });
 
   // 2. Fetch paginated history (approved or rejected)
   const { data: historyData, count } = await sb
     .from('leave_requests')
-    .select('id, leave_type, from_date, to_date, number_of_days, reason, status, users_profile:user_id(full_name)', { count: 'exact' })
+    .select('id, leave_type, from_date, to_date, number_of_days, half_day, reason, status, users_profile:user_id(full_name)', { count: 'exact' })
     .neq('status', 'pending')
     .order('from_date', { ascending: false })
     .range(from, to);
@@ -55,7 +56,7 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
     type: r.leave_type,
     from: r.from_date,
     to: r.to_date,
-    days: r.number_of_days,
+    days: r.half_day ? 0.5 : r.number_of_days,
     status: r.status,
     reason: r.reason,
   }));
@@ -100,7 +101,7 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
                         {formatDateIST(r.from_date)} — {formatDateIST(r.to_date)}
                       </div>
                     </TableCell>
-                    <TableCell className="tabular-nums">{r.number_of_days}</TableCell>
+                    <TableCell className="tabular-nums">{r.half_day ? '0.5' : r.number_of_days}</TableCell>
                     <TableCell className="text-sm text-slate-500 max-w-xs truncate">{r.reason}</TableCell>
                     <TableCell>
                       <ReviewLeave id={r.id} />
@@ -166,7 +167,7 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
                         {formatDateIST(r.from_date)} — {formatDateIST(r.to_date)}
                       </div>
                     </TableCell>
-                    <TableCell className="tabular-nums">{r.number_of_days}</TableCell>
+                    <TableCell className="tabular-nums">{r.half_day ? '0.5' : r.number_of_days}</TableCell>
                     <TableCell className="text-sm text-slate-500 max-w-xs truncate">{r.reason}</TableCell>
                   </TableRow>
                 ))}

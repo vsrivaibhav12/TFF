@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import BackButton from '@/components/sophistication/back-button';
 
 export type BillingSection = 'overview' | 'analytics' | 'cashflow' | 'unbilled';
 
@@ -15,17 +15,13 @@ export function BillingNav({ rolePrefix, current, superAdmin }: { rolePrefix: st
   const base = `${rolePrefix}/billing`;
   const visible = SECTIONS.filter((s) => !s.superOnly || superAdmin);
   return (
-    <div className="space-y-3">
-      {current !== 'overview' && (
-        <Link href={base} className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-teal-700">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to billing
-        </Link>
-      )}
+    <div className="space-y-1">
+      <BackButton href={current === 'overview' ? rolePrefix : base} label={current === 'overview' ? 'Back to dashboard' : 'Back to billing'} />
       {visible.length > 1 && (
-        <nav className="flex flex-wrap items-center gap-1 border-b border-zinc-200" aria-label="Billing areas">
+        <nav className="flex flex-wrap items-center gap-1 border-b border-slate-200" aria-label="Billing areas">
           {visible.map((s) => (
             <Link key={s.id} href={`${base}${s.path}`} aria-current={current === s.id ? 'page' : undefined}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${current === s.id ? 'border-teal-600 text-teal-700' : 'border-transparent text-zinc-500 hover:text-zinc-900'}`}>{s.label}</Link>
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${current === s.id ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{s.label}</Link>
           ))}
         </nav>
       )}

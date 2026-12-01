@@ -2,14 +2,14 @@
 import type { Metrics } from '@/lib/services/payroll-rules';
 
 export interface AttendanceRow { date: string; status: string | null; checkIn: string | null; checkOut: string | null }
-export interface LeaveRow { from: string; to: string; type: string }
+export interface LeaveRow { from: string; to: string; type: string; /** A half-day request: counts as half a day of leave. Only meaningful for a single date. */ half?: boolean }
 
 export interface MetricsInput {
   /** 'YYYY-MM' */
   month: string;
   /** Today in IST as 'YYYY-MM-DD'. Days from today onwards are not counted. */
   today: string;
-  person: { leaveAllowance: number; hoursPerDay: number; hoursTarget: number | null };
+  person: { leaveAllowance: number; hoursPerDay: number; hoursTarget: number | null; /** Days of leave brought forward from earlier months by the person's leave plan. */ leaveCarriedIn?: number };
   weeklyOffs: number[];
   holidays: string[];
   attendance: AttendanceRow[];
@@ -27,7 +27,7 @@ export function monthDates(month: string): string[] {
 
 const dayOfWeek = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-function expand(from: string, to: string): string[] {
+export function expand(from: string, to: string): string[] {
   const out: string[] = [];
   const end = new Date(`${to}T00:00:00Z`).getTime();
   for (let t = new Date(`${from}T00:00:00Z`).getTime(); t <= end && out.length < 400; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
@@ -41,20 +41,23 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
   const holidays = new Set(input.holidays);
   const isWorking = (d: string) => !off.has(dayOfWeek(d)) && !holidays.has(d);
   const working = dates.filter(isWorking);
+  // Paid holidays: listed holidays that are not already a weekly off. Sundays are always off, so they never count here.
+  const paidHolidays = dates.filter((d) => holidays.has(d) && !off.has(dayOfWeek(d))).length;
+  const allowed = round2(person.leaveAllowance + (person.leaveCarriedIn ?? 0));
   const counted = new Set(dates.filter((d) => d < today));
   const workingCounted = working.filter((d) => counted.has(d));
   const warnings: string[] = [];
   if (counted.size > 0 && counted.size < dates.length) warnings.push(`This month is in progress: only days before ${today} are counted.`);
 
   // Leave: approved requests first, then attendance rows marked as leave that no request covers.
-  const leaveByDate = new Map<string, string>();
-  for (const l of input.leaves) for (const d of expand(l.from, l.to)) if (d.startsWith(month) && isWorking(d) && counted.has(d)) leaveByDate.set(d, l.type);
+  const leaveByDate = new Map<string, { type: string; w: number }>();
+  for (const l of input.leaves) for (const d of expand(l.from, l.to)) if (d.startsWith(month) && isWorking(d) && counted.has(d)) leaveByDate.set(d, { type: l.type, w: l.half && l.from === l.to ? 0.5 : 1 });
   for (const a of input.attendance) {
-    if (a.status === 'leave' && a.date.startsWith(month) && isWorking(a.date) && counted.has(a.date) && !leaveByDate.has(a.date)) leaveByDate.set(a.date, 'other');
+    if (a.status === 'leave' && a.date.startsWith(month) && isWorking(a.date) && counted.has(a.date) && !leaveByDate.has(a.date)) leaveByDate.set(a.date, { type: 'other', w: 1 });
   }
-  const leaveDays = leaveByDate.size;
-  const compDays = [...leaveByDate.values()].filter((t) => t === 'comp').length;
-  const leavesTaken = leaveDays - compDays;
+  const leaveDays = round2([...leaveByDate.values()].reduce((n, v) => n + v.w, 0));
+  const compDays = round2([...leaveByDate.values()].filter((v) => v.type === 'comp').reduce((n, v) => n + v.w, 0));
+  const leavesTaken = round2(leaveDays - compDays);
 
   const presentDates = new Set<string>();
   let worked = 0;
@@ -73,7 +76,8 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
   }
   if (noCheckout > 0) warnings.push(`${noCheckout} day(s) have a check-in and no check-out. They are counted as full days.`);
 
-  const absent = workingCounted.filter((d) => !presentDates.has(d) && !leaveByDate.has(d)).length;
+  // A day with half a day of leave and no attendance is half a day absent.
+  const absent = round2(workingCounted.reduce((n, d) => (presentDates.has(d) ? n : n + 1 - (leaveByDate.get(d)?.w ?? 0)), 0));
   const workingTotal = working.length;
   const workingNet = Math.max(0, workingCounted.length - leaveDays);
   const target = person.hoursTarget !== null && workingTotal > 0
@@ -88,9 +92,11 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
     days_present: presentDates.size,
     absent_days: absent,
     leaves_taken: leavesTaken,
-    leaves_allowed: person.leaveAllowance,
-    leaves_excess: Math.max(0, round2(leavesTaken - person.leaveAllowance)),
+    leaves_allowed: allowed,
+    leaves_excess: Math.max(0, round2(leavesTaken - allowed)),
     leave_days_comp: compDays,
+    leaves_carried_in: round2(person.leaveCarriedIn ?? 0),
+    holidays: paidHolidays,
     hours_target: targetR,
     hours_worked: workedR,
     hours_shortfall: Math.max(0, round2(targetR - workedR)),

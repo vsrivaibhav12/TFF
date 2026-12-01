@@ -38,7 +38,7 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
       />
 
       {!latest ? (
-        <p className="py-10 text-center text-sm text-zinc-500">History starts with the next complete Tally sync that includes bills.</p>
+        <p className="py-10 text-center text-sm text-slate-500">History starts with the next complete Tally sync that includes bills.</p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -48,24 +48,24 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
             <StatCard label="Promises kept" value={keptRate === null ? 'None yet' : `${keptRate}%`} icon={<CheckCircle2 className="h-4 w-4" />} hint={`${promises.kept} kept, ${promises.missed} missed, ${promises.pending} pending`} />
           </div>
 
-          <section className="space-y-2 rounded-xl border border-zinc-200 p-4">
-            <h2 className="text-sm font-medium text-zinc-900">Trend</h2>
+          <section className="space-y-2 tff-card p-4">
+            <h2 className="text-sm font-medium text-slate-900">Trend</h2>
             <TrendChart points={history.map((h) => ({ asOf: h.asOf, owed: h.owed, overdue: h.overdue, d90Plus: h.d90Plus }))} />
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-medium text-zinc-900">By Tally group</h2>
-            <div className="overflow-x-auto rounded-xl border border-zinc-200">
+            <h2 className="text-sm font-medium text-slate-900">By Tally group</h2>
+            <div className="overflow-x-auto tff-card">
               <Table>
                 <TableHeader><TableRow><TableHead>Group</TableHead><TableHead className="text-right">Clients owing</TableHead><TableHead className="text-right">Owed</TableHead><TableHead className="text-right">Overdue</TableHead><TableHead className="text-right">Over 90 days</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {latest.byGroup.map((g) => (
                     <TableRow key={g.group}>
-                      <TableCell className="font-medium text-zinc-900">{g.group}</TableCell>
+                      <TableCell className="font-medium text-slate-900">{g.group}</TableCell>
                       <TableCell className="text-right tabular-nums">{g.clients}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatCurrencyINR(g.owed)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-zinc-500">{formatCurrencyINR(g.overdue)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-zinc-500">{g.d90Plus ? formatCurrencyINR(g.d90Plus) : ''}</TableCell>
+                      <TableCell className="text-right tabular-nums text-slate-500">{formatCurrencyINR(g.overdue)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-slate-500">{g.d90Plus ? formatCurrencyINR(g.d90Plus) : ''}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -74,29 +74,29 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-medium text-zinc-900">Follow-up performance</h2>
+            <h2 className="text-sm font-medium text-slate-900">Follow-up performance</h2>
             {perStaff.length === 0 ? (
-              <p className="text-sm text-zinc-500">No follow-up cases yet.</p>
+              <p className="text-sm text-slate-500">No follow-up cases yet.</p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-zinc-200">
+              <div className="overflow-x-auto tff-card">
                 <Table>
                   <TableHeader><TableRow><TableHead>Person</TableHead><TableHead className="text-right">Open cases</TableHead><TableHead className="text-right">Follow-ups logged</TableHead><TableHead className="text-right">Closed as paid</TableHead><TableHead className="text-right">Amount recovered</TableHead><TableHead className="text-right">Average days to close</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {perStaff.map((s) => (
                       <TableRow key={s.userId ?? 'none'}>
-                        <TableCell className="font-medium text-zinc-900">{s.name}</TableCell>
+                        <TableCell className="font-medium text-slate-900">{s.name}</TableCell>
                         <TableCell className="text-right tabular-nums">{s.casesOpen}</TableCell>
                         <TableCell className="text-right tabular-nums">{s.attempts}</TableCell>
                         <TableCell className="text-right tabular-nums">{s.casesClosedPaid}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCurrencyINR(s.recoveredAmount)}</TableCell>
-                        <TableCell className="text-right tabular-nums text-zinc-500">{s.avgDaysToClose ?? ''}</TableCell>
+                        <TableCell className="text-right tabular-nums text-slate-500">{s.avgDaysToClose ?? ''}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
             )}
-            <p className="text-xs text-zinc-500">A promise counts as kept when the case closes as paid within two days of the promised date. Amount recovered is what was owed when the case opened.</p>
+            <p className="text-xs text-slate-500">A promise counts as kept when the case closes as paid within two days of the promised date. Amount recovered is what was owed when the case opened.</p>
           </section>
         </>
       )}

@@ -16,17 +16,17 @@ export default async function PayrollSetupPage({ params, searchParams }: { param
   const parsed = monthSchema.safeParse(searchParams.month);
   const month = parsed.success ? parsed.data : lastFullMonth(todayIST());
 
-  const [people, profile, settings] = await Promise.all([repo.listPeople(), repo.loadProfile(params.userId), repo.loadSettings()]);
+  const [people, profile, settings, plans] = await Promise.all([repo.listPeople(), repo.loadProfile(params.userId), repo.loadSettings(), repo.loadPlans()]);
   const person = people.find((p) => p.id === params.userId);
   if (!person) notFound();
   const initial: StoredProfile = profile ?? {
-    userId: person.id, monthlyPay: 0, dayBasis: 'calendar', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 0, deductionsApply: true, useDefaultRules: true, rules: [],
+    userId: person.id, monthlyPay: 0, dayBasis: 'calendar', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 0, leavePlanId: null, deductionsApply: true, useDefaultRules: true, rules: [],
   };
   return (
-    <div className="max-w-4xl space-y-6">
-      <PayrollNav current="person" month={month} />
+    <div className="space-y-4">
+      <PayrollNav current="person" month={month} back={{ href: `/admin/payroll/${person.id}?month=${month}`, label: 'Back to payslip' }} />
       <PageHeader title={`Pay setup: ${person.name}`} subtitle="Pay, leave allowance, hours expected and the rules that apply to this person." />
-      <ProfileForm initial={initial} defaultRules={settings.defaultRules} />
+      <ProfileForm initial={initial} defaultRules={settings.defaultRules} plans={plans} />
     </div>
   );
 }

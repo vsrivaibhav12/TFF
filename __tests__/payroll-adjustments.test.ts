@@ -41,7 +41,7 @@ describe('applyAdjustments', () => {
 
 describe('adjustments flow through the month', () => {
   const settings: Settings = { weeklyOffs: [0], holidays: [], defaultRules: [] };
-  const profile: StoredProfile = { userId: 'u1', monthlyPay: 26000, dayBasis: 'working', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 1, deductionsApply: true, useDefaultRules: true, rules: [] };
+  const profile: StoredProfile = { userId: 'u1', monthlyPay: 26000, dayBasis: 'working', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 1, leavePlanId: null, deductionsApply: true, useDefaultRules: true, rules: [] };
   it('computeForPerson includes them', () => {
     const c = computeForPerson({ month: '2026-09', today: '2026-10-05', settings, profile, attendance: [], leaves: [], adjustments: [adj()] });
     assert.equal(c.result.net, 31000);

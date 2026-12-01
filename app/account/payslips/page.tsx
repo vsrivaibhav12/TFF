@@ -15,14 +15,14 @@ export default async function MyPayslipsPage() {
     <div className="max-w-3xl space-y-6">
       <PageHeader title="My payslips" subtitle="Your pay for each month, once it has been finalised." />
       {runs.length === 0 ? (
-        <p className="rounded-xl border border-zinc-200 p-6 text-sm text-zinc-500">No payslip has been finalised for you yet.</p>
+        <p className="tff-card p-6 text-sm text-slate-500">No payslip has been finalised for you yet.</p>
       ) : (
-        <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
+        <ul className="divide-y divide-slate-100 tff-card">
           {runs.map((r) => (
             <li key={r.month}>
-              <Link href={`/account/payslips/${r.month}`} className="flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-zinc-50">
-                <span><span className="font-medium text-zinc-900">{monthLabel(r.month)}</span><span className="ml-2 text-xs text-zinc-400">Finalised {formatDateIST(r.finalisedAt.slice(0, 10))}</span></span>
-                <span className="tabular-nums text-zinc-900">{formatCurrencyINR(r.net)}</span>
+              <Link href={`/account/payslips/${r.month}`} className="flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-slate-50">
+                <span><span className="font-medium text-slate-900">{monthLabel(r.month)}</span><span className="ml-2 text-xs text-slate-400">Finalised {formatDateIST(r.finalisedAt.slice(0, 10))}</span></span>
+                <span className="tabular-nums text-slate-900">{formatCurrencyINR(r.net)}</span>
               </Link>
             </li>
           ))}

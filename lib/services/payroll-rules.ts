@@ -12,6 +12,8 @@ export const METRICS = [
   { id: 'leaves_allowed', label: 'Leave allowed', unit: 'days' },
   { id: 'leaves_excess', label: 'Leave beyond the allowance', unit: 'days' },
   { id: 'leave_days_comp', label: 'Comp-off days taken', unit: 'days' },
+  { id: 'leaves_carried_in', label: 'Leave carried in from earlier months', unit: 'days' },
+  { id: 'holidays', label: 'Paid holidays in the month', unit: 'days' },
   { id: 'hours_target', label: 'Hours expected', unit: 'hours' },
   { id: 'hours_worked', label: 'Hours worked', unit: 'hours' },
   { id: 'hours_shortfall', label: 'Hours short of the target', unit: 'hours' },
@@ -33,9 +35,12 @@ export const UNITS = ['rupees', 'percent_of_pay', 'days_of_pay', 'hours_of_pay']
 export type Unit = (typeof UNITS)[number];
 export const UNIT_LABEL: Record<Unit, string> = { rupees: 'rupees', percent_of_pay: '% of monthly pay', days_of_pay: 'day(s) of pay', hours_of_pay: 'hour(s) of pay' };
 
+/** Scaling shared by every effect: repeat for each unit of `per`, after the first `above`, counted in blocks of `every`. */
+export interface Scale { per?: MetricId; above?: number; every?: number }
+
 export type Effect =
-  | { type: 'add_leave_days'; days: number }
-  | { type: 'deduct' | 'add'; amount: number; unit: Unit; /** Multiply by this metric, minus `above`, when set. */ per?: MetricId; above?: number };
+  | ({ type: 'add_leave_days'; days: number } & Scale)
+  | ({ type: 'deduct' | 'add'; amount: number; unit: Unit } & Scale);
 
 export interface PayrollRule { id: string; label: string; enabled: boolean; when: Condition[]; effect: Effect; stop: boolean }
 
@@ -81,6 +86,24 @@ const test = (a: number, op: Op, b: number) => {
   }
 };
 
+const metricUnit = (id: MetricId) => METRICS.find((x) => x.id === id)?.unit ?? 'days';
+const metricName = (id: MetricId) => METRICS.find((x) => x.id === id)?.label.toLowerCase() ?? id;
+
+/** How many times an effect repeats: once, or for each unit (or block of units) of a measure beyond a threshold. */
+export function unitsFor(e: Scale, m: Metrics): number {
+  if (!e.per) return 1;
+  const over = Math.max(0, (m[e.per] ?? 0) - (e.above ?? 0));
+  return e.every && e.every > 0 ? Math.floor(over / e.every + 1e-9) : over;
+}
+
+/** "each hour of hours short of the target, after the first 4" as plain words. */
+export function scaleText(e: Scale): string {
+  if (!e.per) return '';
+  const u = metricUnit(e.per) === 'hours' ? 'hour' : 'day';
+  const block = e.every && e.every > 0 ? `${fmt(e.every)} ${u}(s)` : `${u}`;
+  return `${e.every && e.every > 0 ? 'full block of ' : ''}${block} in ${metricName(e.per)}${e.above ? `, after the first ${fmt(e.above)}` : ''}`;
+}
+
 export function evaluatePayroll(profile: PayProfile, input: Metrics, rules: PayrollRule[]): PayrollResult {
   const m: Metrics = { ...input };
   const rates = unitRates(profile, m);
@@ -93,16 +116,19 @@ export function evaluatePayroll(profile: PayProfile, input: Metrics, rules: Payr
     if (!rule.when.every((c) => test(m[c.metric] ?? 0, c.op, c.value))) continue;
     const e = rule.effect;
 
+    const units = unitsFor(e, m);
+    const scaled = scaleText(e);
     if (e.type === 'add_leave_days') {
-      m.leaves_taken = round2(m.leaves_taken + e.days);
-      m.leaves_excess = Math.max(0, round2(m.leaves_taken - m.leaves_allowed));
-      lines.push({ ruleId: rule.id, label: rule.label, kind: 'leave', amount: 0, detail: `${fmt(e.days)} day(s) counted as leave` });
-    } else {
-      const units = e.per ? Math.max(0, (m[e.per] ?? 0) - (e.above ?? 0)) : 1;
+      const days = round2(e.days * units);
+      if (days > 0) {
+        m.leaves_taken = round2(m.leaves_taken + days);
+        m.leaves_excess = Math.max(0, round2(m.leaves_taken - m.leaves_allowed));
+        lines.push({ ruleId: rule.id, label: rule.label, kind: 'leave', amount: 0, detail: `${fmt(days)} day(s) counted as leave${scaled ? ` (${fmt(e.days)} per ${scaled})` : ''}` });
+      }
+    } else if (units > 0) {
       const base = e.unit === 'rupees' ? 1 : e.unit === 'percent_of_pay' ? profile.monthlyPay / 100 : e.unit === 'days_of_pay' ? rates.day : rates.hour;
       const amount = round2(e.amount * units * base);
-      const perUnit = e.per && METRICS.find((x) => x.id === e.per)?.unit === 'hours' ? 'hour' : 'day';
-      const detail = `${fmt(e.amount)} ${UNIT_LABEL[e.unit]}${e.per ? ` for each ${perUnit} counted in ${e.per && METRICS.find((x) => x.id === e.per)?.label.toLowerCase()}${e.above ? `, after the first ${fmt(e.above)}` : ''}: ${fmt(units)} ${perUnit}(s)` : ''}`;
+      const detail = `${fmt(e.amount)} ${UNIT_LABEL[e.unit]}${scaled ? ` for each ${scaled}: ${fmt(units)} time(s)` : ''}`;
       if (e.type === 'deduct') {
         if (profile.deductionsApply) {
           deductions += amount;
@@ -124,20 +150,6 @@ export function evaluatePayroll(profile: PayProfile, input: Metrics, rules: Payr
   return { gross, deductions: cut, additions: add, net: round2(gross - cut + add), lines, metrics: m, rates };
 }
 
-/** Rules the admin can switch on and edit. They ship disabled: the firm chooses what it uses. */
-export const STARTER_RULES: PayrollRule[] = [
-  { id: 'shortfall_half_day', label: 'A shortfall of 4 or more hours counts as half a day of leave', enabled: false, stop: false,
-    when: [{ metric: 'hours_shortfall', op: '>=', value: 4 }], effect: { type: 'add_leave_days', days: 0.5 } },
-  { id: 'excess_leave', label: 'Leave beyond the monthly allowance is unpaid', enabled: false, stop: false,
-    when: [{ metric: 'leaves_excess', op: '>', value: 0 }], effect: { type: 'deduct', amount: 1, unit: 'days_of_pay', per: 'leaves_excess' } },
-  { id: 'hourly_shortfall', label: 'Deduct hourly pay for each hour short beyond 4 hours', enabled: false, stop: false,
-    when: [{ metric: 'hours_shortfall', op: '>', value: 4 }], effect: { type: 'deduct', amount: 1, unit: 'hours_of_pay', per: 'hours_shortfall', above: 4 } },
-  { id: 'absent_unpaid', label: 'Days absent without leave are unpaid', enabled: false, stop: false,
-    when: [{ metric: 'absent_days', op: '>', value: 0 }], effect: { type: 'deduct', amount: 1, unit: 'days_of_pay', per: 'absent_days' } },
-  { id: 'overtime', label: 'Pay overtime at the hourly rate', enabled: false, stop: false,
-    when: [{ metric: 'hours_overtime', op: '>', value: 0 }], effect: { type: 'add', amount: 1, unit: 'hours_of_pay', per: 'hours_overtime' } },
-];
-
 const metricLabel = (id: MetricId) => METRICS.find((m) => m.id === id)?.label.toLowerCase() ?? id;
 
 /** A rule as one plain sentence, so nobody has to read the fields to know what it does. */
@@ -145,10 +157,8 @@ export function describeRule(rule: PayrollRule): string {
   const when = rule.when.length === 0 ? 'Every month' : `When ${rule.when.map((c) => `${metricLabel(c.metric)} ${OP_LABEL[c.op]} ${fmt(c.value)}`).join(' and ')}`;
   const e = rule.effect;
   let then: string;
-  if (e.type === 'add_leave_days') then = `count ${fmt(e.days)} day(s) as leave`;
-  else {
-    const per = e.per ? ` for each ${METRICS.find((x) => x.id === e.per)?.unit === 'hours' ? 'hour' : 'day'} counted in ${metricLabel(e.per)}${e.above ? `, after the first ${fmt(e.above)}` : ''}` : '';
-    then = `${e.type === 'deduct' ? 'deduct' : 'add'} ${fmt(e.amount)} ${UNIT_LABEL[e.unit]}${per}`;
-  }
+  const scaled = scaleText(e);
+  if (e.type === 'add_leave_days') then = `count ${fmt(e.days)} day(s) as leave${scaled ? ` for each ${scaled}` : ''}`;
+  else then = `${e.type === 'deduct' ? 'deduct' : 'add'} ${fmt(e.amount)} ${UNIT_LABEL[e.unit]}${scaled ? ` for each ${scaled}` : ''}`;
   return `${when}, ${then}.${rule.stop ? ' Then stop checking further rules.' : ''}`;
 }

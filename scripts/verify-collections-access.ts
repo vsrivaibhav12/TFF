@@ -41,6 +41,8 @@ const MIGRATIONS = [
   '2026-12-02-capability-hardening.sql',
   '2026-12-03-payroll.sql',
   '2026-12-04-payroll-adjustments.sql',
+  '2026-12-05-payroll-calendar-and-leave-plans.sql',
+  '2026-12-06-half-day-leave.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -297,6 +299,19 @@ function extraChecks(): string {
   ${count('staff_payroll_adjustments', 'payroll_adjustments', "month = '2099-01'")}
   ${attempt('staff_writes_adjustment', "INSERT INTO public.payroll_adjustments (user_id, month, label, kind, amount) VALUES (tm, '2099-02', 'y', 'addition', 5)")}
   ${back}
+  INSERT INTO public.payroll_leave_plans (name, monthly_allowance) VALUES ('ZZ plan', 1.5);
+  ${asUser('prime')}
+  ${count('super_admin_leave_plans', 'payroll_leave_plans', "name = 'ZZ plan'")}
+  ${attempt('super_admin_assigns_plan', "UPDATE public.payroll_profiles SET leave_plan_id = (SELECT id FROM public.payroll_leave_plans WHERE name = 'ZZ plan') WHERE user_id = tm")}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_leave_plans', 'payroll_leave_plans', "name = 'ZZ plan'")}
+  ${attempt('ordinary_admin_writes_plan', "INSERT INTO public.payroll_leave_plans (name) VALUES ('ZZ plan 2')")}
+  ${back}
+  ${asUser('tm')}
+  ${count('staff_leave_plans', 'payroll_leave_plans', "name = 'ZZ plan'")}
+  ${attempt('staff_writes_plan', "INSERT INTO public.payroll_leave_plans (name) VALUES ('ZZ plan 3')")}
+  ${back}
 
   -- P. capability hardening: attendance is private unless the capability is held, and a team member cannot manage staff or grants
   INSERT INTO public.attendance_logs (user_id, attendance_date) VALUES (prime, date '2099-01-01');
@@ -488,6 +503,12 @@ const EXTRA_EXPECTED: Record<string, string> = {
   ordinary_admin_payroll_adjustments: '0',
   staff_payroll_adjustments: '0',
   staff_writes_adjustment: 'blocked',
+  super_admin_leave_plans: '1',
+  super_admin_assigns_plan: 'allowed',
+  ordinary_admin_leave_plans: '0',
+  ordinary_admin_writes_plan: 'blocked',
+  staff_leave_plans: '0',
+  staff_writes_plan: 'blocked',
   ordinary_admin_cash_accounts: '0',
   ordinary_admin_outflows: '0',
   ordinary_admin_writes_cash: 'blocked',

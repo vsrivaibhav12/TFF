@@ -16,6 +16,7 @@ const leaveSchema = z.object({
   from_date: z.string(),
   to_date: z.string(),
   reason: z.string().optional(),
+  half_day: z.boolean().optional(),
 });
 
 export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Promise<ActionResult<{ id: string }>> {
@@ -33,6 +34,8 @@ export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Pr
     if (parsed.data.from_date < today) {
       return fail('Leave cannot be requested for past dates', 'PAST_DATE');
     }
+    const half = parsed.data.half_day === true;
+    if (half && parsed.data.from_date !== parsed.data.to_date) return fail('A half day is a single date', 'VALIDATION');
     const days = Math.max(1, Math.round((new Date(parsed.data.to_date).getTime() - new Date(parsed.data.from_date).getTime()) / 86_400_000) + 1);
     // H-2: Use repository layer instead of direct DB access
     const data = await leaveRepo.createLeaveRequest({
@@ -41,6 +44,7 @@ export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Pr
       from_date: parsed.data.from_date,
       to_date: parsed.data.to_date,
       number_of_days: days,
+      half_day: half,
       reason: parsed.data.reason,
       status: 'pending',
     });
@@ -55,7 +59,7 @@ export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Pr
         user_id: admin.id,
         type: 'team_alert',
         title: 'Leave request',
-        message: `${me.full_name ?? me.email} requested ${days} day(s) of ${parsed.data.leave_type} leave (${parsed.data.from_date} to ${parsed.data.to_date}).`,
+        message: `${me.full_name ?? me.email} requested ${half ? 'a half day' : `${days} day(s)`} of ${parsed.data.leave_type} leave (${parsed.data.from_date} to ${parsed.data.to_date}).`,
         related_entity_type: 'leave_request',
         related_entity_id: data.id,
       });

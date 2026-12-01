@@ -1,30 +1,43 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
-import { parseStoredRules } from '@/lib/validation/payroll';
+import { z } from 'zod';
+import { holidaySchema, parseStoredRules } from '@/lib/validation/payroll';
 import { monthDates, type AttendanceRow, type LeaveRow } from '@/lib/services/payroll-inputs';
 import type { Adjustment } from '@/lib/services/payroll-adjustments';
-import type { Person, RunSnapshot, Settings, StoredProfile } from '@/lib/services/payroll-sheet';
+import type { Holiday, Person, RunSnapshot, Settings, StoredProfile } from '@/lib/services/payroll-sheet';
+import type { LeavePlan } from '@/lib/services/leave-plan';
+import type { PayrollRule } from '@/lib/services/payroll-rules';
 
 // Database access for payroll. Super admin only: row level security on all three tables returns nothing to anyone else.
 
+function parseHolidays(raw: unknown): Holiday[] {
+  const r = z.array(holidaySchema).safeParse(raw);
+  if (r.success) return r.data.slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x) => { const p = holidaySchema.safeParse(x); return p.success ? [p.data] : []; }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export async function loadSettings(): Promise<Settings> {
-  const { data, error } = await createClient().from('payroll_settings').select('weekly_offs, holidays, default_rules').eq('id', true).maybeSingle();
+  const { data, error } = await createClient().from('payroll_settings').select('weekly_offs, holiday_list, default_rules').eq('id', true).maybeSingle();
   if (error) throw error;
   return {
-    weeklyOffs: (data?.weekly_offs as number[] | undefined) ?? [0],
-    holidays: ((data?.holidays as string[] | undefined) ?? []).slice().sort(),
+    // Sunday is always off and handled in code, so only the extra weekly offs are kept here.
+    weeklyOffs: ((data?.weekly_offs as number[] | undefined) ?? []).filter((d) => d !== 0),
+    holidays: parseHolidays(data?.holiday_list),
     defaultRules: parseStoredRules(data?.default_rules),
   };
 }
 
-export async function saveSettings(s: Settings, by: string): Promise<void> {
-  const { data, error } = await createClient().from('payroll_settings')
-    .update({ weekly_offs: s.weeklyOffs, holidays: s.holidays, default_rules: s.defaultRules, updated_at: new Date().toISOString(), updated_by: by })
-    .eq('id', true).select('id');
+async function updateSettings(patch: Record<string, unknown>, by: string): Promise<void> {
+  const { data, error } = await createClient().from('payroll_settings').update({ ...patch, updated_at: new Date().toISOString(), updated_by: by }).eq('id', true).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('Payroll settings were not saved');
 }
+
+export const saveCalendar = (c: { weeklyOffs: number[]; holidays: Holiday[] }, by: string) =>
+  updateSettings({ weekly_offs: c.weeklyOffs, holiday_list: c.holidays, holidays: [...new Set(c.holidays.map((h) => h.date))].sort() }, by);
+export const saveDefaultRules = (rules: PayrollRule[], by: string) => updateSettings({ default_rules: rules }, by);
 
 export async function listPeople(): Promise<Person[]> {
   const { data, error } = await createClient().from('users_profile').select('id, full_name, email, role').eq('is_active', true).in('role', ['admin', 'team']).order('full_name');
@@ -39,6 +52,7 @@ const toProfile = (r: any): StoredProfile => ({
   hoursPerDay: Number(r.hours_per_day),
   monthlyHoursTarget: r.monthly_hours_target === null ? null : Number(r.monthly_hours_target),
   monthlyLeaveAllowance: Number(r.monthly_leave_allowance),
+  leavePlanId: r.leave_plan_id ?? null,
   deductionsApply: !!r.deductions_apply,
   useDefaultRules: !!r.use_default_rules,
   rules: parseStoredRules(r.rules),
@@ -58,7 +72,7 @@ export async function loadProfile(userId: string): Promise<StoredProfile | null>
 export async function saveProfile(p: StoredProfile, by: string): Promise<void> {
   const { data, error } = await createClient().from('payroll_profiles').upsert({
     user_id: p.userId, monthly_pay: p.monthlyPay, day_basis: p.dayBasis, hours_per_day: p.hoursPerDay, monthly_hours_target: p.monthlyHoursTarget,
-    monthly_leave_allowance: p.monthlyLeaveAllowance, deductions_apply: p.deductionsApply, use_default_rules: p.useDefaultRules, rules: p.rules,
+    monthly_leave_allowance: p.monthlyLeaveAllowance, leave_plan_id: p.leavePlanId, deductions_apply: p.deductionsApply, use_default_rules: p.useDefaultRules, rules: p.rules,
     updated_at: new Date().toISOString(), updated_by: by,
   }, { onConflict: 'user_id' }).select('user_id');
   if (error) throw error;
@@ -73,12 +87,12 @@ export async function loadMonthData(month: string): Promise<{ attendance: Map<st
   const sb = createClient();
   const [att, lv] = await Promise.all([
     fetchAll<any>(() => sb.from('attendance_logs').select('id, user_id, attendance_date, status, check_in_time, check_out_time').gte('attendance_date', first).lte('attendance_date', last)),
-    fetchAll<any>(() => sb.from('leave_requests').select('id, user_id, leave_type, from_date, to_date').eq('status', 'approved').lte('from_date', last).gte('to_date', first)),
+    fetchAll<any>(() => sb.from('leave_requests').select('id, user_id, leave_type, from_date, to_date, half_day').eq('status', 'approved').lte('from_date', last).gte('to_date', first)),
   ]);
   const attendance = new Map<string, AttendanceRow[]>();
   for (const r of att) attendance.set(r.user_id, [...(attendance.get(r.user_id) ?? []), { date: r.attendance_date, status: r.status, checkIn: r.check_in_time, checkOut: r.check_out_time }]);
   const leaves = new Map<string, LeaveRow[]>();
-  for (const r of lv) leaves.set(r.user_id, [...(leaves.get(r.user_id) ?? []), { from: r.from_date, to: r.to_date, type: r.leave_type }]);
+  for (const r of lv) leaves.set(r.user_id, [...(leaves.get(r.user_id) ?? []), { from: r.from_date, to: r.to_date, type: r.leave_type, half: !!r.half_day }]);
   return { attendance, leaves };
 }
 
@@ -151,4 +165,74 @@ export async function loadOwnRuns(userId: string): Promise<Array<{ month: string
 
 export async function loadOwnRun(userId: string, month: string): Promise<RunSnapshot | null> {
   return loadRun(userId, month);
+}
+
+// ---- Leave plans (super admin only) ----
+
+const toPlan = (r: any): LeavePlan => ({ id: r.id, name: r.name, monthlyAllowance: Number(r.monthly_allowance), carryForward: !!r.carry_forward, carryCap: r.carry_cap === null ? null : Number(r.carry_cap), yearStartMonth: Number(r.year_start_month) });
+
+export async function loadPlans(): Promise<LeavePlan[]> {
+  const { data, error } = await createClient().from('payroll_leave_plans').select('*').order('name').limit(500);
+  if (error) throw error;
+  return (data ?? []).map(toPlan);
+}
+
+export async function savePlan(p: Omit<LeavePlan, 'id'> & { id?: string }, by: string): Promise<void> {
+  const row = { name: p.name, monthly_allowance: p.monthlyAllowance, carry_forward: p.carryForward, carry_cap: p.carryForward ? p.carryCap : null, year_start_month: p.yearStartMonth, updated_at: new Date().toISOString(), updated_by: by };
+  const q = p.id ? createClient().from('payroll_leave_plans').update(row).eq('id', p.id) : createClient().from('payroll_leave_plans').insert(row);
+  const { data, error } = await q.select('id');
+  if (error) {
+    if ((error as { code?: string }).code === '23505') throw new Error('A leave plan with this name already exists');
+    throw error;
+  }
+  if (!data || data.length === 0) throw new Error('The leave plan was not saved');
+}
+
+export async function deletePlan(id: string): Promise<void> {
+  const { data, error } = await createClient().from('payroll_leave_plans').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('The leave plan was not removed');
+}
+
+/** How many people follow each plan. */
+export async function planUsage(): Promise<Map<string, number>> {
+  const rows = await fetchAll<any>(() => createClient().from('payroll_profiles').select('user_id, leave_plan_id'), 5000, 1000, 'user_id');
+  const out = new Map<string, number>();
+  for (const r of rows) if (r.leave_plan_id) out.set(r.leave_plan_id, (out.get(r.leave_plan_id) ?? 0) + 1);
+  return out;
+}
+
+// ---- Attendance corrections (super admin only: checked in the action; admins can write attendance by row level security) ----
+
+export interface DayRecord { id: string; date: string; status: string; checkIn: string | null; checkOut: string | null; reason: string | null; manual: boolean }
+
+export async function loadPersonAttendance(userId: string, month: string): Promise<DayRecord[]> {
+  const dates = monthDates(month);
+  const rows = await fetchAll<any>(() => createClient().from('attendance_logs').select('id, attendance_date, status, check_in_time, check_out_time, override_reason, is_manually_created').eq('user_id', userId).gte('attendance_date', dates[0]).lte('attendance_date', dates[dates.length - 1]));
+  return rows.map((r) => ({ id: r.id, date: r.attendance_date, status: r.status, checkIn: r.check_in_time, checkOut: r.check_out_time, reason: r.override_reason, manual: !!r.is_manually_created }));
+}
+
+export async function upsertAttendance(a: { userId: string; date: string; status: string; checkIn: string | null; checkOut: string | null; reason: string }, by: string): Promise<void> {
+  const { data, error } = await createClient().from('attendance_logs').upsert({
+    user_id: a.userId, attendance_date: a.date, status: a.status, check_in_time: a.checkIn, check_out_time: a.checkOut,
+    is_manually_created: true, override_reason: a.reason, overridden_by: by,
+  }, { onConflict: 'user_id,attendance_date' }).select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('The attendance record was not saved');
+}
+
+/** Everything one month of payroll needs, loaded together. */
+export async function loadContext(month: string, previous: string) {
+  const [settings, people, profiles, runs, prevRuns, plans, adjustments, data] = await Promise.all([
+    loadSettings(), listPeople(), loadProfiles(), loadRuns(month), loadRuns(previous), loadPlans(), loadAdjustments(month), loadMonthData(month),
+  ]);
+  return { settings, people, profiles, runs, prevRuns, plans: new Map(plans.map((p) => [p.id, p])), adjustments, attendance: data.attendance, leaves: data.leaves };
+}
+export type PayrollContext = Awaited<ReturnType<typeof loadContext>>;
+
+/** A person's finalised payslips between two months (inclusive), oldest first. */
+export async function loadUserRuns(userId: string, from: string, to: string): Promise<Array<{ month: string; run: RunSnapshot }>> {
+  const { data, error } = await createClient().from('payroll_runs').select('month, net, snapshot, finalised_at').eq('user_id', userId).gte('month', from).lte('month', to).order('month').limit(24);
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({ month: r.month, run: toRun(r) }));
 }
