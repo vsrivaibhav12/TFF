@@ -78,6 +78,7 @@ Things to know:
 ## 6. Reports (super admin)
 
 - **Analytics (super admin):** the amount owed, overdue and over 90 days across syncs, ageing by Tally group, how many promises were kept, and each person's results. The trend appears after syncs on two or more different days.
+- **Cash flow:** a 13-week forecast of the bank balance. Start is the Tally bank and cash balances. Money in is each open bill on its due date plus the days that client usually takes (or the promised date). Money out is the average of the last three finished months of payments in Tally. Set a warning level to see the first week cash is expected to fall below it. Bills over 180 days overdue and unbilled work are not counted. It is a guide, not a promise.
 - **Unbilled work:** clients with completed work this financial year but no recent invoice in Tally. By default it lists clients whose last invoice is over 90 days old and who have at least 2 tasks since, plus clients with old work and no invoice at all. Change the two numbers at the top to look wider. It is a prompt to check, not a verdict: some clients are billed yearly.
 
 ## 7. If something is refused

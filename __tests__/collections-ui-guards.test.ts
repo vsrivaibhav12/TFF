@@ -98,6 +98,23 @@ describe('unbilled work report', () => {
   });
 });
 
+describe('cash flow', () => {
+  it('is for a super admin only, checked before reading anything', () => {
+    const src = read('components/shell/pages/billing-cashflow-page.tsx');
+    const gate = src.indexOf('me.is_prime_admin !== true');
+    assert.ok(gate > 0 && gate < src.indexOf('loadCashFlowInputs('));
+    assert.match(read('app/admin/billing/cashflow/page.tsx'), /rolePrefix="\/admin"/);
+    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+    assert.match(src, /formatCurrencyINR/);
+  });
+  it('the migration limits both tables to a super admin', () => {
+    const sql = read('db/migrations/2026-12-02-cash-flow.sql');
+    assert.match(sql, /tally_cash_accounts_super_admin[\s\S]*current_user_is_prime_admin/);
+    assert.match(sql, /tally_monthly_outflows_super_admin[\s\S]*current_user_is_prime_admin/);
+    assert.doesNotMatch(sql, /collections\.view|role\(\) = 'admin'/);
+  });
+});
+
 describe('review fixes in the migrations and reads', () => {
   const followups = read('db/migrations/2026-11-29-collections-followups.sql');
   const invoices = read('db/migrations/2026-11-29-collections-invoices.sql');

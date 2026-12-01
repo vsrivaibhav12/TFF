@@ -354,3 +354,23 @@ export async function deleteUnseenReceipts(syncStartedAt: string): Promise<numbe
   if (error) throw error;
   return data?.length ?? 0;
 }
+
+export interface CashAccountUpsert { guid: string; name: string; kind: 'bank' | 'cash'; balance: number; as_of: string | null; last_seen_at: string }
+
+/** Store the current bank and cash accounts, and drop accounts this sync no longer sees. */
+export async function replaceCashAccounts(rows: CashAccountUpsert[], syncStartedAt: string): Promise<void> {
+  const sb = createClient();
+  if (rows.length > 0) {
+    const { error } = await sb.from('tally_cash_accounts').upsert(rows, { onConflict: 'guid' });
+    if (error) throw error;
+    const { error: delError } = await sb.from('tally_cash_accounts').delete().lt('last_seen_at', syncStartedAt);
+    if (delError) throw delError;
+  }
+}
+
+export async function upsertMonthlyOutflows(rows: Array<{ month: string; amount: number }>): Promise<void> {
+  if (rows.length === 0) return;
+  const sb = createClient();
+  const { error } = await sb.from('tally_monthly_outflows').upsert(rows.map((r) => ({ month: r.month, amount: r.amount, updated_at: new Date().toISOString() })), { onConflict: 'month' });
+  if (error) throw error;
+}

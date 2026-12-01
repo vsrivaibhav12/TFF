@@ -37,6 +37,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
     upsertClientGroup: rec('upsertClientGroup', 'grp-1'),
     upsertBills: rec('upsertBills'), markBillsCleared: rec('markBillsCleared'),
     listStaleBills: async () => state.staleRows ?? [{ ledger_guid: 'l1', reference: 'OLD1' }, { ledger_guid: 'l1', reference: 'OLD2' }],
+    replaceCashAccounts: rec('replaceCashAccounts'), upsertMonthlyOutflows: rec('upsertMonthlyOutflows'),
     upsertReceipts: rec('upsertReceipts'), deleteUnseenReceipts: rec('deleteUnseenReceipts', 1), countStaleReceipts: async () => state.staleReceipts ?? 0,
     upsertInvoices: rec('upsertInvoices'), deleteUnseenInvoices: rec('deleteUnseenInvoices', 4),
     countStaleBills: async () => state.staleBills ?? 0, countStaleInvoices: async () => state.staleInvoices ?? 0,
@@ -384,6 +385,17 @@ describe('durable bills and receipts', () => {
     assert.deepEqual(calls.upsertReceipts[0][0].map((x: any) => [x.guid, x.ledger_guid, x.receipt_date, x.amount, x.allocations.length]), [['r1', 'l1', '2026-11-20', 5000, 2]]);
     assert.equal(r.receiptsStored, 1);
     assert.equal(r.receiptsSkipped, 1);
+  });
+  test('bank and cash ledgers are stored for the cash flow forecast, only from a complete snapshot, with the monthly money out', async () => {
+    const bank = { guid: 'b1', name: 'HDFC', parent: 'Bank Accounts', incomeTaxNumber: null, aliases: [], closingBalance: 1500 };
+    const groups = [{ guid: 'g1', name: 'Office Clients', parent: 'Sundry Debtors' }, { guid: 'g9', name: 'Bank Accounts', parent: null }];
+    const full = fake({ expected: 'SVMD & Associates' });
+    await full.svc.ingestSnapshot(admin, snap({ groups, ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank], monthlyOutflows: [{ month: '2026-11', amount: 900 }] }), 'upload');
+    assert.deepEqual(full.calls.replaceCashAccounts[0][0].map((a: any) => [a.guid, a.kind, a.balance]), [['b1', 'bank', 1500]]);
+    assert.deepEqual(full.calls.upsertMonthlyOutflows[0][0], [{ month: '2026-11', amount: 900 }]);
+    const partial = fake({ expected: 'SVMD & Associates' });
+    await partial.svc.ingestSnapshot(admin, snap({ complete: false, groups, ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank] }), 'upload');
+    assert.equal(partial.calls.replaceCashAccounts, undefined);
   });
   test('an incomplete snapshot stores receipts but removes none; a snapshot without receipts keeps the stored ones', async () => {
     const a = fake({ expected: 'SVMD & Associates' });

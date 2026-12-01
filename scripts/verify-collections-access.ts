@@ -37,6 +37,7 @@ const MIGRATIONS = [
   '2026-11-29-collections-invoices.sql',
   '2026-12-01-billing-access.sql',
   '2026-12-01-billing-tracking.sql',
+  '2026-12-02-cash-flow.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -246,6 +247,23 @@ function extraChecks(): string {
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid LIKE 'ZZ-%' OR note = 'Spoke to the owner';
   res := res || 'events_survive_delete=' || n || ';';
 
+  -- O. cash flow data is for a super admin only
+  INSERT INTO public.tally_cash_accounts (guid, name, kind, balance) VALUES ('ZZ-BANK', 'ZZ bank', 'bank', 1000);
+  INSERT INTO public.tally_monthly_outflows (month, amount) VALUES ('2099-01', 500);
+  ${asUser('prime')}
+  ${count('super_admin_cash_accounts', 'tally_cash_accounts', "guid = 'ZZ-BANK'")}
+  ${count('super_admin_outflows', 'tally_monthly_outflows', "month = '2099-01'")}
+  ${attempt('super_admin_writes_cash', "INSERT INTO public.tally_cash_accounts (guid, name, kind, balance) VALUES ('ZZ-BANK2', 'x', 'cash', 1)")}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_cash_accounts', 'tally_cash_accounts', "guid = 'ZZ-BANK'")}
+  ${count('ordinary_admin_outflows', 'tally_monthly_outflows', "month = '2099-01'")}
+  ${attempt('ordinary_admin_writes_cash', "INSERT INTO public.tally_cash_accounts (guid, name, kind, balance) VALUES ('ZZ-BANK3', 'x', 'cash', 1)")}
+  ${back}
+  ${asUser('tm')}
+  ${count('staff_cash_accounts', 'tally_cash_accounts', "guid = 'ZZ-BANK'")}
+  ${back}
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -378,6 +396,13 @@ const EXTRA_EXPECTED: Record<string, string> = {
   events_edited_rows: '0',
   events_follow_relink: '>=1',
   claims_left_behind_after_relink: '0',
+  super_admin_cash_accounts: '1',
+  super_admin_outflows: '1',
+  super_admin_writes_cash: 'allowed',
+  ordinary_admin_cash_accounts: '0',
+  ordinary_admin_outflows: '0',
+  ordinary_admin_writes_cash: 'blocked',
+  staff_cash_accounts: '0',
 };
 
 run().catch((e) => { console.error(e); process.exitCode = 2; });

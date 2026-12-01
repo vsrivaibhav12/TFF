@@ -63,6 +63,8 @@ export const tallySnapshotSchema = z.object({
   invoices: z.array(invoiceSchema).max(50000).optional(),
   /** Receipt vouchers for the financial year. Left out when not fetched, so stored receipts are kept. */
   receipts: z.array(receiptSchema).max(50000).optional(),
+  /** Money paid out per month this financial year (Tally payment vouchers). Left out when not fetched. */
+  monthlyOutflows: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().nonnegative() })).max(24).optional(),
 });
 
 export type TallySnapshot = z.infer<typeof tallySnapshotSchema>;
@@ -133,6 +135,7 @@ const connectorFileSchema = z.object({
   })).optional(),
   invoices: z.array(invoiceSchema).optional(),
   receipts: z.array(receiptSchema).optional(),
+  monthlyOutflows: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().nonnegative() })).optional(),
 });
 
 /** Convert a file made from the connector's group and ledger records into a TallySnapshot. */
@@ -151,6 +154,7 @@ export function snapshotFromConnectorFile(raw: unknown): { ok: true; snapshot: T
       bills: f.bills?.map((b) => ({ ledgerName: b.ledgerName, reference: b.reference, billDate: b.billDate, dueDate: b.dueDate, isAdvance: b.isAdvance === true, amount: signed(b.closingBalance) ?? 0 })),
       invoices: f.invoices,
       receipts: f.receipts,
+      monthlyOutflows: f.monthlyOutflows,
     },
   };
 }

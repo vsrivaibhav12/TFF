@@ -2,6 +2,7 @@ import { ServiceError } from '@/lib/actions/result';
 import type * as Repo from '@/lib/repositories/tally-sync';
 import type { AuditEntry } from '@/lib/services/audit-service';
 import { buildReview, extractPan, type ReviewRow, type ReviewTab, type LedgerRow } from '@/lib/services/tally-match';
+import { cashAccountsFrom } from '@/lib/services/cash-flow';
 import { tallySnapshotSchema, debtorLedgers, debtorGroups, canMarkMissing, type TallySnapshot } from '@/lib/services/tally-snapshot';
 
 export interface TallySyncDeps {
@@ -179,6 +180,10 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
         else await repo.deleteUnseenInvoices(now);
       }
     }
+
+    // Bank and cash balances and the monthly money out, for the cash flow forecast. Balances are replaced only by a complete snapshot.
+    if (snapshot.complete) await repo.replaceCashAccounts(cashAccountsFrom(snapshot).map((a) => ({ guid: a.guid, name: a.name, kind: a.kind, balance: a.balance, as_of: snapshot.asOf ?? null, last_seen_at: now })), now);
+    if (snapshot.monthlyOutflows) await repo.upsertMonthlyOutflows(snapshot.monthlyOutflows);
 
     // Cases for clients whose money has now arrived close themselves. Only after a complete picture.
     let casesClosed = 0;

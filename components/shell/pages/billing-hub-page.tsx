@@ -82,6 +82,7 @@ export default async function BillingHubPage({ rolePrefix, searchParams }: Props
         actions={me.is_prime_admin ? (
           <div className="flex gap-2 text-sm">
             <Link href={`${base}/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-zinc-700 hover:border-zinc-300">Analytics</Link>
+            <Link href={`${base}/cashflow`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-zinc-700 hover:border-zinc-300">Cash flow</Link>
             <Link href={`${base}/unbilled`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-zinc-700 hover:border-zinc-300">Unbilled work</Link>
           </div>
         ) : undefined}
