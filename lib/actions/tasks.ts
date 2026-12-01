@@ -16,6 +16,7 @@ import * as taskRepo from '@/lib/repositories/tasks';
 import { ensureClientSubServiceLink } from '@/lib/repositories/client-sub-services';
 import { createClient } from '@/lib/supabase/server';
 import { seedTaskStepsFromSop, seedTaskStepsFromTemplate } from '@/lib/services/task-steps-service';
+import { templateLinkPlan } from '@/lib/services/task-template-link';
 import { writeAudit } from '@/lib/services/audit-service';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
 import { listTeamUsers } from '@/lib/repositories/clients';
@@ -663,7 +664,7 @@ const updateTaskSchema = z.object({
   is_arn_client_visible: z.boolean().optional(),
 });
 
-export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>): Promise<ActionResult<void>> {
+export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>): Promise<ActionResult<{ stepsLoaded: number; checklistKept: boolean }>> {
   try {
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
@@ -757,6 +758,29 @@ export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>):
       });
     }
 
+    // Linking a template copies its steps onto the task, as creating a task with a template does. A task that
+    // already has a checklist keeps it; the person is told which happened. A failure is reported, not swallowed.
+    let stepsLoaded = 0;
+    let checklistKept = false;
+    if (updates.task_template_id !== undefined) {
+      const { count: existingSteps } = await sb.from('task_steps').select('id', { count: 'exact', head: true }).eq('task_id', task_id);
+      const plan = templateLinkPlan({
+        previousTemplateId: task.task_template_id,
+        nextTemplateId: updates.task_template_id,
+        completed: wasCompleted,
+        existingSteps: existingSteps ?? 0,
+      });
+      if (plan === 'keep') checklistKept = true;
+      if (plan === 'seed') {
+        try {
+          stepsLoaded = await seedTaskStepsFromTemplate(sb as unknown as SupabaseClient, { task_id, task_template_id: updates.task_template_id as string });
+        } catch (seedErr) {
+          console.error('[updateTaskAction] template step seeding failed', seedErr);
+          return fail('The template was linked, but its checklist could not be loaded. Try again or add the steps by hand.', 'DB');
+        }
+      }
+    }
+
     // A task that has no checklist yet gets the new sub-service's SOP steps. Completed tasks keep their checklist as it was.
     if (subServiceChanged && !wasCompleted && !updates.task_template_id) {
       try {
@@ -775,7 +799,7 @@ export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>):
     revalidatePath('/team/tasks');
     revalidatePath(`/admin/tasks/${task_id}`);
     revalidatePath(`/team/tasks/${task_id}`);
-    return ok(undefined);
+    return ok({ stepsLoaded, checklistKept });
   } catch (e: unknown) {
     return fail(errorMessage(e), errorCode(e));
   }

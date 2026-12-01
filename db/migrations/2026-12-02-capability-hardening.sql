@@ -33,3 +33,19 @@ delete from public.staff_role_template_capabilities a
   where a.template_id = b.template_id and a.capability = b.capability and a.id > b.id;
 create unique index if not exists staff_role_template_capabilities_unique
   on public.staff_role_template_capabilities (template_id, capability);
+
+-- 5. Tasks: tasks.view is the read-all capability, and holding assign, create, edit or complete no longer reads every task.
+--    A team member still reads tasks of clients they are assigned to, tasks assigned to or reviewed by them, and tasks they are a
+--    co-assignee on (task_assignees). Everyone who works on tasks today holds tasks.view, so nobody loses access.
+drop policy if exists tasks_team_view on public.tasks;
+create policy tasks_team_view on public.tasks for select to authenticated
+  using (
+    (select public.current_user_role()) = 'team'
+    and (
+      client_id in (select client_id from public.team_client_assignment where team_user_id = (select auth.uid()))
+      or assigned_to = (select auth.uid())
+      or reviewer_id = (select auth.uid())
+      or exists (select 1 from public.task_assignees ta where ta.task_id = tasks.id and ta.user_id = (select auth.uid()))
+      or (select public.user_has_capability('tasks.view'))
+    )
+  );

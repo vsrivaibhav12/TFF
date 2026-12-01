@@ -290,6 +290,22 @@ function extraChecks(): string {
   res := res || 'self_grant_rows=' || n || ';';
   DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability IN ('staff.manage', 'staff.grant_capabilities', 'attendance.view_all');
 
+  -- Q. tasks: only tasks.view reads every task; other task capabilities, co-assignment and client assignment still reach their own
+  DELETE FROM public.team_client_assignment WHERE team_user_id = tm;
+  INSERT INTO public.tasks (client_id, title) VALUES (c2, 'ZZ task other');
+  INSERT INTO public.tasks (client_id, title) VALUES (c2, 'ZZ task co-assigned');
+  INSERT INTO public.task_assignees (task_id, user_id, role) SELECT id, tm, 'assignee' FROM public.tasks WHERE title = 'ZZ task co-assigned';
+  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'tasks.edit', prime), (tm, 'tasks.assign', prime), (tm, 'tasks.create', prime), (tm, 'tasks.complete', prime);
+  ${asUser('tm')}
+  ${count('edit_caps_read_other_task', 'tasks', "title = 'ZZ task other'")}
+  ${count('co_assignee_reads_task', 'tasks', "title = 'ZZ task co-assigned'")}
+  ${back}
+  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'tasks.view', prime);
+  ${asUser('tm')}
+  ${count('view_cap_reads_other_task', 'tasks', "title = 'ZZ task other'")}
+  ${back}
+  DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability LIKE 'tasks.%';
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -436,6 +452,9 @@ const EXTRA_EXPECTED: Record<string, string> = {
   team_grants_capability: 'blocked',
   admin_still_active: '1',
   self_grant_rows: '0',
+  edit_caps_read_other_task: '0',
+  co_assignee_reads_task: '1',
+  view_cap_reads_other_task: '1',
 };
 
 run().catch((e) => { console.error(e); process.exitCode = 2; });

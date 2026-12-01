@@ -47,6 +47,7 @@ export interface TaskDetail extends TaskRow {
   arn_reference: string | null;
   is_arn_client_visible: boolean;
   started_date: string | null;
+  task_template_id: string | null;
 }
 
 function normalizeFkArray(row: Record<string, unknown>, key: string) {

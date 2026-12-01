@@ -3,6 +3,7 @@
 import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateTaskAction, addTaskNoteAction, transitionTaskAction } from '@/lib/actions/tasks';
+import { templateLinkMessage } from '@/lib/services/task-template-link';
 import { addManualWorkDoneAction, deleteWorkDoneAction } from '@/lib/actions/workdone';
 import { setTaskBlockedOnClientAction, setTaskStuckAction } from '@/lib/actions/task-flags';
 import { toast } from 'sonner';
@@ -93,7 +94,7 @@ export function useTaskDetail(props: Props) {
     const r = await updateTaskAction({ task_id: task.id, ...updates });
     setSaving(false);
     if (!r.success) { toast.error(r.error); return false; }
-    toast.success('Updated');
+    toast.success(updates.task_template_id ? templateLinkMessage(r.data) : 'Updated');
     onSuccess?.();
     onRefresh?.();
     return true;
