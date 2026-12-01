@@ -1,8 +1,9 @@
 // The read model for the Billing screens: one item per bill with everything the lists need. Pure.
-import { bucketFor, daysBetween, type AgeBucket } from '@/lib/services/collections-math';
+import { AGE_BUCKETS, bucketFor, daysBetween, type AgeBucket } from '@/lib/services/collections-math';
 import { followUpState, promiseBroken, CHANNELS, OUTCOMES, type DueState } from '@/lib/services/collections-cases';
 import { deriveStage, paidInTally, reconcileClaims, type BillFacts, type ClaimFact, type ClaimStatus, type PaidTag, type Stage, PAY_MODES } from '@/lib/services/billing-claims';
 import { CLAIM_EVENT_NOTE } from '@/lib/services/billing-reconcile';
+import { riskClass, type RiskClass } from '@/lib/services/billing-list';
 import type { EventRow } from '@/lib/repositories/billing';
 
 export interface BillInput {
@@ -129,35 +130,44 @@ export interface ClientRollup {
   bills: number;
   oldestOverdueDays: number;
   attention: number;
+  buckets: Record<AgeBucket, number>;
+  risk: RiskClass;
 }
+
+const emptyBuckets = (): Record<AgeBucket, number> => Object.fromEntries(AGE_BUCKETS.map((b) => [b, 0])) as Record<AgeBucket, number>;
+const roundBuckets = (b: Record<AgeBucket, number>) => Object.fromEntries(AGE_BUCKETS.map((k) => [k, round2(b[k])])) as Record<AgeBucket, number>;
 
 export function summarizeByClient(items: BillItem[]): ClientRollup[] {
   const map = new Map<string, ClientRollup>();
+  const missed = new Set<string>();
   for (const i of openItems(items)) {
-    const r = map.get(i.clientId) ?? { clientId: i.clientId, clientName: i.clientName, groupName: i.groupName, open: 0, overdue: 0, bills: 0, oldestOverdueDays: 0, attention: 0 };
+    const r = map.get(i.clientId) ?? { clientId: i.clientId, clientName: i.clientName, groupName: i.groupName, open: 0, overdue: 0, bills: 0, oldestOverdueDays: 0, attention: 0, buckets: emptyBuckets(), risk: 'current' as RiskClass };
     r.open += i.openAmount;
+    r.buckets[i.bucket] += i.openAmount;
+    if (i.promiseMissed) missed.add(i.clientId);
     if (i.daysOverdue > 0) { r.overdue += i.openAmount; r.oldestOverdueDays = Math.max(r.oldestOverdueDays, i.daysOverdue); }
     r.bills += 1;
     if (i.tag !== 'none' || i.followUpState === 'overdue' || i.followUpState === 'today') r.attention += 1;
     map.set(i.clientId, r);
   }
-  return [...map.values()].map((r) => ({ ...r, open: round2(r.open), overdue: round2(r.overdue) })).sort((a, b) => b.open - a.open || a.clientName.localeCompare(b.clientName));
+  return [...map.values()].map((r) => ({ ...r, open: round2(r.open), overdue: round2(r.overdue), buckets: roundBuckets(r.buckets), risk: riskClass(r.oldestOverdueDays, missed.has(r.clientId)) })).sort((a, b) => b.open - a.open || a.clientName.localeCompare(b.clientName));
 }
 
-export interface GroupRollup { group: string; open: number; overdue: number; clients: number; bills: number }
+export interface GroupRollup { group: string; open: number; overdue: number; clients: number; bills: number; buckets: Record<AgeBucket, number> }
 
 export function summarizeByGroup(items: BillItem[]): GroupRollup[] {
-  const map = new Map<string, { open: number; overdue: number; clients: Set<string>; bills: number }>();
+  const map = new Map<string, { open: number; overdue: number; clients: Set<string>; bills: number; buckets: Record<AgeBucket, number> }>();
   for (const i of openItems(items)) {
     const g = i.groupName ?? 'No group';
-    const r = map.get(g) ?? { open: 0, overdue: 0, clients: new Set<string>(), bills: 0 };
+    const r = map.get(g) ?? { open: 0, overdue: 0, clients: new Set<string>(), bills: 0, buckets: emptyBuckets() };
     r.open += i.openAmount;
+    r.buckets[i.bucket] += i.openAmount;
     if (i.daysOverdue > 0) r.overdue += i.openAmount;
     r.clients.add(i.clientId);
     r.bills += 1;
     map.set(g, r);
   }
-  return [...map.entries()].map(([group, r]) => ({ group, open: round2(r.open), overdue: round2(r.overdue), clients: r.clients.size, bills: r.bills }))
+  return [...map.entries()].map(([group, r]) => ({ group, open: round2(r.open), overdue: round2(r.overdue), clients: r.clients.size, bills: r.bills, buckets: roundBuckets(r.buckets) }))
     .sort((a, b) => b.open - a.open || a.group.localeCompare(b.group));
 }
 

@@ -2,6 +2,7 @@ import { requireRole } from '@/lib/auth/require-role';
 import { getCachedCapabilities } from '@/lib/auth/capabilities-cache';
 import { filterNavByCapabilities } from '@/lib/auth/nav-capabilities';
 import AppShell from '@/components/shell/app-shell';
+import type { NavItem } from '@/components/shell/nav-icons';
 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -10,7 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ? []
     : [...(await getCachedCapabilities(user.id))];
 
-  const fullNav = [
+  const fullNav: NavItem[] = [
     /* ── Primary ── */
     { href: '/admin', label: 'Home', icon: 'dashboard' as const },
     { href: '/admin/inbox', label: 'Inbox', icon: 'inbox' as const },
@@ -42,6 +43,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // The Tally review screen is for the super admin only.
   if (user.is_prime_admin) {
     fullNav.push({ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Admin' });
+    fullNav.push({ href: '/admin/payroll', label: 'Payroll', icon: 'wallet' as const, section: 'People' });
   }
 
   const nav = filterNavByCapabilities(fullNav, user.role, capabilities);

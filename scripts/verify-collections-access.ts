@@ -39,6 +39,8 @@ const MIGRATIONS = [
   '2026-12-01-billing-tracking.sql',
   '2026-12-02-cash-flow.sql',
   '2026-12-02-capability-hardening.sql',
+  '2026-12-03-payroll.sql',
+  '2026-12-04-payroll-adjustments.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -265,6 +267,37 @@ function extraChecks(): string {
   ${count('staff_cash_accounts', 'tally_cash_accounts', "guid = 'ZZ-BANK'")}
   ${back}
 
+  -- R. payroll is for a super admin only: not an ordinary admin, not a team member holding every capability
+  INSERT INTO public.payroll_profiles (user_id, monthly_pay) VALUES (tm, 12345);
+  INSERT INTO public.payroll_runs (user_id, month, net, snapshot) VALUES (tm, '2099-01', 1, '{}'::jsonb);
+  ${asUser('prime')}
+  ${count('super_admin_payroll_profiles', 'payroll_profiles', 'user_id = tm')}
+  ${count('super_admin_payroll_runs', 'payroll_runs', "month = '2099-01'")}
+  ${count('super_admin_payroll_settings', 'payroll_settings', 'true')}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_payroll_profiles', 'payroll_profiles', 'user_id = tm')}
+  ${count('ordinary_admin_payroll_runs', 'payroll_runs', "month = '2099-01'")}
+  ${attempt('ordinary_admin_writes_payroll', 'INSERT INTO public.payroll_profiles (user_id, monthly_pay) VALUES (adm, 1)')}
+  ${back}
+  ${asUser('tm')}
+  ${count('staff_payroll_profiles', 'payroll_profiles', 'user_id = tm')}
+  ${count('staff_payroll_settings', 'payroll_settings', 'true')}
+  ${count('staff_reads_own_payslip', 'payroll_runs', "month = '2099-01'")}
+  ${attempt('staff_writes_own_payslip', "INSERT INTO public.payroll_runs (user_id, month, net, snapshot) VALUES (tm, '2099-03', 999999, '{}'::jsonb)")}
+  ${back}
+  INSERT INTO public.payroll_adjustments (user_id, month, label, kind, amount) VALUES (tm, '2099-01', 'x', 'addition', 5);
+  ${asUser('prime')}
+  ${count('super_admin_payroll_adjustments', 'payroll_adjustments', "month = '2099-01'")}
+  ${back}
+  ${asUser('adm')}
+  ${count('ordinary_admin_payroll_adjustments', 'payroll_adjustments', "month = '2099-01'")}
+  ${back}
+  ${asUser('tm')}
+  ${count('staff_payroll_adjustments', 'payroll_adjustments', "month = '2099-01'")}
+  ${attempt('staff_writes_adjustment', "INSERT INTO public.payroll_adjustments (user_id, month, label, kind, amount) VALUES (tm, '2099-02', 'y', 'addition', 5)")}
+  ${back}
+
   -- P. capability hardening: attendance is private unless the capability is held, and a team member cannot manage staff or grants
   INSERT INTO public.attendance_logs (user_id, attendance_date) VALUES (prime, date '2099-01-01');
   INSERT INTO public.attendance_logs (user_id, attendance_date) VALUES (tm, date '2099-01-01');
@@ -441,6 +474,20 @@ const EXTRA_EXPECTED: Record<string, string> = {
   super_admin_cash_accounts: '1',
   super_admin_outflows: '1',
   super_admin_writes_cash: 'allowed',
+  super_admin_payroll_profiles: '1',
+  super_admin_payroll_runs: '1',
+  super_admin_payroll_settings: '1',
+  ordinary_admin_payroll_profiles: '0',
+  ordinary_admin_payroll_runs: '0',
+  ordinary_admin_writes_payroll: 'blocked',
+  staff_payroll_profiles: '0',
+  staff_payroll_settings: '0',
+  staff_reads_own_payslip: '1',
+  staff_writes_own_payslip: 'blocked',
+  super_admin_payroll_adjustments: '1',
+  ordinary_admin_payroll_adjustments: '0',
+  staff_payroll_adjustments: '0',
+  staff_writes_adjustment: 'blocked',
   ordinary_admin_cash_accounts: '0',
   ordinary_admin_outflows: '0',
   ordinary_admin_writes_cash: 'blocked',

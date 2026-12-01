@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { notFound } from 'next/navigation';
 import { listAttemptFacts, listCaseFacts, listHistory } from '@/lib/repositories/collections-analytics';
@@ -6,6 +5,7 @@ import { listTeamUsers } from '@/lib/repositories/clients';
 import { promiseStats, staffPerformance } from '@/lib/services/collections-analytics';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
+import { BillingNav } from '@/components/billing/BillingNav';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TrendChart } from '@/components/collections/TrendChart';
@@ -31,10 +31,10 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
 
   return (
     <div className="space-y-6">
+      <BillingNav rolePrefix={rolePrefix} current="analytics" superAdmin />
       <PageHeader
         title="Collections analytics"
         subtitle={latest ? `Latest sync: balances as of ${formatDateIST(latest.asOf)}.` : 'No syncs recorded yet.'}
-        actions={<Link href={`${rolePrefix}/billing`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Outstanding</Link>}
       />
 
       {!latest ? (

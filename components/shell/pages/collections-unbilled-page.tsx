@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { notFound } from 'next/navigation';
 import { loadUnbilledInputs } from '@/lib/repositories/unbilled';
 import { findUnbilled, DEFAULT_GAP_DAYS, DEFAULT_MIN_TASKS } from '@/lib/services/unbilled';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
+import { BillingNav } from '@/components/billing/BillingNav';
 import { Badge } from '@/components/ui/badge';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -37,10 +37,10 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
 
   return (
     <div className="space-y-6">
+      <BillingNav rolePrefix={rolePrefix} current="unbilled" superAdmin />
       <PageHeader
         title="Unbilled work"
         subtitle="Clients with work completed this financial year but no recent invoice in Tally."
-        actions={<Link href={`${rolePrefix}/billing/analytics`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Analytics</Link>}
       />
 
       {inputs.linkedClientIds.size === 0 ? (

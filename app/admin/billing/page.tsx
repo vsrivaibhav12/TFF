@@ -1,5 +1,5 @@
-import BillingHubPage from '@/components/shell/pages/billing-hub-page';
+import BillingHubPage, { type BillingSearchParams } from '@/components/shell/pages/billing-hub-page';
 
-export default function AdminBillingPage(props: { searchParams: { tab?: string; view?: string; q?: string; group?: string; mine?: string; client?: string; bill?: string } }) {
+export default function AdminBillingPage(props: { searchParams: BillingSearchParams }) {
   return <BillingHubPage {...props} rolePrefix="/admin" />;
 }

@@ -16,6 +16,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
       userRole={role}
       nav={[
         { href: '/account/notifications', label: 'Notifications', icon: 'message' },
+        { href: '/account/payslips', label: 'My payslips', icon: 'wallet' },
         {
           href: role === 'admin' ? '/admin' : '/team',
           label: 'Back to app',

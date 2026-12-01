@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/require-role';
 import { loadCashFlowInputs } from '@/lib/repositories/cash-flow';
 import { buildForecast, expectedReceiptDate, typicalDelays, weeklyOutflowFrom } from '@/lib/services/cash-flow';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
+import { BillingNav } from '@/components/billing/BillingNav';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Landmark, TrendingDown, CalendarClock } from 'lucide-react';
@@ -43,10 +43,10 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
 
   return (
     <div className="space-y-6">
+      <BillingNav rolePrefix={rolePrefix} current="cashflow" superAdmin />
       <PageHeader
         title="Cash flow"
         subtitle="Where the bank balance is likely to go over the next 13 weeks. A forecast from how clients have paid before, not a promise."
-        actions={<Link href={`${rolePrefix}/billing`} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-300">Billing</Link>}
       />
 
       {input.accounts.length === 0 ? (
