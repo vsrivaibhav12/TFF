@@ -63,7 +63,7 @@ export const leavePlanRemoveSchema = z.object({ id: z.string().uuid() });
 export const attendanceFixSchema = z.object({
   userId: z.string().uuid(),
   date: isoDate,
-  status: z.enum(['present', 'absent', 'leave', 'work_from_home']),
+  status: z.enum(['present', 'absent', 'leave', 'work_from_home', 'half_day']),
   checkIn: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:30').nullable(),
   checkOut: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 18:00').nullable(),
   reason: z.string().trim().min(3, 'Say why this is being changed').max(300),

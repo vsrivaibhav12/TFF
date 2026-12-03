@@ -20,7 +20,7 @@ export default async function PayrollSetupPage({ params, searchParams }: { param
   const person = people.find((p) => p.id === params.userId);
   if (!person) notFound();
   const initial: StoredProfile = profile ?? {
-    userId: person.id, monthlyPay: 0, dayBasis: 'calendar', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 0, leavePlanId: null, deductionsApply: true, useDefaultRules: true, rules: [],
+    userId: person.id, monthlyPay: 0, dayBasis: 'working', hoursPerDay: 8, monthlyHoursTarget: null, monthlyLeaveAllowance: 0, leavePlanId: null, deductionsApply: true, useDefaultRules: true, rules: [],
   };
   return (
     <div className="space-y-4">

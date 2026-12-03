@@ -21,9 +21,9 @@ export default async function MyPayslipPage({ params }: { params: { month: strin
   if (!run) notFound();
   return (
     <div className="max-w-4xl space-y-6">
-      <Link href="/account/payslips" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ChevronLeft className="h-4 w-4" aria-hidden="true" />Back to my payslips</Link>
-      <PageHeader title={`Payslip for ${monthLabel(parsed.data)}`} subtitle={`Finalised on ${formatDateIST(run.finalisedAt.slice(0, 10))}.`} actions={<PrintButton />} />
-      <PayslipView result={run.result} warnings={run.warnings} final />
+      <Link data-no-print href="/account/payslips" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ChevronLeft className="h-4 w-4" aria-hidden="true" />Back to my payslips</Link>
+      <div data-no-print><PageHeader title={`Payslip for ${monthLabel(parsed.data)}`} subtitle={`Finalised on ${formatDateIST(run.finalisedAt.slice(0, 10))}.`} actions={<PrintButton />} /></div>
+      <PayslipView result={run.result} warnings={run.warnings} final employee={{ name: me.full_name || me.email || 'Employee', email: me.email, designation: me.role === 'admin' ? 'Admin' : 'Team member' }} monthLabel={monthLabel(parsed.data)} finalisedOn={formatDateIST(run.finalisedAt.slice(0, 10))} />
     </div>
   );
 }

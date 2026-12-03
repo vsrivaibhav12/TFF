@@ -141,13 +141,10 @@ export function ProfileForm({ initial, defaultRules, plans }: { initial: StoredP
         <h2 className="tff-section-title">Pay and time</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Labeled label="Monthly pay (rupees)"><Input type="number" min={0} step="any" value={p.monthlyPay} onChange={(e) => set('monthlyPay', n(e.target.value))} /></Labeled>
-          <Labeled label="A day of pay is" hint="Used to price a day of leave or absence.">
-            <select value={p.dayBasis} onChange={(e) => set('dayBasis', e.target.value as StoredProfile['dayBasis'])} className={selectCls}>
-              <option value="calendar">Pay over the days in the month</option>
-              <option value="working">Pay over the working days</option>
-              <option value="fixed30">Pay over a flat 30 days</option>
-            </select>
-          </Labeled>
+          <div className="text-sm text-slate-600">
+            <p className="font-medium text-slate-900">A day of pay</p>
+            <p>Monthly pay over working days plus paid holidays. Every person is priced the same way.</p>
+          </div>
           <Labeled label="Hours in a working day" hint="Prices an hour of pay."><Input type="number" min={0} max={24} step="0.25" value={p.hoursPerDay} onChange={(e) => set('hoursPerDay', n(e.target.value))} /></Labeled>
           <Labeled label="Hours expected in the month" hint="Leave blank to use working days times hours in a day. The target falls in proportion to leave taken."><Input type="number" min={0} step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Automatic" /></Labeled>
         </div>

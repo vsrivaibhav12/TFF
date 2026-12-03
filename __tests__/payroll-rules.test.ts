@@ -11,10 +11,12 @@ const profile = (o: Partial<PayProfile> = {}): PayProfile => ({ monthlyPay: 2600
 const rule = (o: Partial<PayrollRule> & Pick<PayrollRule, 'effect'>): PayrollRule => ({ id: 'r', label: 'Rule', enabled: true, when: [], stop: false, ...o });
 
 describe('unitRates', () => {
-  it('day rate follows the chosen basis, hour rate follows the working day', () => {
-    assert.deepEqual(unitRates(profile({ dayBasis: 'working' }), metrics()), { day: 1000, hour: 125 });
-    assert.deepEqual(unitRates(profile({ dayBasis: 'calendar', monthlyPay: 30000 }), metrics()), { day: 1000, hour: 125 });
-    assert.deepEqual(unitRates(profile({ dayBasis: 'fixed30', monthlyPay: 30000 }), metrics({ days_in_month: 31 })), { day: 1000, hour: 125 });
+  it('a day of pay is monthly pay over working days plus paid holidays, for everyone', () => {
+    assert.deepEqual(unitRates(profile(), metrics({ working_days: 24, holidays: 2 })), { day: 1000, hour: 125 });
+    // The stored basis is ignored: no one is priced over 30 or 31 calendar days.
+    for (const dayBasis of ['calendar', 'working', 'fixed30'] as const) {
+      assert.deepEqual(unitRates(profile({ dayBasis }), metrics({ days_in_month: 31, working_days: 24, holidays: 2 })), { day: 1000, hour: 125 });
+    }
   });
   it('never divides by zero', () => {
     assert.deepEqual(unitRates(profile({ hoursPerDay: 0 }), metrics({ working_days: 0 })), { day: 0, hour: 0 });
@@ -101,11 +103,11 @@ describe('evaluatePayroll', () => {
     assert.equal(r.net, 0);
   });
   it('rounds money to two places', () => {
-    const r = evaluatePayroll(profile({ monthlyPay: 10000, dayBasis: 'calendar' }), metrics({ days_in_month: 30, absent_days: 1 }), [
+    const r = evaluatePayroll(profile({ monthlyPay: 10000 }), metrics({ working_days: 27, holidays: 0, absent_days: 1 }), [
       rule({ when: [{ metric: 'absent_days', op: '>', value: 0 }], effect: { type: 'deduct', amount: 1, unit: 'days_of_pay', per: 'absent_days' } }),
     ]);
-    assert.equal(r.deductions, 333.33);
-    assert.equal(r.net, 9666.67);
+    assert.equal(r.deductions, 370.37);
+    assert.equal(r.net, 9629.63);
   });
 });
 

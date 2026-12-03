@@ -79,7 +79,7 @@ export function summariseAttendance(
       s = blank(l.user_id, 'Former member');
       byUser.set(l.user_id, s);
     }
-    if (l.status === 'present') s.present++;
+    if (l.status === 'present' || l.status === 'half_day') s.present++;
     else if (l.status === 'work_from_home') s.work_from_home++;
     else if (l.status === 'leave') s.leave++;
     else if (l.status === 'absent') s.absent++;

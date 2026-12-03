@@ -23,7 +23,7 @@ export interface FixRow {
   flag: string;
 }
 
-const STATUSES = [{ v: '', l: 'No record' }, { v: 'present', l: 'Present' }, { v: 'work_from_home', l: 'Work from home' }, { v: 'leave', l: 'Leave' }, { v: 'absent', l: 'Absent' }];
+const STATUSES = [{ v: '', l: 'No record' }, { v: 'present', l: 'Present' }, { v: 'work_from_home', l: 'Work from home' }, { v: 'half_day', l: 'Half day (half present, half leave)' }, { v: 'leave', l: 'Leave' }, { v: 'absent', l: 'Absent' }];
 
 function plusHours(hhmm: string, hours: number): string {
   const [h, m] = hhmm.split(':').map(Number);
@@ -39,7 +39,7 @@ function Row({ row, userId, hoursPerDay }: { row: FixRow; userId: string; hoursP
   const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const dirty = status !== row.status || inT !== row.checkIn || outT !== row.checkOut;
-  const times = status === 'present' || status === 'work_from_home';
+  const times = status === 'present' || status === 'work_from_home' || status === 'half_day';
 
   function useExpected() {
     if (!inT) { toast.error('Enter the check-in time first'); return; }

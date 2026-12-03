@@ -53,19 +53,23 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
   const leaveByDate = new Map<string, { type: string; w: number }>();
   for (const l of input.leaves) for (const d of expand(l.from, l.to)) if (d.startsWith(month) && isWorking(d) && counted.has(d)) leaveByDate.set(d, { type: l.type, w: l.half && l.from === l.to ? 0.5 : 1 });
   for (const a of input.attendance) {
-    if (a.status === 'leave' && a.date.startsWith(month) && isWorking(a.date) && counted.has(a.date) && !leaveByDate.has(a.date)) leaveByDate.set(a.date, { type: 'other', w: 1 });
+    if (!a.date.startsWith(month) || !isWorking(a.date) || !counted.has(a.date) || leaveByDate.has(a.date)) continue;
+    if (a.status === 'leave') leaveByDate.set(a.date, { type: 'other', w: 1 });
+    // A half day marked in attendance is half a day of leave, with the other half worked.
+    else if (a.status === 'half_day') leaveByDate.set(a.date, { type: 'other', w: 0.5 });
   }
   const leaveDays = round2([...leaveByDate.values()].reduce((n, v) => n + v.w, 0));
   const compDays = round2([...leaveByDate.values()].filter((v) => v.type === 'comp').reduce((n, v) => n + v.w, 0));
   const leavesTaken = round2(leaveDays - compDays);
 
-  const presentDates = new Set<string>();
+  // How much of each working day was worked: 1 for a full day, 0.5 for a half day marked in attendance.
+  const presentWeight = new Map<string, number>();
   let worked = 0;
   let noCheckout = 0;
   for (const a of input.attendance) {
     if (!a.date.startsWith(month) || !counted.has(a.date)) continue;
-    if (a.status !== 'present' && a.status !== 'work_from_home') continue;
-    if (isWorking(a.date)) presentDates.add(a.date);
+    if (a.status !== 'present' && a.status !== 'work_from_home' && a.status !== 'half_day') continue;
+    if (isWorking(a.date)) presentWeight.set(a.date, a.status === 'half_day' ? 0.5 : 1);
     if (a.checkIn && a.checkOut) {
       const h = (new Date(a.checkOut).getTime() - new Date(a.checkIn).getTime()) / 3_600_000;
       worked += Number.isFinite(h) ? Math.min(24, Math.max(0, h)) : 0;
@@ -76,8 +80,8 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
   }
   if (noCheckout > 0) warnings.push(`${noCheckout} day(s) have a check-in and no check-out. They are counted as full days.`);
 
-  // A day with half a day of leave and no attendance is half a day absent.
-  const absent = round2(workingCounted.reduce((n, d) => (presentDates.has(d) ? n : n + 1 - (leaveByDate.get(d)?.w ?? 0)), 0));
+  // What is neither worked nor covered by leave is absence: a half day of leave with no attendance is half a day absent.
+  const absent = round2(workingCounted.reduce((n, d) => n + Math.max(0, 1 - (presentWeight.get(d) ?? 0) - (leaveByDate.get(d)?.w ?? 0)), 0));
   const workingTotal = working.length;
   const workingNet = Math.max(0, workingCounted.length - leaveDays);
   const target = person.hoursTarget !== null && workingTotal > 0
@@ -89,7 +93,7 @@ export function computeMetrics(input: MetricsInput): { metrics: Metrics; warning
   const metrics: Metrics = {
     days_in_month: dates.length,
     working_days: workingTotal,
-    days_present: presentDates.size,
+    days_present: round2([...presentWeight.values()].reduce((n, v) => n + v, 0)),
     absent_days: absent,
     leaves_taken: leavesTaken,
     leaves_allowed: allowed,

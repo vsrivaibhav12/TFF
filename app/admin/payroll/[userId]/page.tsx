@@ -40,8 +40,8 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
 
   return (
     <div className="space-y-4">
-      <PayrollNav current="person" month={month} back={{ href: `/admin/payroll?month=${month}`, label: 'Back to payroll' }} />
-      <PageHeader
+      <div data-no-print><PayrollNav current="person" month={month} back={{ href: `/admin/payroll?month=${month}`, label: 'Back to payroll' }} /></div>
+      <div data-no-print><PageHeader
         title={person.name}
         subtitle={`Payslip for ${monthLabel(month)}. ${run ? `Finalised on ${formatDateIST(run.finalisedAt.slice(0, 10))}.` : 'Draft: it changes as attendance and leave change.'}`}
         actions={
@@ -55,14 +55,14 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
             {profile && <FinaliseButton userId={person.id} month={month} final={!!run} canFinalise={ended} />}
           </div>
         }
-      />
+      /></div>
 
-      <PayslipView result={result} warnings={warnings} final={!!run} fixHref={`/admin/payroll/${person.id}/attendance?month=${month}`} />
+      <PayslipView result={result} warnings={warnings} final={!!run} employee={{ name: person.name, designation: person.role === 'admin' ? 'Admin' : 'Team member' }} monthLabel={monthLabel(month)} finalisedOn={run ? formatDateIST(run.finalisedAt.slice(0, 10)) : null} fixHref={`/admin/payroll/${person.id}/attendance?month=${month}`} />
 
-      {profile && <AdjustmentsPanel userId={person.id} month={month} items={adjustments} locked={!!run} />}
+      {profile && <div data-no-print><AdjustmentsPanel userId={person.id} month={month} items={adjustments} locked={!!run} /></div>}
 
       {!run && rules.length > 0 && (
-        <section className="space-y-2">
+        <section data-no-print className="space-y-2">
           <h2 className="text-sm font-medium text-slate-900">Rules in effect {profile?.useDefaultRules ? '(firm default)' : '(this person)'}</h2>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
             {rules.map((r) => <li key={r.id} className={r.enabled ? '' : 'text-slate-400 line-through'}><span className="font-medium text-slate-800">{r.label}.</span> {describeRule(r)}</li>)}

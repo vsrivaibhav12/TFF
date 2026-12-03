@@ -42,7 +42,7 @@ export default async function PayrollAttendancePage({ params, searchParams }: { 
     const onLeave = leaveDates.has(date);
     const tag = dow === 0 ? 'Sunday: paid holiday' : holidayByDate.has(date) ? `${holidayByDate.get(date)}: paid holiday` : offDays.has(dow) ? 'Weekly off' : onLeave ? 'Approved leave' : '';
     let flag = '';
-    if (rec && (rec.status === 'present' || rec.status === 'work_from_home') && rec.checkIn && !rec.checkOut) flag = 'No check-out: counts as a full day';
+    if (rec && (rec.status === 'present' || rec.status === 'work_from_home' || rec.status === 'half_day') && rec.checkIn && !rec.checkOut) flag = 'No check-out: counts as a full day';
     else if (!rec && !tag) flag = 'No record: counts as absent';
     return { date, weekday: WEEKDAYS[dow], tag, status: rec?.status ?? '', checkIn: hhmm(rec?.checkIn ?? null), checkOut: hhmm(rec?.checkOut ?? null), reason: rec?.reason ?? '', manual: !!rec?.manual, flag };
   });

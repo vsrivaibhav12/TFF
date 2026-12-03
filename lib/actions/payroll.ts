@@ -172,7 +172,7 @@ export async function fixAttendanceAction(input: unknown): Promise<ActionResult<
     const me = await superAdmin();
     const a = parse(attendanceFixSchema, input);
     if (a.date >= todayIST()) throw new ServiceError('Attendance can be corrected for days before today', 'VALIDATION');
-    const times = a.status === 'present' || a.status === 'work_from_home';
+    const times = a.status === 'present' || a.status === 'work_from_home' || a.status === 'half_day';
     await repo.upsertAttendance({ userId: a.userId, date: a.date, status: a.status, checkIn: times ? toTimestamp(a.date, a.checkIn) : null, checkOut: times ? toTimestamp(a.date, a.checkOut) : null, reason: a.reason }, me.id);
     await writeAudit({ action: 'attendance.override', entity_type: 'attendance', entity_id: a.userId, performed_by: me.id, details: { date: a.date, status: a.status, reason: a.reason, source: 'payroll' } });
   });

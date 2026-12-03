@@ -28,6 +28,7 @@ export default async function TeamLayout({ children }: { children: React.ReactNo
     { href: '/team/leave', label: 'Leave', icon: 'calendar-off' as const, section: 'My workplace' },
     { href: '/team/approvals', label: 'Approvals', icon: 'file-check' as const, section: 'My workplace' },
     { href: '/team/work-done', label: 'Work done', icon: 'timer' as const, section: 'My workplace' },
+    { href: '/account/payslips', label: 'My payslips', icon: 'wallet' as const, section: 'My workplace' },
 
     /* ── Admin functions (capability-gated) ── */
     { href: '/team/reports', label: 'Reports', icon: 'chart' as const, section: 'Admin' },

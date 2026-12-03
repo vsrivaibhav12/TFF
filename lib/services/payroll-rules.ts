@@ -46,8 +46,8 @@ export interface PayrollRule { id: string; label: string; enabled: boolean; when
 
 export interface PayProfile {
   monthlyPay: number;
-  /** What a day of pay is: pay over the calendar days, over the working days, or over a flat 30. */
-  dayBasis: 'calendar' | 'working' | 'fixed30';
+  /** Kept for stored profiles. Ignored: a day of pay is always monthly pay over working days plus paid holidays. */
+  dayBasis?: 'calendar' | 'working' | 'fixed30';
   hoursPerDay: number;
   /** false for people whose salary is never cut for leave or shortfall. */
   deductionsApply: boolean;
@@ -68,8 +68,12 @@ export interface PayrollResult {
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const fmt = (n: number) => String(round2(n));
 
+/** The days a month's pay is spread over: working days plus paid holidays. */
+export const payableDays = (m: Pick<Metrics, 'working_days' | 'holidays'>) => (m.working_days ?? 0) + (m.holidays ?? 0);
+
 export function unitRates(p: PayProfile, m: Metrics): { day: number; hour: number } {
-  const basisDays = p.dayBasis === 'calendar' ? m.days_in_month : p.dayBasis === 'working' ? m.working_days : 30;
+  // One rule for everyone: working days plus paid holidays (weekly offs such as Sundays are not in the base).
+  const basisDays = payableDays(m);
   const day = basisDays > 0 ? p.monthlyPay / basisDays : 0;
   const hour = p.hoursPerDay > 0 ? day / p.hoursPerDay : 0;
   return { day: round2(day * 1e6) / 1e6, hour: round2(hour * 1e6) / 1e6 };

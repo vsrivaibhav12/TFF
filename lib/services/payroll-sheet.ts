@@ -11,6 +11,7 @@ export interface Settings { weeklyOffs: number[]; holidays: Holiday[]; defaultRu
 export interface StoredProfile {
   userId: string;
   monthlyPay: number;
+  /** Stored for old records. Not used: every day of pay is monthly pay over working days plus paid holidays. */
   dayBasis: 'calendar' | 'working' | 'fixed30';
   hoursPerDay: number;
   monthlyHoursTarget: number | null;
@@ -42,7 +43,7 @@ export function computeForPerson(input: { month: string; today: string; settings
   });
   if (carry.warning) warnings.push(carry.warning);
   const rules = effectiveRules(profile, settings);
-  const result = applyAdjustments(evaluatePayroll({ monthlyPay: profile.monthlyPay, dayBasis: profile.dayBasis, hoursPerDay: profile.hoursPerDay, deductionsApply: profile.deductionsApply }, metrics, rules), input.adjustments ?? []);
+  const result = applyAdjustments(evaluatePayroll({ monthlyPay: profile.monthlyPay, hoursPerDay: profile.hoursPerDay, deductionsApply: profile.deductionsApply }, metrics, rules), input.adjustments ?? []);
   return { result, warnings, rules };
 }
 

@@ -11,6 +11,17 @@ const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf-8');
 const day = (date: string) => ({ date, status: 'present', checkIn: `${date}T09:00:00+05:30`, checkOut: `${date}T17:00:00+05:30` });
 const base = { month: '2026-09', today: '2026-10-05', person: { leaveAllowance: 2, hoursPerDay: 8, hoursTarget: null }, weeklyOffs: [0], holidays: [] as string[] };
 
+describe('half-day attendance', () => {
+  it('a half day marked in attendance is half present and half leave, nobody absent', () => {
+    const half = { date: '2026-09-08', status: 'half_day', checkIn: '2026-09-08T09:00:00+05:30', checkOut: '2026-09-08T13:00:00+05:30' };
+    const { metrics: m } = computeMetrics({ ...base, today: '2026-09-09', attendance: [half], leaves: [] });
+    assert.equal(m.leaves_taken, 0.5);
+    assert.equal(m.days_present, 0.5);
+    const none = computeMetrics({ ...base, today: '2026-09-09', attendance: [], leaves: [] }).metrics;
+    assert.equal(none.absent_days - m.absent_days, 1, 'the day is fully accounted for: no absence is charged for it');
+  });
+});
+
 describe('half-day leave', () => {
   it('a half-day request counts as half a day of leave, not a whole one', () => {
     const { metrics: m } = computeMetrics({ ...base, attendance: [], leaves: [{ from: '2026-09-08', to: '2026-09-08', type: 'paid', half: true }] });

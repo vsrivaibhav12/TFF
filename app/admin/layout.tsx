@@ -11,6 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ? []
     : [...(await getCachedCapabilities(user.id))];
 
+  // Grouped by what the person is doing: daily work, looking after the team, time and pay, then firm set-up.
   const fullNav: NavItem[] = [
     /* ── Primary ── */
     { href: '/admin', label: 'Home', icon: 'dashboard' as const },
@@ -18,33 +19,31 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/clients', label: 'Clients', icon: 'users' as const },
     { href: '/admin/tasks', label: 'Tasks', icon: 'clipboard' as const },
 
-    /* ── Work ── */
+    /* ── Work: what is due and what is owed ── */
     { href: '/admin/compliance', label: 'Compliance', icon: 'file-check' as const, section: 'Work' },
     { href: '/admin/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/admin/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },
-    { href: '/admin/services', label: 'Services', icon: 'layers' as const, section: 'Work' },
 
-    /* ── People ── */
-    { href: '/admin/team', label: 'Team', icon: 'users-round' as const, section: 'People' },
-    { href: '/admin/workload', label: 'Workload', icon: 'chart' as const, section: 'People' },
-    { href: '/admin/attendance', label: 'Attendance', icon: 'calendar-check' as const, section: 'People' },
-    { href: '/admin/leave', label: 'Leave', icon: 'calendar-off' as const, section: 'People' },
-    { href: '/admin/approvals', label: 'Approvals', icon: 'file-check' as const, section: 'People' },
-    { href: '/admin/work-done', label: 'Work done', icon: 'timer' as const, section: 'People' },
+    /* ── Team: who does what ── */
+    { href: '/admin/team', label: 'Team', icon: 'users-round' as const, section: 'Team' },
+    { href: '/admin/workload', label: 'Workload', icon: 'chart' as const, section: 'Team' },
+    { href: '/admin/work-done', label: 'Work done', icon: 'timer' as const, section: 'Team' },
 
-    /* ── Admin ── */
-    { href: '/admin/reports', label: 'Reports', icon: 'chart' as const, section: 'Admin' },
-    { href: '/admin/credentials', label: 'Credentials', icon: 'lock' as const, section: 'Admin' },
-    { href: '/admin/audit', label: 'Audit', icon: 'scroll' as const, section: 'Admin' },
-    { href: '/admin/super-admins', label: 'Super admins', icon: 'crown' as const, section: 'Admin' },
-    { href: '/admin/settings', label: 'Settings', icon: 'settings' as const, section: 'Admin' },
+    /* ── Time and pay: attendance through to payroll ── */
+    { href: '/admin/attendance', label: 'Attendance', icon: 'calendar-check' as const, section: 'Time and pay' },
+    { href: '/admin/leave', label: 'Leave', icon: 'calendar-off' as const, section: 'Time and pay' },
+    { href: '/admin/approvals', label: 'Approvals', icon: 'file-check' as const, section: 'Time and pay' },
+    ...(user.is_prime_admin ? [{ href: '/admin/payroll', label: 'Payroll', icon: 'wallet' as const, section: 'Time and pay' }] : []),
+
+    /* ── Firm: reports, set-up and controls ── */
+    { href: '/admin/reports', label: 'Reports', icon: 'chart' as const, section: 'Firm' },
+    { href: '/admin/services', label: 'Services', icon: 'layers' as const, section: 'Firm' },
+    { href: '/admin/credentials', label: 'Credentials', icon: 'lock' as const, section: 'Firm' },
+    ...(user.is_prime_admin ? [{ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Firm' }] : []),
+    { href: '/admin/audit', label: 'Audit', icon: 'scroll' as const, section: 'Firm' },
+    { href: '/admin/super-admins', label: 'Super admins', icon: 'crown' as const, section: 'Firm' },
+    { href: '/admin/settings', label: 'Settings', icon: 'settings' as const, section: 'Firm' },
   ];
-
-  // The Tally review screen is for the super admin only.
-  if (user.is_prime_admin) {
-    fullNav.push({ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Admin' });
-    fullNav.push({ href: '/admin/payroll', label: 'Payroll', icon: 'wallet' as const, section: 'People' });
-  }
 
   const nav = filterNavByCapabilities(fullNav, user.role, capabilities);
 
