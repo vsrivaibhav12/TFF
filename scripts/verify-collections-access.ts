@@ -270,7 +270,7 @@ function extraChecks(): string {
   ${back}
 
   -- R. payroll is for a super admin only: not an ordinary admin, not a team member holding every capability
-  INSERT INTO public.payroll_profiles (user_id, monthly_pay) VALUES (tm, 12345);
+  INSERT INTO public.payroll_profiles (user_id, monthly_pay) VALUES (tm, 12345) ON CONFLICT (user_id) DO UPDATE SET monthly_pay = 12345;
   INSERT INTO public.payroll_runs (user_id, month, net, snapshot) VALUES (tm, '2099-01', 1, '{}'::jsonb);
   ${asUser('prime')}
   ${count('super_admin_payroll_profiles', 'payroll_profiles', 'user_id = tm')}
