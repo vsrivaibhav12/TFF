@@ -27,13 +27,19 @@ import { StatCard } from '@/components/ui/stat-card';
 import { TeamAttendancePrompt } from '@/components/dashboard/smart-prompts';
 import { TeamQuickActions } from '@/components/dashboard/team-quick-actions';
 import { WeekStrip, WaitingList, WorkloadBars } from '@/components/dashboard/home-widgets';
+import { CAPABILITY_DETAILS, denialMessage } from '@/lib/auth/capabilities';
 import { getManagerHome, getMemberHome } from '@/lib/services/home-service';
 
-export default async function TeamWorkspace() {
+export default async function TeamWorkspace({ searchParams }: { searchParams?: { access?: string } }) {
   const me = await requireRole(['team', 'admin']);
+  // A page that needs access the person lacks sends them here with the name of the access, so they are told why.
+  const missing = searchParams?.access ? denialMessage(searchParams.access.split(',').filter((c) => c in CAPABILITY_DETAILS)) : null;
 
   return (
     <div className="space-y-3">
+      {missing && searchParams?.access?.split(',').some((c) => c in CAPABILITY_DETAILS) && (
+        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{missing}</p>
+      )}
       <Suspense fallback={<WorkspaceSkeleton />}>
         <WorkspaceBody me={me} />
       </Suspense>

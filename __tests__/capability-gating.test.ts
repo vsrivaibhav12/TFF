@@ -111,3 +111,19 @@ describe('command palette shortcuts', () => {
     assert.doesNotMatch(read('lib/cmdk/natural-language.ts'), /\/gst`/);
   });
 });
+
+describe('capability screen text', () => {
+  it('every capability says what it allows, what is lost without it, and sits in a listed area', async () => {
+    const { CAPABILITY_AREAS, missingPrerequisites, denialMessage } = await import('../lib/auth/capabilities');
+    const areas = new Set<string>(CAPABILITY_AREAS.map((a) => a.key));
+    for (const c of ALL_CAPABILITIES) {
+      const m = CAPABILITY_DETAILS[c];
+      assert.ok(areas.has(m.category), `${c} is in an unlisted area`);
+      assert.ok(m.allows.length > 0 && m.without.length > 10, `${c} needs allows and without text`);
+      for (const n of m.needs ?? []) assert.ok(ALL_CAPABILITIES.includes(n), `${c} needs unknown ${n}`);
+    }
+    assert.deepEqual(missingPrerequisites(new Set(['clients.edit']), 'clients.edit'), ['clients.read.all']);
+    assert.match(denialMessage('workdone.manage'), /Log work done/);
+    assert.doesNotMatch(denialMessage('workdone.manage'), /workdone\.manage/);
+  });
+});

@@ -53,271 +53,310 @@ export const ALL_CAPABILITIES = [
 
 export type Capability = typeof ALL_CAPABILITIES[number];
 
-export type CapabilityPersona = 'daily' | 'supervisory' | 'admin';
+/** The screen-by-screen groups used everywhere capabilities are shown. Order is the order on screen. */
+export const CAPABILITY_AREAS = [
+  { key: 'Clients', blurb: 'Who the person can see and change in the client list.' },
+  { key: 'Tasks', blurb: 'Working on, creating and checking the firm\'s tasks.' },
+  { key: 'Work done', blurb: 'Logging time and work against clients and tasks.' },
+  { key: 'Compliance deadlines', blurb: 'Creating tasks in bulk from a due date.' },
+  { key: 'Services', blurb: 'The list of services the firm offers and who is on which service.' },
+  { key: 'Billing and outstanding', blurb: 'Money clients owe, follow-ups and payments received.' },
+  { key: 'DSC and credentials', blurb: 'Digital signature certificates and stored portal logins.' },
+  { key: 'Attendance and leave (for others)', blurb: 'Looking at and approving other people\'s attendance, leave and permissions.' },
+  { key: 'Reports and audit', blurb: 'Firm-wide reports and the record of who changed what.' },
+  { key: 'Settings', blurb: 'Firm set-up screens.' },
+] as const;
+export type CapabilityArea = (typeof CAPABILITY_AREAS)[number]['key'];
 
 export interface CapabilityMeta {
+  /** What the person would call it. */
   label: string;
+  /** One plain sentence. */
   description: string;
-  persona: CapabilityPersona;
-  category: string;
+  /** Where it sits on the screen: one of CAPABILITY_AREAS. Also the grouping used in role templates. */
+  category: CapabilityArea;
+  /** Concrete things it lets the person do. */
+  allows: string[];
+  /** What the person sees or loses without it. */
+  without: string;
+  /** Other access this one is not useful without. */
+  needs?: Capability[];
 }
 
 /**
- * Human-readable metadata for every capability.
- *
- * - persona: which staff workflow the capability belongs to.
- * - category: logical module area (used for module-style grouping).
+ * Plain-language details for every capability. Keep these accurate: they are what an admin reads when deciding what to grant.
+ * Admins hold every capability; these apply to team members only.
  */
 export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
   // Clients
   'clients.read.all': {
-    label: 'View clients',
-    description: 'Open client profiles. Team members see only clients they are assigned to unless they also have view-all access.',
-    persona: 'daily',
+    label: 'See every client',
+    description: 'Open the Clients list and any client profile.',
     category: 'Clients',
+    allows: ['See the Clients menu and open client profiles', 'Search clients from anywhere'],
+    without: 'No Clients menu. They still see clients they are assigned to inside their own tasks.',
   },
   'clients.create': {
-    label: 'Create clients',
-    description: 'Add new client records and basic business details.',
-    persona: 'supervisory',
+    label: 'Add clients',
+    description: 'Create new clients and import a client list.',
     category: 'Clients',
+    allows: ['Add a client', 'Import clients from a spreadsheet'],
+    without: 'No Add client or Import buttons.',
+    needs: ['clients.read.all'],
   },
   'clients.edit': {
     label: 'Edit clients',
-    description: 'Update client profiles, contacts, PAN and GSTIN.',
-    persona: 'supervisory',
+    description: 'Change a client\'s details, contacts, PAN and GSTIN.',
     category: 'Clients',
+    allows: ['Edit a client profile', 'Change contacts, PAN, GSTIN and other details'],
+    without: 'Client profiles are read-only.',
+    needs: ['clients.read.all'],
   },
   'clients.delete': {
     label: 'Delete clients',
-    description: 'Soft-delete client records.',
-    persona: 'supervisory',
+    description: 'Remove a client from the list.',
     category: 'Clients',
+    allows: ['Delete a client (it is hidden, not erased, and the action is recorded)'],
+    without: 'No Delete option on clients.',
+    needs: ['clients.read.all'],
   },
   'clients.assign_team': {
-    label: 'Assign team to clients',
-    description: 'Link staff members to clients as lead or associate.',
-    persona: 'supervisory',
+    label: 'Assign staff to clients',
+    description: 'Choose which team members look after which client.',
     category: 'Clients',
-  },
-
-  // Services
-  'services.view': {
-    label: 'View services',
-    description: 'Browse the service catalogue, categories, and sub-services.',
-    persona: 'supervisory',
-    category: 'Services',
-  },
-  'services.manage': {
-    label: 'Manage services',
-    description: 'Create and edit service categories, services, sub-services, and SOPs.',
-    persona: 'admin',
-    category: 'Services',
-  },
-  'services.assign': {
-    label: 'Assign services to clients',
-    description: 'Map clients to the services and sub-services the firm handles for them.',
-    persona: 'supervisory',
-    category: 'Services',
-  },
-
-  // Vault
-  'dsc.view': {
-    label: 'View DSC records',
-    description: 'View digital signature certificates and expiry tracker.',
-    persona: 'admin',
-    category: 'Vault',
-  },
-  'dsc.manage': {
-    label: 'Manage DSC records',
-    description: 'Add, renew, and update DSC records.',
-    persona: 'admin',
-    category: 'Vault',
-  },
-  'credentials.view': {
-    label: 'View credentials',
-    description: 'View stored portal credentials (without revealing passwords).',
-    persona: 'admin',
-    category: 'Vault',
-  },
-  'credentials.manage': {
-    label: 'Manage credentials',
-    description: 'Add, edit, and reveal decrypted passwords in the credentials vault.',
-    persona: 'admin',
-    category: 'Vault',
+    allows: ['Set the lead and associates on a client'],
+    without: 'Client team is read-only.',
+    needs: ['clients.read.all'],
   },
 
   // Tasks
   'tasks.view': {
-    label: 'View all tasks',
-    description: 'See tasks across all assigned clients, not only tasks assigned to me.',
-    persona: 'daily',
+    label: 'See all tasks',
+    description: 'See every task in the firm, not only the ones given to them.',
     category: 'Tasks',
+    allows: ['See all tasks and the Inbox', 'Search tasks and open any task', 'Export task lists'],
+    without: 'They see only tasks assigned to them or that they review, and no Inbox.',
+  },
+  'tasks.complete': {
+    label: 'Work on tasks',
+    description: 'Tick checklist steps, move a task along and mark it done.',
+    category: 'Tasks',
+    allows: ['Tick task steps', 'Change status to in progress or completed'],
+    without: 'They can open a task but not tick steps or finish it.',
   },
   'tasks.create': {
     label: 'Create tasks',
-    description: 'Create new tasks, bulk-create tasks, and import task lists.',
-    persona: 'supervisory',
+    description: 'Create tasks one by one, in bulk, or from a spreadsheet.',
     category: 'Tasks',
+    allows: ['Add a task', 'Bulk create', 'Import tasks'],
+    without: 'No New task, Bulk create or Import buttons.',
   },
   'tasks.edit': {
     label: 'Edit tasks',
-    description: 'Change task details, due dates, priority, sub-service, and template.',
-    persona: 'supervisory',
+    description: 'Change a task\'s details, dates, priority, period and labels.',
     category: 'Tasks',
+    allows: ['Change title, due date, priority, period, sub-service and template', 'Flag tasks and set custom fields'],
+    without: 'Task details are read-only.',
   },
   'tasks.assign': {
     label: 'Assign tasks',
-    description: 'Assign tasks to staff and set reviewers.',
-    persona: 'supervisory',
+    description: 'Give a task to someone and choose its reviewer.',
     category: 'Tasks',
-  },
-  'tasks.complete': {
-    label: 'Complete tasks',
-    description: 'Mark tasks as completed or in-progress and fill checklists.',
-    persona: 'daily',
-    category: 'Tasks',
+    allows: ['Assign and reassign tasks', 'Set the reviewer'],
+    without: 'The assignee and reviewer cannot be changed.',
   },
   'tasks.delete': {
     label: 'Delete tasks',
-    description: 'Soft-delete tasks.',
-    persona: 'supervisory',
+    description: 'Remove tasks.',
     category: 'Tasks',
+    allows: ['Delete one or many tasks (they are hidden, not erased)'],
+    without: 'No Delete option on tasks.',
+  },
+  'verify_tasks': {
+    label: 'Verify finished tasks',
+    description: 'Check and sign off tasks that other people completed.',
+    category: 'Tasks',
+    allows: ['Mark a completed task as verified', 'See the verification count on Home'],
+    without: 'Completed tasks stay unverified from their side.',
+    needs: ['tasks.view'],
   },
 
-  // Compliance, notices, hearings
+  // Work done
+  'workdone.manage': {
+    label: 'Log work done',
+    description: 'Record time and work against a client or task, including with the timer.',
+    category: 'Work done',
+    allows: ['Add, edit and delete their own work-done entries', 'Use the timer in the top bar', 'See the Work done menu'],
+    without: 'No Work done menu, and the timer and Log work buttons are refused.',
+  },
+  'view_workdone_reports': {
+    label: 'See everyone\'s work done',
+    description: 'View time and work logged by the whole team, with the reports built on it.',
+    category: 'Work done',
+    allows: ['See work-done entries of every person', 'Open the work-done, service-wise, group-wise and pending-billing reports'],
+    without: 'They see only their own work-done entries and no team reports.',
+  },
+
+  // Compliance
   'compliance.generate_tasks': {
     label: 'Create tasks from deadlines',
-    description: 'Create tasks for every linked client of a compliance deadline and assign them. Only a super admin can grant this.',
-    persona: 'supervisory',
-    category: 'Compliance',
+    description: 'Pick a compliance deadline and create and assign tasks for every client on it.',
+    category: 'Compliance deadlines',
+    allows: ['Open Deadline tasks and Compliance', 'Create tasks for all linked clients at once', 'Get the reminder when clients still lack tasks'],
+    without: 'No Compliance or Deadline tasks menu. Only a super admin can grant this.',
   },
 
-  // Advisory
+  // Services
+  'services.view': {
+    label: 'See services',
+    description: 'Browse the service list, sub-services and their steps.',
+    category: 'Services',
+    allows: ['Open the Services menu', 'Read services, sub-services and SOPs'],
+    without: 'No Services menu.',
+  },
+  'services.assign': {
+    label: 'Put clients on services',
+    description: 'Choose which services the firm handles for a client.',
+    category: 'Services',
+    allows: ['Add or remove a service for a client', 'Create tasks for a client from its services'],
+    without: 'A client\'s services cannot be changed.',
+  },
+  'services.manage': {
+    label: 'Edit the service list',
+    description: 'Create and change services, sub-services, steps and task templates.',
+    category: 'Services',
+    allows: ['Add and edit services and sub-services', 'Edit SOPs and task templates', 'Review period settings'],
+    without: 'The service list is read-only.',
+    needs: ['services.view'],
+  },
 
-  // Payroll / HR
+  // Billing
+  'collections.view': {
+    label: 'See outstanding bills',
+    description: 'See what clients owe, ageing, open bills and follow-up history, for the clients chosen below.',
+    category: 'Billing and outstanding',
+    allows: ['Open Billing', 'See bills, ageing and history for the clients and groups they have been given'],
+    without: 'No Billing menu. Which clients they can see is set in "Billing access" on this page.',
+  },
+  'collections.manage': {
+    label: 'Follow up on bills',
+    description: 'Record bills sent, follow-ups, promises and payments received.',
+    category: 'Billing and outstanding',
+    allows: ['Log follow-ups and promises', 'Record payments, including part payments', 'Reassign or close a follow-up'],
+    without: 'Billing is read-only.',
+    needs: ['collections.view'],
+  },
+  'manage_billing_entities': {
+    label: 'Edit billing entities',
+    description: 'Maintain the firm\'s billing organisations and their GSTINs.',
+    category: 'Billing and outstanding',
+    allows: ['Add and edit billing entities in Settings'],
+    without: 'Billing entities are read-only.',
+  },
+
+  // Vault
+  'dsc.view': {
+    label: 'See DSC records',
+    description: 'View digital signature certificates and when they expire.',
+    category: 'DSC and credentials',
+    allows: ['Open DSC', 'See expiry dates and holders'],
+    without: 'No DSC menu.',
+  },
+  'dsc.manage': {
+    label: 'Edit DSC records',
+    description: 'Add, renew and update certificates and their documents.',
+    category: 'DSC and credentials',
+    allows: ['Add and renew DSC records', 'Upload certificate files'],
+    without: 'DSC records are read-only.',
+    needs: ['dsc.view'],
+  },
+  'credentials.view': {
+    label: 'See stored logins',
+    description: 'See which portals have saved logins. Passwords stay hidden.',
+    category: 'DSC and credentials',
+    allows: ['Open Credentials', 'See usernames and portals, not passwords'],
+    without: 'No Credentials menu.',
+  },
+  'credentials.manage': {
+    label: 'Edit and reveal passwords',
+    description: 'Add or change logins and reveal a saved password. Every reveal is recorded.',
+    category: 'DSC and credentials',
+    allows: ['Add and edit saved logins', 'Reveal a password'],
+    without: 'Passwords cannot be revealed or changed.',
+    needs: ['credentials.view'],
+  },
+
+  // Attendance and leave for others
   'attendance.view_all': {
-    label: 'View all attendance',
-    description: 'View attendance records for all staff, not only self.',
-    persona: 'supervisory',
-    category: 'HR & Payroll',
+    label: 'See everyone\'s attendance',
+    description: 'View the attendance of all staff, not only their own.',
+    category: 'Attendance and leave (for others)',
+    allows: ['See the All staff tab on Attendance', 'Open the attendance report'],
+    without: 'They see only their own attendance (and their direct reports\').',
   },
   'attendance.approve': {
     label: 'Approve attendance',
-    description: 'Approve or reject attendance corrections and weekly submissions.',
-    persona: 'supervisory',
-    category: 'HR & Payroll',
+    description: 'Approve or reject attendance corrections and weekly timesheets.',
+    category: 'Attendance and leave (for others)',
+    allows: ['Approve or reject weekly timesheets', 'Approve attendance corrections'],
+    without: 'Their timesheet approvals list stays empty (unless they manage people directly).',
   },
   'leave.approve': {
     label: 'Approve leave',
     description: 'Approve or reject leave requests.',
-    persona: 'supervisory',
-    category: 'HR & Payroll',
+    category: 'Attendance and leave (for others)',
+    allows: ['See pending leave requests', 'Approve or reject them'],
+    without: 'They can request leave but cannot approve anyone\'s.',
   },
   'permission.approve': {
     label: 'Approve permissions',
-    description: 'Approve or reject short-leave / permission requests.',
-    persona: 'supervisory',
-    category: 'HR & Payroll',
+    description: 'Approve or reject short-leave and on-duty requests.',
+    category: 'Attendance and leave (for others)',
+    allows: ['See pending permission and OD requests', 'Approve or reject them'],
+    without: 'They can ask for permission but cannot approve anyone\'s.',
   },
 
-  // Queries / audit
+  // Reports and audit
   'audit.view': {
-    label: 'View audit log',
-    description: 'View audit logs, capability history, and data changes.',
-    persona: 'supervisory',
-    category: 'Audit',
+    label: 'See the audit log',
+    description: 'See who changed what, including access and data changes.',
+    category: 'Reports and audit',
+    allows: ['Open Audit', 'Open the firm reports page', 'Export audit data'],
+    without: 'No Audit menu.',
   },
 
-  // Collections
-  'collections.view': {
-    label: 'View outstanding',
-    description: 'See what clients owe, ageing, open bills and the follow-up history, for the clients you have been granted (all receivables, chosen groups, or chosen clients).',
-    persona: 'daily',
-    category: 'Collections',
-  },
-
-  'collections.manage': {
-    label: 'Manage follow-ups',
-    description: 'Log bills sent, follow-ups, promises and payments received, reassign and close follow-ups, for the clients you have been granted.',
-    persona: 'supervisory',
-    category: 'Collections',
-  },
-
-  // Billing / settings
-  'manage_billing_entities': {
-    label: 'Manage billing entities',
-    description: 'Manage billing organisations, GSTINs, and invoice entities.',
-    persona: 'supervisory',
-    category: 'Billing & Settings',
-  },
+  // Settings
   'manage_labels': {
-    label: 'Manage labels',
-    description: 'Create and edit task labels and tags.',
-    persona: 'supervisory',
-    category: 'Billing & Settings',
-  },
-
-  // Work tracking
-  'workdone.manage': {
-    label: 'Log work done',
-    description: 'Log time and work-done entries against tasks.',
-    persona: 'daily',
-    category: 'Work tracking',
-  },
-  'view_workdone_reports': {
-    label: 'View work-done reports',
-    description: 'View aggregated work-done and time reports across the team.',
-    persona: 'supervisory',
-    category: 'Work tracking',
-  },
-
-  // Admin meta
-  'verify_tasks': {
-    label: 'Verify tasks',
-    description: 'Verify tasks completed by other team members.',
-    persona: 'supervisory',
-    category: 'Tasks',
+    label: 'Edit labels and custom fields',
+    description: 'Create and change task labels and custom fields.',
+    category: 'Settings',
+    allows: ['Open Labels in Settings', 'Add and edit labels and custom fields'],
+    without: 'Labels cannot be created or changed.',
   },
 };
 
-/** Persona-based groups used when explaining capabilities to staff. */
-export const CAPABILITY_PERSONAS: Array<{
-  key: CapabilityPersona;
-  label: string;
-  description: string;
-}> = [
-  {
-    key: 'daily',
-    label: 'My daily work',
-    description: 'Capabilities a staff member needs to complete their own tasks, fill checklists, log work done, and view data shared with them.',
-  },
-  {
-    key: 'supervisory',
-    label: 'Senior / supervisory',
-    description: 'Capabilities for senior staff who create and assign work, view records across the team, and approve attendance, leave, or permissions.',
-  },
-  {
-    key: 'admin',
-    label: 'Admin',
-    description: 'Capabilities reserved for firm owners and administrators, including staff management, vault access, and service catalogue control.',
-  },
+/** Things every team member can do with no access granted at all. Shown on the access screen so nobody wonders. */
+export const ALWAYS_INCLUDED: Array<{ label: string; detail: string }> = [
+  { label: 'Check in and check out', detail: 'Mark their own attendance each day.' },
+  { label: 'Ask for leave and permission', detail: 'Send leave (including half days) and short-leave requests, and see their own history.' },
+  { label: 'Submit their weekly timesheet', detail: 'For approval by their manager.' },
+  { label: 'Read their own payslips', detail: 'Once a month has been finalised.' },
+  { label: 'See their own tasks', detail: 'Tasks given to them or that they review, and the clients on those tasks.' },
+  { label: 'Set their notifications', detail: 'Choose which emails and alerts they get.' },
 ];
 
-/** Module-style categories used in role-template editing. */
-export const CAPABILITY_CATEGORIES = [
-  'Clients',
-  'Services',
-  'Staff',
-  'Vault',
-  'Tasks',
-  'Compliance',
-  'Notices & Hearings',
-  'Advisory',
-  'HR & Payroll',
-  'Queries',
-  'Documents',
-  'Billing & Settings',
-  'Work tracking',
-  'Audit',
-] as const;
+/** A capability that is on while something it depends on is off. Used to warn on the access screen. */
+export function missingPrerequisites(selected: ReadonlySet<string>, cap: Capability): Capability[] {
+  return (CAPABILITY_DETAILS[cap].needs ?? []).filter((n) => !selected.has(n));
+}
+
+/** The words for a missing capability, for error messages. */
+export function capabilityLabel(cap: string): string {
+  return (CAPABILITY_DETAILS as Record<string, CapabilityMeta | undefined>)[cap]?.label ?? cap;
+}
+
+/** What a person reads when access is missing: the access in plain words and who to ask. */
+export function denialMessage(capability: string | readonly string[]): string {
+  const names = (Array.isArray(capability) ? capability : [capability]).map((c) => `"${capabilityLabel(c as string)}"`).join(' or ');
+  return `You do not have the ${names} access for this. Ask an admin to grant it.`;
+}

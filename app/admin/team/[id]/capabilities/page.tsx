@@ -19,7 +19,7 @@ export default async function CapabilitiesPage({ params }: { params: { id: strin
   const sb = createClient();
   const { data: user } = await sb
     .from('users_profile')
-    .select('id, full_name, email, role, active_role_template_id')
+    .select('id, full_name, email, role, active_role_template_id, staff_role_templates:active_role_template_id(name)')
     .eq('id', id)
     .maybeSingle();
   if (!user) notFound();
@@ -54,11 +54,9 @@ export default async function CapabilitiesPage({ params }: { params: { id: strin
         <ChevronLeft className="h-4 w-4" /> Back to {(user as any).full_name}
       </Link>
       <div>
-        <h1 className="tff-page-title">Manage capabilities</h1>
+        <h1 className="tff-page-title">Access for {(user as any).full_name}</h1>
         <p className="tff-page-subtitle">
-          {templateCaps.length > 0
-            ? `${(user as any).full_name} inherits capabilities from their role template. Toggle individual capabilities below to create explicit deviations.`
-            : `Grant ${(user as any).full_name} explicit rights. Every change is audited.`}
+          {`Choose what ${(user as any).full_name} can do. Each item says what it opens and what is lost without it.`}
         </p>
       </div>
       <CapabilitiesForm
@@ -67,6 +65,7 @@ export default async function CapabilitiesPage({ params }: { params: { id: strin
         all={ALL_CAPABILITIES as unknown as string[]}
         granted={granted}
         templateCaps={templateCaps}
+        templateName={(user as any).staff_role_templates?.name ?? null}
         isSuperAdmin={me.is_prime_admin === true}
       />
       <ReceivablesAccessForm

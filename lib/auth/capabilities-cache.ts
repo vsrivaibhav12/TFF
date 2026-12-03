@@ -2,7 +2,7 @@ import 'server-only';
 
 import { cache } from 'react';
 import { requireRole, type AppUser } from '@/lib/auth/require-role';
-import { type Capability } from '@/lib/auth/capabilities';
+import { type Capability, denialMessage } from '@/lib/auth/capabilities';
 import { listEffectiveCapabilities } from '@/lib/repositories/staff-capabilities';
 
 /**
@@ -53,9 +53,8 @@ export async function requireCapabilities(
 ): Promise<void> {
   const ok = await hasAnyCapability(user, capabilities);
   if (!ok) {
-    const label = Array.isArray(capabilities) ? capabilities.join(' or ') : capabilities;
     const { ServiceError } = await import('@/lib/actions/result');
-    throw new ServiceError(`Missing capability: ${label}`, 'NO_CAPABILITY');
+    throw new ServiceError(denialMessage(capabilities), 'NO_CAPABILITY');
   }
 }
 

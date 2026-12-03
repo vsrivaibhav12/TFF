@@ -295,7 +295,7 @@ function RoleEditorDialog({
                           <div className="flex-1 min-w-0">
                             <span className="font-medium text-slate-800">{meta.label}</span>
                             <p className="text-xs text-slate-500 mt-0.5 leading-snug">{meta.description}</p>
-                            <code className="font-mono text-xs text-slate-500">{c}</code>
+                            <p className="mt-0.5 text-xs text-slate-400">Without it: {meta.without}</p>
                           </div>
                         </label>
                       );

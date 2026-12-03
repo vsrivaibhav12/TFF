@@ -2,7 +2,7 @@ import 'server-only';
 import { redirect } from 'next/navigation';
 import { ServiceError } from '@/lib/actions/result';
 import type { AppUser } from '@/lib/auth/require-role';
-import { type Capability } from '@/lib/auth/capabilities';
+import { type Capability, denialMessage } from '@/lib/auth/capabilities';
 import { getCachedCapabilities } from '@/lib/auth/capabilities-cache';
 
 /**
@@ -23,8 +23,7 @@ export async function hasCapability(user: AppUser, capability: Capability | Capa
 export async function requireCapability(user: AppUser, capability: Capability | Capability[]): Promise<void> {
   const ok = await hasCapability(user, capability);
   if (!ok) {
-    const label = Array.isArray(capability) ? capability.join(' or ') : capability;
-    throw new ServiceError(`Missing capability: ${label}`, 'NO_CAPABILITY');
+    throw new ServiceError(denialMessage(capability), 'NO_CAPABILITY');
   }
 }
 
@@ -32,7 +31,7 @@ export async function requireCapability(user: AppUser, capability: Capability | 
  * Hard variant for use directly in pages (not actions): redirects to / if missing.
  */
 export async function requireCapabilityOrRedirect(user: AppUser, capability: Capability | Capability[]) {
-  if (!(await hasCapability(user, capability))) redirect(`/${user.role}`);
+  if (!(await hasCapability(user, capability))) redirect(`/${user.role}?access=${encodeURIComponent((Array.isArray(capability) ? capability : [capability]).join(','))}`);
 }
 
 /**

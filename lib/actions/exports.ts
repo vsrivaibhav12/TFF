@@ -1,5 +1,6 @@
 'use server';
 
+import { denialMessage } from '@/lib/auth/capabilities';
 import { formatPeriodColumns } from '@/lib/periods';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapability } from '@/lib/auth/require-capability';
@@ -124,7 +125,7 @@ export async function exportWorkDoneAction(filters: { from?: string; to?: string
     const me = await requireRole(['admin', 'team']);
     const caps = await hasCapabilities(me, ['view_workdone_reports', 'workdone.manage']);
     const canSeeAll = me.role === 'admin' || caps.has('view_workdone_reports');
-    if (!canSeeAll && !caps.has('workdone.manage') && me.role !== 'admin') return fail('You do not have access to work done', 'NO_CAPABILITY');
+    if (!canSeeAll && !caps.has('workdone.manage') && me.role !== 'admin') return fail(denialMessage('workdone.manage'), 'NO_CAPABILITY');
     const logs = await listWorkDoneAll({
       startDate: filters.from,
       endDate: filters.to,
