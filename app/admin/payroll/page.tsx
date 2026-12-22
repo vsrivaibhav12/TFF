@@ -50,7 +50,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: { mo
         title="Payroll"
         subtitle="Pay for each person, worked out from attendance and approved leave by the rules you set."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href={href(shiftMonth(month, -1))} aria-label="Previous month" className="rounded-lg border border-slate-200 p-1.5 hover:border-slate-300"><ChevronLeft className="h-4 w-4" /></Link>
             <span className="min-w-[8.5rem] text-center text-sm font-medium text-slate-900">{monthLabel(month)}</span>
             <Link href={href(shiftMonth(month, 1))} aria-label="Next month" className="rounded-lg border border-slate-200 p-1.5 hover:border-slate-300"><ChevronRight className="h-4 w-4" /></Link>
@@ -60,10 +60,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: { mo
         }
       />
 
-      {!ended && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{monthLabel(month)} has not ended. The figures use the days so far and change as attendance comes in. A month can be finalised once it has ended.</p>}
+      {!ended && <p className="tff-note tff-pill-warn">{monthLabel(month)} has not ended. The figures use the days so far and change as attendance comes in. A month can be finalised once it has ended.</p>}
 
       {issues.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="tff-note tff-pill-warn">
           <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>{issues.length} {issues.length === 1 ? 'person has' : 'people have'} days with no check-out, counted as full days. Fix them before finalising: {issues.map((r, i) => <span key={r.person.id}>{i > 0 && ', '}<Link href={`/admin/payroll/${r.person.id}/attendance?month=${month}`} className="font-medium underline">{r.person.name}</Link></span>)}.</span></p>
         </div>
       )}

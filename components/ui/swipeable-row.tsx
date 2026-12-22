@@ -62,7 +62,7 @@ export function SwipeableRow({ children, leftActions, rightActions, className }:
       <div className="absolute inset-0 flex justify-between items-stretch">
         {leftActions && leftActions.length > 0 && (
           <div className="flex items-stretch">
-            {leftActions.map((action, i) => (
+            {leftActions.map((action) => (
               <button
                 key={action.label}
                 onClick={() => { action.onClick(); setTranslateX(0); }}
@@ -79,7 +79,7 @@ export function SwipeableRow({ children, leftActions, rightActions, className }:
         )}
         {rightActions && rightActions.length > 0 && (
           <div className="flex items-stretch">
-            {rightActions.map((action, i) => (
+            {rightActions.map((action) => (
               <button
                 key={action.label}
                 onClick={() => { action.onClick(); setTranslateX(0); }}

@@ -52,10 +52,10 @@ export function LeavePlans({ plans, usage }: { plans: LeavePlan[]; usage: Record
       {plans.length > 0 && (
         <div className="tff-card overflow-hidden">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-slate-200 bg-slate-50/50 text-left"><th className="px-4 py-3 font-medium text-slate-700">Plan</th><th className="px-4 py-3 font-medium text-slate-700">Each month</th><th className="px-4 py-3 font-medium text-slate-700">Carry forward</th><th className="px-4 py-3 font-medium text-slate-700">Leave year starts</th><th className="px-4 py-3 text-right font-medium text-slate-700">People</th><th className="px-4 py-3" /></tr></thead>
+            <thead><tr className="border-b border-[#E8EAEE] text-left"><th className="px-4 py-3 font-medium text-slate-700">Plan</th><th className="px-4 py-3 font-medium text-slate-700">Each month</th><th className="px-4 py-3 font-medium text-slate-700">Carry forward</th><th className="px-4 py-3 font-medium text-slate-700">Leave year starts</th><th className="px-4 py-3 text-right font-medium text-slate-700">People</th><th className="px-4 py-3" /></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {plans.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50/50">
+                <tr key={p.id} className="hover:bg-[#F8FBFB]">
                   <td className="px-4 py-3 font-medium text-slate-900">{p.name}</td>
                   <td className="px-4 py-3 tabular-nums">{p.monthlyAllowance} day(s)</td>
                   <td className="px-4 py-3 text-slate-600">{p.carryForward ? (p.carryCap === null ? 'All unused days' : `Up to ${p.carryCap} day(s)`) : 'No'}</td>

@@ -43,11 +43,17 @@ const MIGRATIONS = [
   '2026-12-04-payroll-adjustments.sql',
   '2026-12-05-payroll-calendar-and-leave-plans.sql',
   '2026-12-06-half-day-leave.sql',
+  '2026-12-22-previous-task-assignees.sql',
+  '2026-12-23-recurring-tasks.sql',
+  '2026-12-24-tally-auto-sync.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
   `PERFORM set_config('request.jwt.claims', json_build_object('sub', ${id}, 'role', 'authenticated')::text, true); SET LOCAL ROLE authenticated;`;
 const back = 'RESET ROLE;';
+
+const autoCreate = (key: string) =>
+  `PERFORM public.auto_create_deadline_tasks(ss, '${key}', 'monthly', 2098, 5, NULL, date '2098-06-11', jsonb_build_array(jsonb_build_object('client_id', c2, 'assigned_to', adm, 'title', 'ZZ auto')))`;
 
 /** Run a statement as the current role and record whether it was allowed. */
 const attempt = (label: string, sql: string) =>
@@ -55,6 +61,10 @@ const attempt = (label: string, sql: string) =>
 /** Count rows (optionally filtered) as the current role. A blocked read counts as "blocked". */
 const count = (label: string, table: string, where = 'true') =>
   `BEGIN SELECT count(*) INTO n FROM public.${table} WHERE ${where}; res := res || '${label}=' || n || ';'; EXCEPTION WHEN OTHERS THEN res := res || '${label}=blocked;'; END;`;
+
+/** Rows returned by previous_task_assignees that name the person of the latest earlier period. */
+const previousPeople = (label: string) =>
+  `SELECT count(*) INTO n FROM jsonb_array_elements(public.previous_task_assignees(ss, 'monthly', '2099-01', ARRAY[c2])) e WHERE (e->>'user_id')::uuid = adm AND e->>'period_key' = '2098-11'; res := res || '${label}=' || n || ';';`;
 
 const ZZ_LEDGERS = `guid LIKE 'ZZ-%'`;
 const ZZ_BILLS = `ledger_guid LIKE 'ZZ-%'`;
@@ -252,6 +262,24 @@ function extraChecks(): string {
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid LIKE 'ZZ-%' OR note = 'Spoke to the owner';
   res := res || 'events_survive_delete=' || n || ';';
 
+  -- T. one-click updates: the exact rows quickUpdate and undoQuick write are accepted on a granted bill only
+  INSERT INTO public.bill_tracking (ledger_guid, reference, client_id) VALUES ('ZZ-B', 'R2', c2) ON CONFLICT DO NOTHING;
+  ${asUser('tm')}
+  ${attempt('quick_tracking', "UPDATE public.bill_tracking SET sent_on = current_date, last_follow_up_on = current_date, next_follow_up_date = current_date + 7, assigned_to = tm WHERE ledger_guid = 'ZZ-A'")}
+  ${count('quick_tracking_saved', 'bill_tracking', "ledger_guid = 'ZZ-A' AND sent_on = current_date AND assigned_to = tm")}
+  ${attempt('quick_sent_event', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, occurred_on, performed_by, channel, outcome, note, promise_date, promise_amount, claim_id, data) VALUES ('ZZ-A', 'R1', c1, 'sent', current_date, tm, 'whatsapp', NULL, NULL, NULL, NULL, NULL, '{\"quick\":\"sent\",\"before\":{\"sentOn\":null,\"lastFollowUpOn\":null,\"nextFollowUpDate\":null,\"assignedTo\":null}}'::jsonb)")}
+  ${attempt('quick_follow_up_event', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, occurred_on, performed_by, channel, outcome, note, promise_date, promise_amount, claim_id, data) VALUES ('ZZ-A', 'R1', c1, 'follow_up', current_date, tm, 'other', 'other', NULL, NULL, NULL, NULL, '{\"quick\":\"followed_up\",\"before\":{\"sentOn\":null,\"lastFollowUpOn\":null,\"nextFollowUpDate\":null,\"assignedTo\":null}}'::jsonb)")}
+  ${attempt('quick_undo_tracking', "UPDATE public.bill_tracking SET sent_on = NULL, last_follow_up_on = NULL, next_follow_up_date = NULL, assigned_to = NULL WHERE ledger_guid = 'ZZ-A'")}
+  ${count('quick_undo_saved', 'bill_tracking', "ledger_guid = 'ZZ-A' AND sent_on IS NULL AND next_follow_up_date IS NULL AND assigned_to IS NULL")}
+  ${attempt('quick_undo_event', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, occurred_on, performed_by, channel, outcome, note, promise_date, promise_amount, claim_id, data) VALUES ('ZZ-A', 'R1', c1, 'note', current_date, tm, NULL, NULL, NULL, NULL, NULL, NULL, '{\"undo\":\"sent\"}'::jsonb)")}
+  ${attempt('quick_other_client_event', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, occurred_on, performed_by, channel, outcome, note, promise_date, promise_amount, claim_id, data) VALUES ('ZZ-B', 'R2', c2, 'sent', current_date, tm, 'whatsapp', NULL, NULL, NULL, NULL, NULL, '{\"quick\":\"sent\"}'::jsonb)")}
+  ${attempt('quick_other_client_tracking_runs', "UPDATE public.bill_tracking SET sent_on = current_date WHERE ledger_guid = 'ZZ-B'")}
+  ${back}
+  SELECT count(*) INTO n FROM public.bill_tracking WHERE ledger_guid = 'ZZ-B' AND sent_on IS NOT NULL;
+  res := res || 'quick_other_client_tracking_rows=' || n || ';';
+  DELETE FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND (data ? 'quick' OR data ? 'undo');
+  DELETE FROM public.bill_tracking WHERE ledger_guid = 'ZZ-B';
+
   -- O. cash flow data is for a super admin only
   INSERT INTO public.tally_cash_accounts (guid, name, kind, balance) VALUES ('ZZ-BANK', 'ZZ bank', 'bank', 1000);
   INSERT INTO public.tally_monthly_outflows (month, amount) VALUES ('2099-01', 500);
@@ -354,6 +382,105 @@ function extraChecks(): string {
   ${back}
   DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability LIKE 'tasks.%';
 
+  -- S. last period's person: only for clients the caller may create tasks for; a deleted task and a later period never count
+  SELECT id INTO ss FROM public.sub_services WHERE NOT is_deleted ORDER BY id LIMIT 1;
+  INSERT INTO public.tasks (client_id, sub_service_id, title, assigned_to, period_type, period_key) VALUES
+    (c2, ss, 'ZZ prev 1', prime, 'monthly', '2098-10'), (c2, ss, 'ZZ prev 2', adm, 'monthly', '2098-11'), (c2, ss, 'ZZ prev later', prime, 'monthly', '2099-01');
+  INSERT INTO public.tasks (client_id, sub_service_id, title, assigned_to, period_type, period_key, is_deleted) VALUES (c2, ss, 'ZZ prev deleted', prime, 'monthly', '2098-12', true);
+  ${asUser('tm')}
+  ${previousPeople('previous_without_access')}
+  ${back}
+  INSERT INTO public.team_client_assignment (team_user_id, client_id, assigned_from) VALUES (tm, c2, current_date);
+  ${asUser('tm')}
+  ${previousPeople('previous_assigned_client')}
+  ${back}
+  DELETE FROM public.team_client_assignment WHERE team_user_id = tm;
+  INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'compliance.generate_tasks', prime);
+  ${asUser('tm')}
+  ${previousPeople('previous_with_capability')}
+  ${back}
+  DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability = 'compliance.generate_tasks';
+  SET LOCAL ROLE anon;
+  BEGIN PERFORM public.previous_task_assignees(ss, 'monthly', '2099-01', ARRAY[c2]); res := res || 'previous_signed_out=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || 'previous_signed_out=blocked;'; END;
+  ${back}
+
+  -- T. recurring tasks: only the server may run them, only for a service switched on, and a deleted task never comes back
+  IF to_regprocedure('public.auto_create_deadline_tasks(uuid,text,text,integer,integer,integer,date,jsonb)') IS NULL THEN
+    res := res || 'auto_as_admin=not_applied;auto_switched_off=not_applied;auto_created=not_applied;auto_second_run=not_applied;auto_deleted_stays=not_applied;auto_team_switch=not_applied;auto_same_steps=not_applied;auto_fifty_quick=not_applied;auto_fifty_made=not_applied;auto_fifty_steps=not_applied;';
+  ELSE
+    INSERT INTO public.client_sub_services (client_id, sub_service_id) SELECT c2, ss WHERE NOT EXISTS (SELECT 1 FROM public.client_sub_services WHERE client_id = c2 AND sub_service_id = ss);
+    UPDATE public.client_sub_services SET is_active = true WHERE client_id = c2 AND sub_service_id = ss;
+    UPDATE public.sub_services SET is_active = true, auto_create = false WHERE id = ss;
+    ${asUser('adm')}
+    ${attempt('auto_as_admin', autoCreate('2098-05'))}
+    ${back}
+    SET LOCAL ROLE service_role;
+    ${attempt('auto_switched_off', autoCreate('2098-05'))}
+    ${back}
+    ${asUser('tm')}
+    UPDATE public.sub_services SET auto_create = true WHERE id = ss;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    res := res || 'auto_team_switch=' || n || ';';
+    ${back}
+    UPDATE public.sub_services SET auto_create = true WHERE id = ss;
+    SET LOCAL ROLE service_role;
+    ${autoCreate('2098-05')};
+    ${autoCreate('2098-05')};
+    ${back}
+    SELECT count(*) INTO n FROM public.tasks WHERE client_id = c2 AND sub_service_id = ss AND period_key = '2098-05';
+    res := res || 'auto_second_run=' || n || ';';
+    SELECT count(*) INTO n FROM public.tasks t JOIN public.task_activity a ON a.task_id = t.id WHERE t.client_id = c2 AND t.sub_service_id = ss AND t.period_key = '2098-05' AND t.assigned_to = adm AND a.changed_by IS NULL;
+    res := res || 'auto_created=' || n || ';';
+    SELECT count(*) INTO n FROM public.task_steps st JOIN public.tasks t ON t.id = st.task_id WHERE t.client_id = c2 AND t.sub_service_id = ss AND t.period_key = '2098-05';
+    res := res || 'auto_same_steps=' || CASE WHEN n = (SELECT count(*) FROM public.sub_service_sop_steps WHERE sub_service_id = ss AND NOT is_deleted) THEN 'yes' ELSE 'no' END || ';';
+    -- A real part of 50, on the service with the most clients, must be quick.
+    DECLARE big uuid; t0 timestamptz; made integer; want integer; steps integer; BEGIN
+      SELECT css.sub_service_id INTO big FROM public.client_sub_services css JOIN public.sub_services s ON s.id = css.sub_service_id AND NOT s.is_deleted AND s.is_active IS NOT FALSE GROUP BY 1 ORDER BY count(*) DESC LIMIT 1;
+      UPDATE public.sub_services SET auto_create = true WHERE id = big;
+      SELECT count(*) INTO steps FROM public.sub_service_sop_steps WHERE sub_service_id = big AND NOT is_deleted;
+      t0 := clock_timestamp();
+      PERFORM public.auto_create_deadline_tasks(big, '2098-06', 'monthly', 2098, 6, NULL, date '2098-07-11', (SELECT jsonb_agg(jsonb_build_object('client_id', client_id, 'assigned_to', adm, 'title', 'ZZ auto')) FROM (SELECT DISTINCT css.client_id FROM public.client_sub_services css JOIN public.clients c ON c.id = css.client_id AND NOT c.is_deleted WHERE css.sub_service_id = big AND css.is_active IS NOT FALSE LIMIT 50) q));
+      res := res || 'auto_fifty_quick=' || CASE WHEN clock_timestamp() - t0 < interval '3 seconds' THEN 'yes' ELSE 'no' END || ';';
+      RAISE NOTICE 'took %', clock_timestamp() - t0;
+      SELECT count(*) INTO made FROM public.tasks WHERE sub_service_id = big AND period_key = '2098-06';
+      SELECT count(*) INTO want FROM public.task_steps st JOIN public.tasks t ON t.id = st.task_id WHERE t.sub_service_id = big AND t.period_key = '2098-06';
+      res := res || 'auto_fifty_made=' || made || ';auto_fifty_steps=' || CASE WHEN want = made * steps THEN 'yes' ELSE 'no' END || ';';
+    END;
+    UPDATE public.tasks SET is_deleted = true WHERE client_id = c2 AND sub_service_id = ss AND period_key = '2098-05';
+    SET LOCAL ROLE service_role;
+    ${autoCreate('2098-05')};
+    ${back}
+    SELECT count(*) INTO n FROM public.tasks WHERE client_id = c2 AND sub_service_id = ss AND period_key = '2098-05' AND NOT is_deleted;
+    res := res || 'auto_deleted_stays=' || n || ';';
+  END IF;
+
+  -- U. the automatic Tally sync: only a super admin sees or makes its key, and the server can store what it brings
+  IF to_regclass('public.tally_sync_keys') IS NULL THEN
+    res := res || 'key_by_admin=not_applied;key_by_team=not_applied;key_seen_by_admin=not_applied;key_by_super_admin=not_applied;key_only_one=not_applied;server_scheduled_run=not_applied;server_stores_fee=not_applied;server_closes_case=not_applied;';
+  ELSE
+    ${asUser('adm')}
+    ${attempt('key_by_admin', "INSERT INTO public.tally_sync_keys (key_hash, created_by) VALUES ('zz-adm', adm)")}
+    ${back}
+    ${asUser('tm')}
+    ${attempt('key_by_team', "INSERT INTO public.tally_sync_keys (key_hash, created_by) VALUES ('zz-tm', tm)")}
+    ${back}
+    ${asUser('prime')}
+    UPDATE public.tally_sync_keys SET revoked_at = now() WHERE revoked_at IS NULL;
+    ${attempt('key_by_super_admin', "INSERT INTO public.tally_sync_keys (key_hash, created_by) VALUES ('zz-prime', prime)")}
+    ${attempt('key_only_one', "INSERT INTO public.tally_sync_keys (key_hash, created_by) VALUES ('zz-second', prime)")}
+    ${back}
+    ${asUser('adm')}
+    SELECT count(*) INTO n FROM public.tally_sync_keys;
+    res := res || 'key_seen_by_admin=' || n || ';';
+    ${back}
+    PERFORM set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+    SET LOCAL ROLE service_role;
+    ${attempt('server_scheduled_run', "INSERT INTO public.tally_sync_runs (performed_by, source, company, ledger_count, group_count, complete) VALUES (prime, 'scheduled', 'ZZ', 1, 1, true)")}
+    ${attempt('server_stores_fee', "INSERT INTO public.tally_invoices (guid, ledger_guid, number, invoice_date, voucher_type, amount, fee) SELECT 'zz-fee', guid, '1', current_date, 'Sales', 118, 100 FROM public.tally_ledgers LIMIT 1")}
+    ${attempt('server_closes_case', "UPDATE public.collection_cases SET status = 'closed', closed_reason = 'paid', closed_at = now() WHERE status <> 'closed'")}
+    ${back}
+  END IF;
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -364,10 +491,13 @@ function extraChecks(): string {
 }
 
 async function run(): Promise<void> {
-  const withMigrations = process.argv.includes('--with-migrations');
+  // --with-migrations=<text> replays only the files whose name contains the text (the rest are already applied).
+  const flag = process.argv.find((a) => a === '--with-migrations' || a.startsWith('--with-migrations='));
+  const withMigrations = !!flag;
+  const only = flag?.split('=')[1] ?? '';
   let migrations = '';
   if (withMigrations) {
-    migrations = MIGRATIONS.map((f) => {
+    migrations = MIGRATIONS.filter((f) => f.includes(only)).map((f) => {
       const sql = readFileSync(join(process.cwd(), 'db', 'migrations', f), 'utf8');
       return sql.replace(/^\s*begin;\s*$/im, '').replace(/^\s*commit;\s*$/im, '');
     }).join('\n');
@@ -376,7 +506,7 @@ async function run(): Promise<void> {
   }
   const sql = `${withMigrations ? 'BEGIN;' : ''}
     ${migrations}
-    DO $$ DECLARE prime uuid; adm uuid; tm uuid; c1 uuid; c2 uuid; gz uuid; n bigint; res text := ''; BEGIN
+    DO $$ DECLARE prime uuid; adm uuid; tm uuid; c1 uuid; c2 uuid; gz uuid; ss uuid; n bigint; res text := ''; BEGIN
       ${body}
       RAISE EXCEPTION 'RESULT|%', res;
     END $$;`;
@@ -445,6 +575,8 @@ async function run(): Promise<void> {
   let failed = 0;
   for (const [k, want] of Object.entries(expected)) {
     const have = got[k];
+    // A migration waiting to be applied: its checks run with --with-migrations.
+    if (have === 'not_applied') { console.log(`skip  ${k} (migration not applied yet)`); continue; }
     const ok = want.startsWith('>=') ? Number(have) >= Number(want.slice(2)) : have === want;
     if (!ok) failed += 1;
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${k}: ${have ?? 'missing'} (expected ${want})`);
@@ -456,6 +588,38 @@ async function run(): Promise<void> {
 /** Expected results for checks that later migrations add through extraChecks(). */
 const EXTRA_EXPECTED: Record<string, string> = {
   bill_original_kept: '100',
+  quick_tracking: 'allowed',
+  quick_tracking_saved: '1',
+  quick_sent_event: 'allowed',
+  quick_follow_up_event: 'allowed',
+  quick_undo_tracking: 'allowed',
+  quick_undo_saved: '1',
+  quick_undo_event: 'allowed',
+  quick_other_client_event: 'blocked',
+  quick_other_client_tracking_runs: 'allowed', // runs, but matches no row it may change
+  quick_other_client_tracking_rows: '0',
+  previous_without_access: '0',
+  previous_assigned_client: '1',
+  previous_with_capability: '1',
+  previous_signed_out: 'blocked',
+  key_by_admin: 'blocked',
+  key_by_team: 'blocked',
+  key_seen_by_admin: '0',
+  key_by_super_admin: 'allowed',
+  key_only_one: 'blocked',
+  server_scheduled_run: 'allowed',
+  server_stores_fee: 'allowed',
+  server_closes_case: 'allowed',
+  auto_as_admin: 'blocked',
+  auto_switched_off: 'blocked',
+  auto_team_switch: '0',
+  auto_same_steps: 'yes',
+  auto_fifty_quick: 'yes',
+  auto_fifty_made: '50',
+  auto_fifty_steps: 'yes',
+  auto_created: '1',
+  auto_second_run: '1',
+  auto_deleted_stays: '0',
   staff_clears_bill_rows: '0',
   super_admin_clears_bill_rows: '1',
   bill_cleared_with_date: '1',

@@ -96,12 +96,12 @@ export default async function AdminClientsList({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Clients</h1>
-          <p className="text-sm text-slate-500 mt-1">{totalCount.toLocaleString('en-IN')} client{totalCount !== 1 ? 's' : ''} in your firm&apos;s roster.{syncSummary ? ` ${syncSummary}.` : ''}</p>
+          <h1 className="tff-page-title">Clients</h1>
+          <p className="tff-page-subtitle">{totalCount.toLocaleString('en-IN')} client{totalCount !== 1 ? 's' : ''} in your firm&apos;s roster.{syncSummary ? ` ${syncSummary}.` : ''}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <FullExport source={{ kind: 'clients', filters: { group: searchParams.group, city: searchParams.city, q: searchParams.q } }} label="clients" filename="clients" total={totalCount} />
           <Button variant="outline" asChild>
             <Link href="/admin/clients/groups"><Users className="h-4 w-4 mr-1" /> Groups</Link>
@@ -131,7 +131,7 @@ export default async function AdminClientsList({ searchParams }: { searchParams:
         />
       ) : (
         <>
-          <ClientsTableClient base="/admin" clients={enrichedClients as any} showBulkAssign={canAssignServices} canDelete={canDelete} />
+          <ClientsTableClient tallyChecked={syncSummary !== null} base="/admin" clients={enrichedClients as any} showBulkAssign={canAssignServices} canDelete={canDelete} />
 
           {/* Pagination controls */}
           {totalPages > 1 && (

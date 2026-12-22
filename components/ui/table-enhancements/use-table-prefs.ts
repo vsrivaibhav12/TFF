@@ -36,17 +36,6 @@ function savePrefs(tableId: string, prefs: TablePrefs) {
   }
 }
 
-/** The layout this browser currently has for a table: column order, which columns are on, and density. */
-export function readTableLayout(tableId: string, defaultColumns: ColumnDef[]): TableLayout {
-  const saved = loadPrefs(tableId);
-  const cols = buildColumns(defaultColumns, saved);
-  return {
-    order: cols.map((c) => c.key),
-    visible: Object.fromEntries(cols.map((c) => [c.key, c.visible])),
-    density: saved?.density,
-  };
-}
-
 /** What this browser has stored for a table, without any page defaults. Empty when nothing was ever changed. */
 export function readStoredLayout(tableId: string): TableLayout {
   const saved = loadPrefs(tableId);

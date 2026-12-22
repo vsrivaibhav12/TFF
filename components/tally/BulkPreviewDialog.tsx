@@ -27,16 +27,16 @@ export function BulkPreviewDialog({ open, onOpenChange, title, description, befo
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[50vh] overflow-auto rounded-xl border border-zinc-200">
+        <div className="max-h-[50vh] overflow-auto rounded-xl border border-slate-200">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-zinc-50 text-left text-xs text-zinc-500">
+            <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
               <tr><th className="px-3 py-2 font-medium">{beforeHead}</th><th className="px-3 py-2 font-medium">{afterHead}</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.key} className="border-t border-zinc-100">
-                  <td className="px-3 py-2 text-zinc-500">{r.before}</td>
-                  <td className="px-3 py-2 text-zinc-900">{r.after}</td>
+                <tr key={r.key} className="border-t border-slate-100">
+                  <td className="px-3 py-2 text-slate-500">{r.before}</td>
+                  <td className="px-3 py-2 text-slate-900">{r.after}</td>
                 </tr>
               ))}
             </tbody>

@@ -151,7 +151,7 @@ export default async function ClientServicesReportPage({ searchParams }: { searc
         <div className="tff-card overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                 <TableHead>Client</TableHead>
                 <TableHead>Group</TableHead>
                 <TableHead>Service</TableHead>

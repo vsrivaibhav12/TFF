@@ -16,6 +16,7 @@ export function useTaskDetail(props: Props) {
   const {
     task: serverTask,
     activity,
+    previousPerson,
     notes,
     team,
     steps,
@@ -205,6 +206,7 @@ export function useTaskDetail(props: Props) {
   return {
     task,
     activity,
+    previousPerson,
     notes,
     team,
     steps,

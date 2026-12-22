@@ -8,9 +8,3 @@ export function useRolePrefix(): string {
   if (pathname?.startsWith('/team')) return '/team';
   return '/team';
 }
-
-export function usePrefixedPath(path: string): string {
-  const prefix = useRolePrefix();
-  if (path.startsWith('/')) return `${prefix}${path}`;
-  return `${prefix}/${path}`;
-}

@@ -33,20 +33,3 @@ export async function requireCapability(user: AppUser, capability: Capability | 
 export async function requireCapabilityOrRedirect(user: AppUser, capability: Capability | Capability[]) {
   if (!(await hasCapability(user, capability))) redirect(`/${user.role}?access=${encodeURIComponent((Array.isArray(capability) ? capability : [capability]).join(','))}`);
 }
-
-/**
- * Return the effective capability set for a user.
- * Delegates to the cache/repository for a single source of truth.
- */
-export async function listEffectiveCapabilities(userId: string): Promise<Capability[]> {
-  const effective = await getCachedCapabilities(userId);
-  return [...effective];
-}
-
-/**
- * Legacy alias — returns effective capabilities.
- * Prefer listEffectiveCapabilities in new code.
- */
-export async function listCapabilitiesForUser(userId: string): Promise<Capability[]> {
-  return listEffectiveCapabilities(userId);
-}

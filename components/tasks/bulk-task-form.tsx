@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
 import { buildTaskTitle, todayIST } from '@/lib/utils';
 import { PeriodPicker } from '@/components/ui/period-picker';
+import { usePreviousAssignees } from '@/lib/hooks/use-previous-assignees';
+import { suggestAssignee } from '@/lib/services/previous-assignee';
 import { defaultPeriodKey, resolveTaskPeriodType, type SubServicePeriodType } from '@/lib/periods';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -117,6 +119,15 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
     return clients.filter((c) => selectedClients.has(c.id));
   }, [clients, selectedClients]);
 
+  // Last period's person is used for every client nobody has chosen someone for. Choosing "Unassigned" counts as a choice.
+  const previous = usePreviousAssignees(step === 'assignees' || step === 'preview' ? f.sub_service_id : '', f.period_key, selectedClientsList.map((c) => c.id));
+  const activeIds = useMemo(() => new Set(team.map((t) => t.id)), [team]);
+  const suggestionFor = (clientId: string) => suggestAssignee({ previous: previous[clientId], defaultId: null, activeIds });
+  const assigneeOf = (clientId: string): string | undefined => {
+    const chosen = assigneeMap[clientId];
+    return chosen && 'assignee' in chosen ? chosen.assignee : suggestionFor(clientId)?.userId;
+  };
+
   const allSelectedForAssign = selectedClientsList.length > 0 && selectedForAssign.size === selectedClientsList.length;
 
   function toggleAssignRow(id: string) {
@@ -137,7 +148,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
       selectedForAssign.forEach((id) => {
         next[id] = {
           ...next[id],
-          assignee: bulkAssignee || next[id]?.assignee,
+          ...(bulkAssignee ? { assignee: bulkAssignee } : {}),
           reviewer: bulkReviewer || next[id]?.reviewer,
         };
       });
@@ -175,7 +186,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
           title: autoTitle.trim(),
           description: f.description || undefined,
           priority: f.priority,
-          assigned_to: mapping.assignee || undefined,
+          assigned_to: assigneeOf(clientId),
           reviewer_id: mapping.reviewer || undefined,
           due_date: f.due_date,
           sub_service_id: f.sub_service_id || undefined,
@@ -246,7 +257,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
           <div className="tff-card overflow-hidden">
             <div className="bg-slate-50 px-4 py-2 border-b border-slate-200 flex items-center gap-2">
               <Checkbox checked={allFilteredSelected} onCheckedChange={toggleAllFiltered} />
-              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">Select all visible</span>
+              <span className="text-xs font-medium text-slate-600">Select all visible</span>
             </div>
             <div className="max-h-[28rem] overflow-y-auto">
               {filteredClients.map((c) => (
@@ -372,7 +383,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
           <div className="tff-card overflow-hidden">
             <div className="bg-white border-b border-slate-200">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-200 uppercase tracking-wider">
+                <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-2 w-10 text-center"><Checkbox checked={allSelectedForAssign} onCheckedChange={toggleAllAssignRows} /></th>
                     <th className="px-4 py-2">Client Task</th>
@@ -384,13 +395,13 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
                   {selectedClientsList.map((c) => {
                     const currentMap = assigneeMap[c.id] || {};
                     return (
-                      <tr key={c.id} className="hover:bg-slate-50/50">
+                      <tr key={c.id} className="hover:bg-[#F8FBFB]">
                         <td className="px-4 py-2 text-center">
                           <Checkbox checked={selectedForAssign.has(c.id)} onCheckedChange={() => toggleAssignRow(c.id)} />
                         </td>
                         <td className="px-4 py-2 font-medium text-slate-900">{c.business_name}</td>
                         <td className="px-4 py-2">
-                          <Select value={currentMap.assignee || 'unassigned'} onValueChange={(v) => setSingleAssignee(c.id, 'assignee', v)}>
+                          <Select value={assigneeOf(c.id) ?? 'unassigned'} onValueChange={(v) => setSingleAssignee(c.id, 'assignee', v)}>
                             <SelectTrigger className="h-8 text-xs border-transparent hover:border-slate-200 bg-transparent hover:bg-white shadow-none">
                               <SelectValue placeholder="Unassigned" />
                             </SelectTrigger>
@@ -399,6 +410,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
                               {team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}
                             </SelectContent>
                           </Select>
+                          {suggestionFor(c.id) && assigneeOf(c.id) === suggestionFor(c.id)?.userId && <p className="px-3 text-xs text-slate-500">{suggestionFor(c.id)?.reason}</p>}
                         </td>
                         <td className="px-4 py-2">
                           <Select value={currentMap.reviewer || 'unassigned'} onValueChange={(v) => setSingleAssignee(c.id, 'reviewer', v)}>
@@ -440,11 +452,10 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
             </div>
             
             <div className="mt-4 pt-4 border-t border-slate-100">
-              <h4 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-2">Assignment Overview</h4>
+              <h4 className="text-xs font-semibold text-slate-900 mb-2">Assignment Overview</h4>
               <div className="max-h-32 overflow-y-auto text-xs text-slate-500 space-y-1">
                 {selectedClientsList.slice(0, 5).map(c => {
-                  const m = assigneeMap[c.id];
-                  const aName = m?.assignee ? team.find(t => t.id === m.assignee)?.full_name : 'Unassigned';
+                  const aName = assigneeOf(c.id) ? team.find(t => t.id === assigneeOf(c.id))?.full_name : 'Unassigned';
                   return <div key={c.id} className="flex justify-between border-b border-slate-50 pb-1"><span className="truncate pr-2">{c.business_name}</span><span className="font-medium shrink-0">{aName}</span></div>;
                 })}
                 {selectedClientsList.length > 5 && <div className="pt-1 italic">...and {selectedClientsList.length - 5} more</div>}

@@ -49,9 +49,10 @@ interface Props {
   rows: ReviewRow[];
   counts: Record<ReviewTab, number>;
   lastRun: { performedAt: string; company: string } | null;
+  children?: React.ReactNode;
 }
 
-export function TallySyncScreen({ rows, counts, lastRun }: Props) {
+export function TallySyncScreen({ rows, counts, lastRun, children }: Props) {
   const router = useRouter();
   const first = TABS.find((t) => t.tab !== 'in_sync' && counts[t.tab] > 0)?.tab ?? 'name_differs';
   const [active, setActive] = React.useState<ReviewTab>(first);
@@ -149,11 +150,13 @@ export function TallySyncScreen({ rows, counts, lastRun }: Props) {
         <SnapshotUpload needsConfirm={lastRun === null} />
       </div>
 
+      {children}
+
       <Tabs value={active} onValueChange={(v) => setActive(v as ReviewTab)}>
         <TabsList className="flex-wrap h-auto">
           {TABS.map(({ tab, label }) => (
             <TabsTrigger key={tab} value={tab}>
-              {label} <span className="ml-1.5 text-xs text-zinc-500">{counts[tab]}</span>
+              {label} <span className="ml-1.5 text-xs text-slate-500">{counts[tab]}</span>
             </TabsTrigger>
           ))}
         </TabsList>

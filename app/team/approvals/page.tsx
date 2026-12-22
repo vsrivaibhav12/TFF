@@ -65,7 +65,7 @@ export default async function TeamApprovalsPage() {
 
       {/* Leave approvals */}
       <div className="space-y-3">
-        <h2 className="text-base font-semibold flex items-center gap-2">
+        <h2 className="tff-section-title flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-teal-600" /> Leave requests ({pendingLeave.length})
         </h2>
         {pendingLeave.length === 0 ? (
@@ -81,7 +81,7 @@ export default async function TeamApprovalsPage() {
 
       {/* Permission approvals */}
       <div className="space-y-3">
-        <h2 className="text-base font-semibold flex items-center gap-2">
+        <h2 className="tff-section-title flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-teal-600" /> Permission / OD requests ({pendingPermissions.length})
         </h2>
         {pendingPermissions.length === 0 ? (

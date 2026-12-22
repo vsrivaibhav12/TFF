@@ -1,30 +1,25 @@
+import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/require-role';
-import { parseParams, IdParamSchema } from '@/lib/validation/params';
-import { requireCapabilityOrRedirect, hasCapability } from '@/lib/auth/require-capability';
-import { notFound, redirect } from 'next/navigation';
+import { canOpenClients } from '@/lib/auth/client-access';
+import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { getClientById } from '@/lib/repositories/clients';
+import { loadClientOverview } from '@/lib/services/client-overview-service';
+import { parseParams, IdParamSchema } from '@/lib/validation/params';
+import BackButton from '@/components/sophistication/back-button';
+import ClientPage from '@/components/clients/client-page';
 
 export const dynamic = 'force-dynamic';
 
-interface Props {
-  params: { id: string };
-  rolePrefix: string;
-}
-
-export default async function ClientDetailPage({ params, rolePrefix }: Props) {
+export default async function ClientDetailPage({ params, rolePrefix }: { params: { id: string }; rolePrefix: string }) {
   const { id } = parseParams(params, IdParamSchema);
   const me = await requireRole(['admin', 'team']);
-  const canReadAll = await hasCapability(me, 'clients.read.all');
-  const canEdit = await hasCapability(me, 'clients.edit');
-  if (!canReadAll && !canEdit) {
-    await requireCapabilityOrRedirect(me, 'clients.read.all');
-  }
-  // Suppress unused warning; canEdit is used by the dock data check below indirectly
-  void canEdit;
-  const client = await getClientById(id);
-  if (!client) notFound();
-
-  // Redirect to list view with dock auto-opened
-  redirect(`${rolePrefix}/clients?dock=client:${id}`);
-  return null;
+  if (!(await canOpenClients(me))) await requireCapabilityOrRedirect(me, 'clients.read.all');
+  if (!(await getClientById(id))) notFound();
+  const data = await loadClientOverview(me, id);
+  return (
+    <div className="space-y-4">
+      <BackButton href={`${rolePrefix}/clients`} label="Clients" />
+      <ClientPage data={data} />
+    </div>
+  );
 }

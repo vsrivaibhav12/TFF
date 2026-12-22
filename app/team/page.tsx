@@ -1,8 +1,9 @@
+import { Pill } from '@/components/ui/pill';
 import { Suspense } from 'react';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
-import { listTasks, countTasksByStatus, countOverdueTasks, enrichTasksWithProgress } from '@/lib/repositories/tasks';
+import { listTasks, countTasksByStatus, countOverdueTasks } from '@/lib/repositories/tasks';
 import { listAccessibleClients } from '@/lib/repositories/clients';
 import { listLeaveRequests } from '@/lib/repositories/leave';
 import { listPermissionRequests } from '@/lib/repositories/permission';
@@ -13,16 +14,20 @@ import { DockLink } from '@/components/shell/dock-link';
 import {
   ArrowRight,
   Briefcase,
+  Minus,
   Clock,
-  Users,
   AlertTriangle,
   CalendarDays,
-  ShieldCheck,
 } from 'lucide-react';
 import { StaggerContainer, StaggerItem } from '@/components/motion/stagger-container';
 import EmptyState from '@/components/sophistication/empty-state';
 import { ClientsEmptyIllustration } from '@/components/ui/empty-illustrations';
-import { PriorityList } from '@/components/dashboard/priority-list';
+import { MyDay } from '@/components/dashboard/my-day';
+import { buildMyDay } from '@/lib/services/my-day';
+import { addDaysIso } from '@/lib/services/home-metrics';
+import { todayIST } from '@/lib/utils';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
+import { HomeHero } from '@/components/dashboard/home-hero';
 import { StatCard } from '@/components/ui/stat-card';
 import { TeamAttendancePrompt } from '@/components/dashboard/smart-prompts';
 import { TeamQuickActions } from '@/components/dashboard/team-quick-actions';
@@ -38,7 +43,7 @@ export default async function TeamWorkspace({ searchParams }: { searchParams?: {
   return (
     <div className="space-y-3">
       {missing && searchParams?.access?.split(',').some((c) => c in CAPABILITY_DETAILS) && (
-        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{missing}</p>
+        <p role="alert" className="tff-note tff-pill-warn">{missing}</p>
       )}
       <Suspense fallback={<WorkspaceSkeleton />}>
         <WorkspaceBody me={me} />
@@ -67,7 +72,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome] = await Promise.all([
     countTasksByStatus({ assignedTo: me.id }),
     countOverdueTasks({ assignedTo: me.id }),
-    listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], limit: 6 }),
+    listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
     listAccessibleClients({ limit: 8 }),
     canSeeApprovals ? listLeaveRequests({ status: 'pending' }) : Promise.resolve([]),
     canSeeApprovals ? listPermissionRequests({ status: 'pending' }) : Promise.resolve([]),
@@ -75,8 +80,6 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     getMemberHome(me.id),
     isManager ? getManagerHome(reportIdsForHome, canVerify) : Promise.resolve(null),
   ]);
-
-  const dueSoon = await enrichTasksWithProgress(dueSoonRaw ?? []);
 
   const reportIds = directReports.map((r) => r.id);
   let pendingApprovalsCount = 0;
@@ -90,6 +93,8 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     }
   }
 
+  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount });
+
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';
   const dateLabel = new Date(Date.now() + 5.5 * 3600_000).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -97,28 +102,24 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const totalAssigned = (counts.pending ?? 0) + (counts.in_progress ?? 0) + (counts.completed ?? 0);
 
   return (
-    <StaggerContainer className="space-y-3">
+    <StaggerContainer className="space-y-4">
       <TeamAttendancePrompt hasAttendance={!!todayAttendance} />
 
       <StaggerItem>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8EAEE] bg-gradient-to-br from-[#ECFDF9] to-[#F1F5FF] px-5 py-3">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight text-slate-900">{greeting}{firstName ? `, ${firstName}` : ''}. Here is your day.</h2>
-            <p className="text-xs text-slate-600">{dateLabel}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {overdueCount > 0 ? (
-              <Link href="/team/tasks" className="tff-pill tff-pill-bad tff-pill-dot">{overdueCount} overdue</Link>
-            ) : (
-              <span className="tff-pill tff-pill-good tff-pill-dot">All on track</span>
-            )}
-            <Link href="/team/tasks" className="tff-pill tff-pill-accent tff-pill-dot">{counts.pending ?? 0} pending</Link>
-            {billing && billing.followUpsDue > 0 && (
-              <Link href="/team/billing?tab=followups" className="tff-pill tff-pill-warn tff-pill-dot">{billing.followUpsDue} bill follow-up{billing.followUpsDue === 1 ? '' : 's'} due</Link>
-            )}
-          </div>
-          <TeamQuickActions />
-        </div>
+        <HomeHero
+          greeting={`${greeting}${firstName ? `, ${firstName}` : ''}`}
+          dateLabel={dateLabel}
+          actions={<TeamQuickActions />}
+          counts={
+            <>
+              {overdueCount > 0 ? <Link href="/team/tasks"><Pill tone="bad">{overdueCount} overdue</Pill></Link> : <Pill tone="good">All on track</Pill>}
+              <Link href="/team/tasks"><Pill tone="accent" icon={Minus}>{counts.pending ?? 0} pending</Pill></Link>
+              {billing && billing.followUpsDue > 0 && (
+                <Link href="/team/billing?tab=followups"><Pill tone="warn">{billing.followUpsDue} bill follow-up{billing.followUpsDue === 1 ? '' : 's'} due</Pill></Link>
+              )}
+            </>
+          }
+        />
       </StaggerItem>
 
       <StaggerItem>
@@ -130,33 +131,9 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
         </div>
       </StaggerItem>
 
-      {canSeeApprovals && pendingApprovalsCount > 0 && (
-        <StaggerItem>
-          <Link
-            href="/team/approvals"
-            className="block rounded-2xl border border-amber-200 bg-amber-50 p-5 hover:border-amber-300 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-amber-800">
-                  Attendance approval for the week due
-                </div>
-                <div className="text-xs text-amber-700 mt-0.5">
-                  <span className="tabular-nums">{pendingApprovalsCount}</span> pending item{pendingApprovalsCount > 1 ? 's' : ''} waiting for your review
-                </div>
-              </div>
-              <ArrowRight className="h-5 w-5 text-amber-600 ml-auto shrink-0" />
-            </div>
-          </Link>
-        </StaggerItem>
-      )}
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
         <StaggerItem className="xl:col-span-2">
-          <PriorityList tasks={dueSoon} href="/team/tasks" emptyMessage="No pending tasks" />
+          <MyDay day={day} base="/team" canManageBills={billingCaps.has('collections.manage')} />
         </StaggerItem>
         <StaggerItem className="space-y-4">
           <WeekStrip days={memberHome.strip} href={`/team/tasks?assigned=${me.id}`} />
@@ -172,7 +149,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
         <StaggerItem>
           <div className="space-y-3" data-testid="manager-home">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 tracking-tight">Your team</h2>
+              <h2 className="tff-section-title">Your team</h2>
               <p className="text-sm text-slate-500 mt-1">
                 <span className="tabular-nums">{managerHome.overdue}</span> overdue · <span className="tabular-nums">{managerHome.dueThisWeek}</span> due this week
                 {canVerify ? <> · <span className="tabular-nums">{managerHome.toVerify}</span> awaiting verification</> : null}
@@ -187,7 +164,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
         <div className="tff-card tff-card-pad">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 tracking-tight">My clients</h2>
+              <h2 className="tff-section-title">My clients</h2>
               <p className="text-sm text-slate-500 mt-1">Quick access</p>
             </div>
             <Link
@@ -205,9 +182,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
                 href={`/team/clients/${c.id}`}
                 className="flex items-center gap-3 rounded-xl border border-slate-100 px-4 py-3 hover:border-teal-200 hover:bg-teal-50/20 transition-colors"
               >
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-teal-50 to-teal-100 border border-teal-200 flex items-center justify-center shrink-0">
-                  <Users className="h-4 w-4 text-teal-600" />
-                </div>
+                <InitialsAvatar name={c.business_name} size="md" />
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{c.business_name}</div>
                   <div className="text-xs text-slate-500">{c.pan ?? '—'}</div>

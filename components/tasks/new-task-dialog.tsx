@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import { Plus, ChevronDown } from 'lucide-react';
 import { todayIST, buildTaskTitle } from '@/lib/utils';
 import { PeriodPicker } from '@/components/ui/period-picker';
+import { usePreviousAssignees } from '@/lib/hooks/use-previous-assignees';
+import { suggestAssignee } from '@/lib/services/previous-assignee';
 import { defaultPeriodKey, parsePeriodKey, resolveTaskPeriodType, subServicePeriodType } from '@/lib/periods';
 
 interface Props {
@@ -24,7 +26,6 @@ interface Props {
   defaultClientId?: string;
   triggerLabel?: string;
   triggerVariant?: 'default' | 'outline';
-  mode?: 'admin' | 'team';
   currentUserId?: string;
 }
 
@@ -36,16 +37,13 @@ function getTomorrowIST(): string {
   return date.toISOString().slice(0, 10);
 }
 
-export default function NewTaskDialog({ clients = [], team, allSubServices = [], defaultClientId, triggerLabel = 'New task', triggerVariant = 'default', mode = 'admin', currentUserId }: Props) {
-  const isAdmin = mode === 'admin';
+export default function NewTaskDialog({ clients = [], team, allSubServices = [], defaultClientId, triggerLabel = 'New task', triggerVariant = 'default', currentUserId }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [showMore, setShowMore] = useState(false);
   const [clientSubServices, setClientSubServices] = useState<any[]>([]);
   const [selectedClient, setSelectedClient] = useState<{ id: string; business_name: string; pan?: string | null } | null>(null);
   const [taskTemplates, setTaskTemplates] = useState<any[]>([]);
-  const [linkingSubService, setLinkingSubService] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
   const [f, setF] = useState({
     client_id: defaultClientId ?? '',
     sub_service_id: '',
@@ -67,7 +65,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
 
   // Listen for command palette /task shortcut
   useEffect(() => {
-    function handle(e: Event) { setOpen(true); }
+    function handle() { setOpen(true); }
     window.addEventListener('cmdk:new-task', handle);
     return () => window.removeEventListener('cmdk:new-task', handle);
   }, []);
@@ -116,6 +114,22 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
     if (parsed && parsed.type === periodType) return;
     setF((p) => ({ ...p, period_key: defaultPeriodKey(periodType, { year: y, month: m }) ?? '' }));
   }, [f.sub_service_id, periodType]);
+
+  // Suggest whoever had this client's task last period. A person chosen by hand is never replaced.
+  const [assigneeTouched, setAssigneeTouched] = useState(false);
+  const autoAssignee = useRef(currentUserId ?? '');
+  const previous = usePreviousAssignees(open ? f.sub_service_id : '', f.period_key, f.client_id ? [f.client_id] : [])[f.client_id];
+  const defaultAssignee = clientSubServices.find((cs: any) => cs.sub_service_id === f.sub_service_id)?.default_assignee_id ?? null;
+  const suggestion = f.sub_service_id ? suggestAssignee({ previous, defaultId: defaultAssignee, activeIds: new Set(team.map((t) => t.id)) }) : null;
+  const suggestedId = suggestion?.userId ?? null;
+  useEffect(() => {
+    if (!open || assigneeTouched) return;
+    const next = suggestedId ?? currentUserId ?? '';
+    const last = autoAssignee.current;
+    autoAssignee.current = next;
+    // Anyone other than the last automatic pick came from a restored draft, so it was chosen before.
+    setF((p) => (p.assigned_to === '' || p.assigned_to === last ? { ...p, assigned_to: next } : p));
+  }, [open, assigneeTouched, suggestedId, currentUserId]);
 
   // Load this client's sub-services and basic info when client changes
   useEffect(() => {
@@ -189,6 +203,8 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
         setOpen(false);
         setF({ client_id: defaultClientId ?? '', sub_service_id: '', task_template_id: '', title: '', description: '', priority: 'medium', assigned_to: currentUserId ?? '', due_date: getTomorrowIST(), period_key: '' });
         setAutoTitle('');
+        setAssigneeTouched(false);
+        autoAssignee.current = currentUserId ?? '';
         clearAutoSave();
       } else {
         toast.error(r.error);
@@ -227,11 +243,10 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
                 options={subServiceOptions}
                 value={f.sub_service_id}
                 onChange={handleSubServiceChange}
-                placeholder={linkingSubService ? 'Linking sub-service…' : 'Choose a sub-service…'}
+                placeholder="Choose a sub-service…"
                 searchPlaceholder="Search sub-services…"
-                disabled={linkingSubService}
               />
-              {clientSubServices.length === 0 && !linkingSubService && (
+              {clientSubServices.length === 0 && (
                 <p className="text-xs text-slate-500">This client has no linked sub-services yet. Pick one above and it will be linked when you create the task.</p>
               )}
             </div>
@@ -272,10 +287,11 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
             </div>
             <div className="space-y-2">
               <Label>Assignee</Label>
-              <Select value={f.assigned_to} onValueChange={(v) => set('assigned_to', v)}>
+              <Select value={f.assigned_to} onValueChange={(v) => { setAssigneeTouched(true); set('assigned_to', v); }}>
                 <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
                 <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
               </Select>
+              {suggestion && f.assigned_to === suggestion.userId && <p className="text-xs text-slate-500">{suggestion.reason}</p>}
             </div>
           </div>
 

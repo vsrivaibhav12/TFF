@@ -79,30 +79,3 @@ export async function listRoleTemplates(): Promise<RoleTemplate[]> {
     staff_count: staffCount[r.id] ?? 0,
   }));
 }
-
-export async function getRoleTemplate(id: string): Promise<RoleTemplate | null> {
-  const sb = createClient();
-  const { data: row, error } = await sb
-    .from('staff_role_templates')
-    .select('id, name, description, created_at, updated_at')
-    .eq('id', id)
-    .eq('is_deleted', false)
-    .maybeSingle()
-    .returns<RoleTemplateRow>();
-  if (error) throw error;
-  if (!row) return null;
-  const { data: caps } = await sb
-    .from('staff_role_template_capabilities')
-    .select('capability')
-    .eq('template_id', id)
-    .returns<Array<{ capability: string }>>();
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    capabilities: (caps ?? []).map((c) => c.capability),
-    staff_count: 0,
-  };
-}

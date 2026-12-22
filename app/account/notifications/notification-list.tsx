@@ -19,14 +19,14 @@ interface NotificationItem {
 }
 
 const TYPE_META: Record<string, { icon: React.ReactNode; color: string; bg: string }> = {
-  task_assigned: { icon: <Briefcase className="h-4 w-4" />, color: 'text-blue-600', bg: 'bg-blue-50 border-blue-100' },
+  task_assigned: { icon: <Briefcase className="h-4 w-4" />, color: 'text-indigo-600', bg: 'bg-indigo-50 border-indigo-100' },
   task_due_soon: { icon: <AlertTriangle className="h-4 w-4" />, color: 'text-amber-600', bg: 'bg-amber-50 border-amber-100' },
   task_completed: { icon: <Check className="h-4 w-4" />, color: 'text-teal-600', bg: 'bg-teal-50 border-teal-100' },
   task_overdue: { icon: <AlertTriangle className="h-4 w-4" />, color: 'text-red-600', bg: 'bg-red-50 border-red-100' },
   document_uploaded: { icon: <FileText className="h-4 w-4" />, color: 'text-teal-600', bg: 'bg-teal-50 border-teal-100' },
   query_received: { icon: <MessageSquare className="h-4 w-4" />, color: 'text-indigo-600', bg: 'bg-indigo-50 border-indigo-100' },
-  compliance_due: { icon: <ShieldCheck className="h-4 w-4" />, color: 'text-purple-600', bg: 'bg-purple-50 border-purple-100' },
-  payment_reminder: { icon: <Bell className="h-4 w-4" />, color: 'text-orange-600', bg: 'bg-orange-50 border-orange-100' },
+  compliance_due: { icon: <ShieldCheck className="h-4 w-4" />, color: 'text-indigo-600', bg: 'bg-indigo-50 border-indigo-100' },
+  payment_reminder: { icon: <Bell className="h-4 w-4" />, color: 'text-amber-600', bg: 'bg-amber-50 border-amber-100' },
   team_alert: { icon: <User className="h-4 w-4" />, color: 'text-slate-600', bg: 'bg-slate-50 border-slate-100' },
   system_alert: { icon: <Bell className="h-4 w-4" />, color: 'text-slate-600', bg: 'bg-slate-50 border-slate-100' },
   other: { icon: <Bell className="h-4 w-4" />, color: 'text-slate-600', bg: 'bg-slate-50 border-slate-100' },
@@ -70,11 +70,11 @@ export default function NotificationList({ items: initial }: { items: Notificati
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Button variant={filter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setFilter('all')}>All</Button>
-          <Button variant={filter === 'unread' ? 'default' : 'outline'} size="sm" onClick={() => setFilter('unread')}>
-            Unread {unreadCount > 0 && <span className="ml-1 text-xs">({unreadCount})</span>}
-          </Button>
+        <div className="tff-tabs">
+          <button type="button" className="tff-tab" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+          <button type="button" className="tff-tab" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>
+            Unread {unreadCount > 0 && <span className="text-xs text-slate-500">{unreadCount}</span>}
+          </button>
         </div>
         {unreadCount > 0 && (
           <Button variant="ghost" size="sm" onClick={markAll} disabled={pending}>

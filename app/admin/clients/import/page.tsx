@@ -40,7 +40,7 @@ export default async function ClientImportPage() {
       <ClientImportForm />
 
       <div className="max-w-5xl">
-        <h2 className="text-lg font-semibold mb-4">Recent imports</h2>
+        <h2 className="tff-section-title mb-3">Recent imports</h2>
         {batches.length === 0 ? (
           <EmptyState
             title="No imports yet"
@@ -51,7 +51,7 @@ export default async function ClientImportPage() {
           <div className="tff-card overflow-hidden">
             <Table>
               <TableHeader>
-                <TableRow className="hover:bg-slate-50/50">
+                <TableRow className="hover:bg-[#F8FBFB]">
                   <TableHead>Date</TableHead>
                   <TableHead>File</TableHead>
                   <TableHead>By</TableHead>

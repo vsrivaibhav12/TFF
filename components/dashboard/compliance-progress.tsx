@@ -1,15 +1,12 @@
+import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ServiceTile } from '@/components/ui/service-tile';
 import { cn } from '@/lib/utils';
 import { periodLabel, shiftMonth, type ProgressRow, type ProgressView } from '@/lib/services/compliance-progress';
 
 function tier(pct: number) {
   return pct >= 90 ? 'tff-pill-good' : pct >= 75 ? 'tff-pill-warn' : 'tff-pill-bad';
-}
-
-function short(name: string) {
-  const m = name.match(/[A-Z0-9]+/g);
-  return (m ? m.join('') : name).slice(0, 3).toUpperCase();
 }
 
 /** Completion of each filing for a month or fiscal quarter, as figures and a tiered percentage chip. */
@@ -45,14 +42,14 @@ export function ComplianceProgress({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-[10px] border border-[#E8EAEE] bg-slate-50 p-0.5 text-[13px]">
+          <div className="tff-tabs">
             {(['month', 'quarter'] as const).map((v) => (
               <Link
                 key={v}
                 href={href(v, monthKey)}
                 scroll={false}
                 aria-current={view === v ? 'true' : undefined}
-                className={cn('rounded-lg px-2.5 py-1', view === v ? 'bg-white font-medium text-slate-900 shadow-card' : 'text-slate-600 hover:text-slate-900')}
+                className="tff-tab"
               >
                 {v === 'month' ? 'Month' : 'Quarter'}
               </Link>
@@ -69,14 +66,14 @@ export function ComplianceProgress({
       ) : (
         <ul>
           {rows.map((r) => (
-            <li key={r.rule_code} className="flex items-center gap-3 px-5 py-3 border-b border-[#E8EAEE] last:border-0 hover:bg-slate-50/70">
-              <span className="h-[34px] w-[34px] shrink-0 rounded-[10px] bg-[#E6F6F3] text-[#0B6B62] text-xs font-semibold flex items-center justify-center">{short(r.rule_name)}</span>
+            <li key={r.rule_code} className="flex items-center gap-3 tff-row px-5 py-3">
+              <ServiceTile name={r.rule_name} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-slate-900">{r.rule_name}</div>
                 <div className="text-xs text-slate-500 tabular-nums">{r.completed} of {r.total} done</div>
               </div>
               {r.inProgress > 0 && <span className="tff-pill tff-pill-mute hidden sm:inline-flex">{r.inProgress} in progress</span>}
-              {r.overdue > 0 && <span className="tff-pill tff-pill-bad">{r.overdue} overdue</span>}
+              {r.overdue > 0 && <Pill tone="bad">{r.overdue} overdue</Pill>}
               <span className={cn('tff-pill min-w-[3.5rem] justify-center', tier(r.pct))}>{r.pct}%</span>
             </li>
           ))}

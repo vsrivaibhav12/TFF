@@ -55,7 +55,7 @@ export default async function PayrollYearPage({ params, searchParams }: { params
       ) : (
         <div className="tff-card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-slate-200 bg-slate-50/50 text-left">
+            <thead><tr className="border-b border-[#E8EAEE] text-left">
               <th className="px-4 py-3 font-medium text-slate-700">Month</th>
               <th className="px-4 py-3 text-right font-medium text-slate-700">Monthly pay</th>
               <th className="px-4 py-3 text-right font-medium text-slate-700">Deductions</th>
@@ -66,7 +66,7 @@ export default async function PayrollYearPage({ params, searchParams }: { params
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {sum.months.map((m) => (
-                <tr key={m.month} className="hover:bg-slate-50/50">
+                <tr key={m.month} className="hover:bg-[#F8FBFB]">
                   <td className="px-4 py-3 font-medium text-slate-900"><Link href={`/admin/payroll/${person.id}?month=${m.month}`} className="hover:text-teal-700">{monthLabel(m.month)}</Link></td>
                   <td className="px-4 py-3 text-right tabular-nums text-slate-500">{formatCurrencyINR(m.gross)}</td>
                   <td className="px-4 py-3 text-right tabular-nums text-red-600">{m.deductions > 0 ? formatCurrencyINR(m.deductions) : ''}</td>

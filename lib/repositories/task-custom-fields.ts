@@ -59,15 +59,6 @@ export async function listDefinitionsForSubService(subServiceId: string): Promis
   return [...(serviceDefs ?? []), ...(subDefs ?? [])].sort((a, b) => a.display_order - b.display_order);
 }
 
-export async function listAllDefinitions(): Promise<CustomFieldDefinition[]> {
-  const sb = createClient();
-  const { data } = await sb
-    .from('task_custom_field_definitions')
-    .select('id, service_id, sub_service_id, field_key, display_label, field_type, options_json, is_required, display_order')
-    .order('display_order', { ascending: true });
-  return (data ?? []) as CustomFieldDefinition[];
-}
-
 export async function listValuesForTask(taskId: string): Promise<CustomFieldValue[]> {
   const sb = createClient();
   const { data } = await sb

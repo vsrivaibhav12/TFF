@@ -9,7 +9,7 @@ function bill(o: Partial<BillItem>): BillItem {
     ledgerGuid: 'l1', reference: 'B1', clientId: 'c1', clientName: 'Alpha', groupName: 'G1', status: 'open', billDate: '2026-01-01', dueDate: '2026-01-31',
     originalAmount: 1000, openAmount: 1000, paidInTally: 0, partlyPaid: false, daysOverdue: 0, bucket: 'not_due', stage: 'sent', tag: 'none', extraPaid: 0,
     claimedPending: 0, assignedTo: null, assigneeName: null, sentOn: null, nextFollowUpDate: null, followUpState: 'none', promiseDate: null, promiseAmount: null,
-    promiseMissed: false, ...o,
+    promiseMissed: false, isNew: false, ...o,
   };
 }
 
@@ -51,6 +51,11 @@ describe('applyFilters', () => {
   it('filters to my bills', () => assert.deepEqual(applyFilters(items, { ...base, assignee: 'me' }, 'u1').map((i) => i.reference), ['A', 'D']));
   it('filters to unassigned bills', () => assert.deepEqual(applyFilters(items, { ...base, assignee: 'none' }, 'u1').map((i) => i.reference), ['C']));
   it('filters to a named person', () => assert.deepEqual(applyFilters(items, { ...base, assignee: 'u2' }, 'u1').map((i) => i.reference), ['B']));
+  it('new keeps only what the latest sync brought in, and survives the URL', () => {
+    assert.equal(parseListQuery({ new: '1' }).fresh, true);
+    assert.equal(listQueryToParams({ ...base, fresh: true }).get('new'), '1');
+    assert.deepEqual(applyFilters(items.map((i, n) => ({ ...i, isNew: n === 1 })), { ...base, fresh: true }, 'u1').map((i) => i.reference), [items[1].reference]);
+  });
   it('attention keeps follow-ups due and missed promises', () => assert.deepEqual(applyFilters(items, { ...base, attention: true }, 'u1').map((i) => i.reference), ['A', 'D']));
   it('minimum amount applies to the open amount', () => assert.deepEqual(applyFilters(items, { ...base, min: 800 }, 'u1').map((i) => i.reference), ['B', 'C']));
   it('group filter treats a missing group as No group', () => assert.deepEqual(applyFilters(items, { ...base, group: 'No group' }, 'u1').map((i) => i.reference), ['C']));

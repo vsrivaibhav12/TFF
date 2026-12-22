@@ -121,7 +121,7 @@ export default async function ServiceWiseReportPage({ searchParams }: { searchPa
               <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-slate-900">{svc.serviceName}</div>
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                     <TableHead>Sub-service</TableHead>
                     <TableHead className="text-right">Clients</TableHead>
                     <TableHead className="text-right">Tasks done</TableHead>

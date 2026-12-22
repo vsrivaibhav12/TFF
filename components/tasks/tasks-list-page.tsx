@@ -157,7 +157,6 @@ export default async function TasksListPage({
               <NewTaskDialog
                 team={team ?? []}
                 allSubServices={subServices ?? []}
-                mode={variant}
                 currentUserId={me.id}
                 {...(isAdminView ? { triggerLabel: 'New task', triggerVariant: 'default' as const } : {})}
               />
@@ -183,7 +182,7 @@ export default async function TasksListPage({
         row={
           <>
             <TaskSearchBox />
-            <TaskQuickFilters meId={me.id} todayIso={todayIso} weekEndIso={addDaysIso(7)} yesterdayIso={addDaysIso(-1)} />
+            <TaskQuickFilters meId={me.id} />
             <SavedViewsMenu views={savedViews} currentUserId={me.id} isAdmin={me.role === 'admin'} />
           </>
         }

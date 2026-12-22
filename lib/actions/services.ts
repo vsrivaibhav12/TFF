@@ -6,29 +6,6 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { chunkArray } from '@/lib/supabase/fetch-all';
 
-export async function linkSubServiceAction(input: { client_id: string; sub_service_id: string }): Promise<ActionResult<void>> {
-  try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'services.assign');
-    const sb = createClient();
-    const { data: existing } = await sb
-      .from('client_sub_services')
-      .select('id')
-      .eq('client_id', input.client_id)
-      .eq('sub_service_id', input.sub_service_id)
-      .maybeSingle();
-    if (existing) return fail('Already linked', 'DUPLICATE');
-    const { error } = await sb.from('client_sub_services').insert({ ...input, is_active: true });
-    if (error) return fail(error.message, 'DB');
-    revalidatePath(`/admin/clients/${input.client_id}`);
-    revalidatePath(`/team/clients/${input.client_id}`);
-    revalidatePath(`/admin/services/sub-services/${input.sub_service_id}/clients`);
-    return ok(undefined);
-  } catch (e: any) {
-    return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
-  }
-}
-
 export async function unlinkSubServiceAction(input: { id: string; client_id: string }): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin', 'team']);

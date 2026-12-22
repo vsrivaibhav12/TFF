@@ -20,10 +20,6 @@ export function ExpandableCell({ children, className, maxLines = 1, ...props }: 
 
     // Check if the content is overflowing
     const checkTruncation = () => {
-      // Temporarily remove line-clamp to get full scroll height
-      const previousMaxHeight = el.style.maxHeight;
-      const previousWebkitLineClamp = el.style.webkitLineClamp;
-      
       // A safe heuristic for 1 line: if scrollWidth > clientWidth
       // For multi-line: if scrollHeight > clientHeight
       let truncated = false;

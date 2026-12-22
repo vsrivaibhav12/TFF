@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { cache } from 'react';
-import { requireRole, type AppUser } from '@/lib/auth/require-role';
-import { type Capability, denialMessage } from '@/lib/auth/capabilities';
+import { type AppUser } from '@/lib/auth/require-role';
+import { type Capability } from '@/lib/auth/capabilities';
 import { listEffectiveCapabilities } from '@/lib/repositories/staff-capabilities';
 
 /**
@@ -31,52 +31,4 @@ export async function hasCapabilities(
 
   const effective = await getCachedCapabilities(user.id);
   return new Set(wanted.filter((cap) => effective.has(cap)));
-}
-
-/**
- * Returns true if the user has at least one of the requested capabilities.
- */
-export async function hasAnyCapability(
-  user: AppUser,
-  capabilities: Capability | Capability[]
-): Promise<boolean> {
-  const caps = await hasCapabilities(user, capabilities);
-  return caps.size > 0;
-}
-
-/**
- * Throws if the user lacks at least one of the requested capabilities.
- */
-export async function requireCapabilities(
-  user: AppUser,
-  capabilities: Capability | Capability[]
-): Promise<void> {
-  const ok = await hasAnyCapability(user, capabilities);
-  if (!ok) {
-    const { ServiceError } = await import('@/lib/actions/result');
-    throw new ServiceError(denialMessage(capabilities), 'NO_CAPABILITY');
-  }
-}
-
-/**
- * Convenience helper that loads the current user and their cached capabilities.
- * Useful in server components that need to check several caps.
- */
-export async function getCurrentUserWithCapabilities(): Promise<{
-  user: AppUser;
-  hasCapability: (cap: Capability) => Promise<boolean>;
-}> {
-  const user = await requireRole(['admin', 'team']);
-  if (user.role === 'admin') {
-    return {
-      user,
-      hasCapability: async () => true,
-    };
-  }
-
-  const effective = await getCachedCapabilities(user.id);
-  return {
-    user,
-    hasCapability: async (cap: Capability) => effective.has(cap),
-  };
 }

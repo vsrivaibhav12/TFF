@@ -2,6 +2,7 @@ import { ServiceError } from '@/lib/actions/result';
 import type * as Repo from '@/lib/repositories/billing';
 import { CHANNELS, validateAttempt } from '@/lib/services/collections-cases';
 import { daysBetween } from '@/lib/services/collections-math';
+import { quickNextFollowUp, weekAfter } from '@/lib/services/billing-followup';
 import { reconcileClaims, validateClaim, type BillFacts, type ClaimFact } from '@/lib/services/billing-claims';
 
 // Logging what happens to a bill: sent, follow-ups, promises, payments received (in parts), acknowledgements.
@@ -20,14 +21,22 @@ export interface BillingDeps {
   repo: typeof Repo;
   /** Today in IST, YYYY-MM-DD. Injected so tests are stable. */
   today: () => string;
+  /** The current time, for the undo window. */
+  now?: () => Date;
 }
+
+export type QuickKind = 'sent' | 'followed_up';
+export interface QuickResult { nextFollowUpDate: string; assignedToMe: boolean }
+
+/** How long a one-click update can be undone. */
+const UNDO_MS = 10 * 60_000;
 
 export interface Actor { id: string }
 interface BillKey { ledgerGuid: string; reference: string }
 
 const isDate = (v: string | null | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function makeBillingService({ repo, today }: BillingDeps) {
+export function makeBillingService({ repo, today, now = () => new Date() }: BillingDeps) {
   async function openBillOrThrow(key: BillKey): Promise<BillRow> {
     const b = await repo.getBill(key.ledgerGuid, key.reference);
     if (!b) throw new ServiceError('Bill not found', 'NOT_FOUND');
@@ -43,7 +52,12 @@ export function makeBillingService({ repo, today }: BillingDeps) {
     if (!CHANNELS.some((c) => c.value === input.channel)) throw new ServiceError('Choose how it was sent', 'VALIDATION');
     if (input.note.length > 1000) throw new ServiceError('Keep the note under 1,000 characters', 'VALIDATION');
 
-    await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, { sentOn: input.sentOn });
+    // Sending a bill plans the first chase a week later, unless one is already planned.
+    const planned = (await repo.getTracking(b.ledgerGuid, b.reference))?.nextFollowUpDate;
+    const chase = weekAfter(input.sentOn);
+    await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, {
+      sentOn: input.sentOn, ...(planned ? {} : { nextFollowUpDate: daysBetween(today(), chase) < 0 ? today() : chase }),
+    });
     await repo.insertEvent({
       ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: 'sent', occurredOn: input.sentOn,
       performedBy: actor.id, channel: input.channel, outcome: null, note: input.note.trim() || null, promiseDate: null, promiseAmount: null, claimId: null, data: {},
@@ -72,6 +86,67 @@ export function makeBillingService({ repo, today }: BillingDeps) {
       promiseDate: input.outcome === 'promised' ? input.promiseDate : null, promiseAmount: input.outcome === 'promised' ? input.promiseAmount : null, claimId: null, data: {},
     });
   }
+
+  /** One click: log the bill as sent, or as followed up, today. Plans the next follow-up and takes an unassigned bill. */
+  async function quickUpdate(actor: Actor, input: BillKey & { kind: QuickKind }): Promise<QuickResult> {
+    const b = await openBillOrThrow(input);
+    const before = await repo.getTracking(b.ledgerGuid, b.reference);
+    const day = today();
+    const sent = input.kind === 'sent';
+    if ((sent ? before?.sentOn : before?.lastFollowUpOn) === day) {
+      throw new ServiceError(sent ? 'This bill is already logged as sent today' : 'A follow-up is already logged today', 'ALREADY_LOGGED');
+    }
+    const nextFollowUpDate = quickNextFollowUp(day, before);
+    // Reminders go to the assignee, so a bill nobody holds goes to the person working on it, if they may hold it.
+    const assignedToMe = !before?.assignedTo && (await repo.listEligibleAssignees(b.clientId)).some((e) => e.userId === actor.id);
+
+    await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, {
+      nextFollowUpDate, ...(sent ? { sentOn: day } : { lastFollowUpOn: day }), ...(assignedToMe ? { assignedTo: actor.id } : {}),
+    });
+    await repo.insertEvent({
+      ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: sent ? 'sent' : 'follow_up', occurredOn: day,
+      performedBy: actor.id, channel: sent ? 'whatsapp' : 'other', outcome: sent ? null : 'other', note: null, promiseDate: null, promiseAmount: null, claimId: null,
+      data: {
+        quick: input.kind, nextFollowUpDate, assignedToMe,
+        before: { sentOn: before?.sentOn ?? null, lastFollowUpOn: before?.lastFollowUpOn ?? null, nextFollowUpDate: before?.nextFollowUpDate ?? null, assignedTo: before?.assignedTo ?? null },
+      },
+    });
+    return { nextFollowUpDate, assignedToMe };
+  }
+
+  /** Take back your own one-click update, if nothing has happened on the bill since. The history keeps both. */
+  async function undoQuick(actor: Actor, input: BillKey): Promise<void> {
+    const b = await openBillOrThrow(input);
+    const [last] = await repo.listBillEvents(b.ledgerGuid, b.reference, 1);
+    const data = (last?.data ?? {}) as { quick?: QuickKind; before?: { sentOn: string | null; lastFollowUpOn: string | null; nextFollowUpDate: string | null; assignedTo: string | null } };
+    if (!last || !data.quick || !data.before || last.performedBy !== actor.id || now().getTime() - Date.parse(last.createdAt) > UNDO_MS) {
+      throw new ServiceError('This can no longer be undone. Open the bill to correct it', 'CANNOT_UNDO');
+    }
+    const { sentOn, lastFollowUpOn, nextFollowUpDate, assignedTo } = data.before;
+    await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, { sentOn, lastFollowUpOn, nextFollowUpDate, assignedTo });
+    await repo.insertEvent({
+      ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: 'note', occurredOn: today(),
+      performedBy: actor.id, channel: null, outcome: null, note: null, promiseDate: null, promiseAmount: null, claimId: null, data: { undo: data.quick },
+    });
+  }
+
+  /** Run a one-click step over many bills, a few at a time. One bill failing never stops the rest. */
+  async function overBills(bills: BillKey[], step: (b: BillKey) => Promise<unknown>) {
+    const todo = [...new Map(bills.map((b) => [`${b.ledgerGuid}~${b.reference}`, b])).values()];
+    const done: BillKey[] = []; let skipped = 0; let failed = 0;
+    for (let i = 0; i < todo.length; i += 5) {
+      const part = todo.slice(i, i + 5);
+      const results = await Promise.allSettled(part.map(step));
+      results.forEach((r, n) => {
+        if (r.status === 'fulfilled') done.push({ ledgerGuid: part[n].ledgerGuid, reference: part[n].reference });
+        else if (r.reason instanceof ServiceError && r.reason.code === 'ALREADY_LOGGED') skipped += 1;
+        else failed += 1;
+      });
+    }
+    return { done, skipped, failed };
+  }
+  const quickUpdateMany = (actor: Actor, bills: BillKey[], kind: QuickKind) => overBills(bills, (b) => quickUpdate(actor, { ledgerGuid: b.ledgerGuid, reference: b.reference, kind }));
+  const undoQuickMany = async (actor: Actor, bills: BillKey[]) => ({ undone: (await overBills(bills, (b) => undoQuick(actor, b))).done.length });
 
   /** Record a payment someone says was received. A bill can have several (part payments). Tally confirms it at sync. */
   async function recordClaim(actor: Actor, input: BillKey & { amount: number; paidOn: string; mode: string; referenceNo: string | null; note: string }): Promise<string> {
@@ -158,7 +233,5 @@ export function makeBillingService({ repo, today }: BillingDeps) {
     });
   }
 
-  return { logSent, logFollowUp, recordClaim, voidClaim, acknowledge, assign, addNote };
+  return { logSent, logFollowUp, quickUpdate, undoQuick, quickUpdateMany, undoQuickMany, recordClaim, voidClaim, acknowledge, assign, addNote };
 }
-
-export type BillingService = ReturnType<typeof makeBillingService>;

@@ -46,7 +46,6 @@ export default function ClientTeamManager({
   }
 
   const activeAssignments = assignments.filter((a) => !a.assigned_to);
-  const pastAssignments = assignments.filter((a) => a.assigned_to);
 
   return (
     <div className="space-y-6 max-w-4xl">

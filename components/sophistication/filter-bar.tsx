@@ -86,7 +86,7 @@ export default function FilterBar({ selects = [], inputs = [] }: FilterBarProps)
           placeholder={i.placeholder}
           value={values[i.key] || ''}
           onChange={(e) => update(i.key, e.target.value, i.type === 'date')}
-          className="w-40 h-9 text-xs"
+          className={i.type === 'date' ? 'h-9 w-40 text-xs' : 'h-9 w-64 max-w-full text-xs'}
         />
       ))}
       {hasFilters && (

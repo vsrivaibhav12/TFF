@@ -33,7 +33,7 @@ export default async function AdminApprovalsPage() {
 
       {/* Leave approvals */}
       <div className="space-y-3">
-        <h2 className="text-base font-semibold flex items-center gap-2">
+        <h2 className="tff-section-title flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-teal-600" /> Leave requests ({pendingLeaveAll.length})
         </h2>
         {pendingLeaveAll.length === 0 ? (
@@ -80,7 +80,7 @@ export default async function AdminApprovalsPage() {
 
       {/* Permission approvals */}
       <div className="space-y-3">
-        <h2 className="text-base font-semibold flex items-center gap-2">
+        <h2 className="tff-section-title flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-teal-600" /> Permission / OD requests ({pendingPermissionAll.length})
         </h2>
         {pendingPermissionAll.length === 0 ? (

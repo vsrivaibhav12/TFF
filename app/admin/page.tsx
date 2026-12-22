@@ -15,7 +15,12 @@ import {
   ShieldCheck,
   LogIn } from 'lucide-react';
 import { todayIST } from '@/lib/utils';
+import { Pill } from '@/components/ui/pill';
+import { HomeHero } from '@/components/dashboard/home-hero';
 import { StatCard } from '@/components/ui/stat-card';
+import { MyDay } from '@/components/dashboard/my-day';
+import { buildMyDay } from '@/lib/services/my-day';
+import { listTasks } from '@/lib/repositories/tasks';
 import { PriorityList } from '@/components/dashboard/priority-list';
 import { AdminQuickActions } from '@/components/dashboard/admin-quick-actions';
 import { NeedsAttentionHub, type AttentionItem } from '@/components/dashboard/needs-attention-hub';
@@ -23,18 +28,18 @@ import { ComplianceProgress } from '@/components/dashboard/compliance-progress';
 import { isMonthKey, monthKeyOf, periodBounds, summariseProgress, tasksToProgressEvents, upcomingFilings, type ProgressView } from '@/lib/services/compliance-progress';
 
 export default async function AdminDashboard({ searchParams }: { searchParams?: { cview?: string; cmonth?: string } }) {
-  await requireRole('admin');
+  const me = await requireRole('admin');
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Suspense fallback={<DashboardSkeleton />}>
-        <DashboardBody cview={searchParams?.cview} cmonth={searchParams?.cmonth} />
+        <DashboardBody meId={me.id} cview={searchParams?.cview} cmonth={searchParams?.cmonth} />
       </Suspense>
     </div>
   );
 }
 
-async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: string }) {
+async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: string; cmonth?: string }) {
   const currentMonthKey = monthKeyOf(todayIST());
   const view: ProgressView = cview === 'quarter' ? 'quarter' : 'month';
   const monthKey = isMonthKey(cmonth) ? cmonth : currentMonthKey;
@@ -42,10 +47,6 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
 
   const [
     {
-      activeClients,
-      openTasks,
-      overdueTasks,
-      activeEngagements,
       recentTasks,
       attentionTasks,
       pendingApprovals,
@@ -55,12 +56,14 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
     complianceTasks,
     home,
     billing,
+    myTasks,
   ] = await Promise.all([
     getAdminDashboardData(),
     listExpiringDsc(90),
     listComplianceTasks(bounds.from < todayIST() ? bounds.from : todayIST(), bounds.to > addDaysIso(todayIST(), 14) ? bounds.to : addDaysIso(todayIST(), 14)),
     getAdminHome(),
     getBillingHeadline(),
+    listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
   ]);
 
   const inPeriod = complianceTasks.filter((t) => t.due_date >= bounds.from && t.due_date <= bounds.to);
@@ -103,16 +106,9 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
       color: 'red' as AttentionItem['color'],
       href: `/admin/tasks/${t.id}`,
     })),
-    ...(pendingApprovals.total > 0 ? [{
-      id: 'approvals',
-      type: 'approval' as const,
-      title: 'Pending approvals',
-      client: 'Team',
-      reason: `${pendingApprovals.total} waiting`,
-      color: 'teal' as AttentionItem['color'],
-      href: '/admin/approvals',
-    }] : []),
   ].slice(0, 5);
+
+  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';
@@ -120,21 +116,21 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
   const stuckCount = (attentionTasks ?? []).filter((t: any) => t.is_stuck).length;
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-2xl border border-[#E8EAEE] bg-gradient-to-br from-[#ECFDF9] to-[#F1F5FF] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight text-slate-900">{greeting}. Here is your day.</h2>
-          <p className="text-xs text-slate-600">{dateLabel}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/admin/tasks?due_to=${addDaysIso(home.todayIso, -1)}`} className="tff-pill tff-pill-bad tff-pill-dot">{home.overdue} overdue</Link>
-          <Link href={`/admin/tasks?due_from=${home.todayIso}&due_to=${addDaysIso(home.todayIso, 7)}`} className="tff-pill tff-pill-warn tff-pill-dot">{home.dueThisWeek} due this week</Link>
-          {stuckCount > 0 && <Link href="/admin/tasks?is_stuck=true" className="tff-pill tff-pill-info tff-pill-dot">{stuckCount} stuck</Link>}
-        </div>
-        <AdminQuickActions />
-      </div>
+    <div className="space-y-4">
+      <HomeHero
+        greeting={greeting}
+        dateLabel={dateLabel}
+        actions={<AdminQuickActions />}
+        counts={
+          <>
+            <Link href={`/admin/tasks?due_to=${addDaysIso(home.todayIso, -1)}`}><Pill tone="bad">{home.overdue} overdue</Pill></Link>
+            <Link href={`/admin/tasks?due_from=${home.todayIso}&due_to=${addDaysIso(home.todayIso, 7)}`}><Pill tone="warn">{home.dueThisWeek} due this week</Pill></Link>
+            {stuckCount > 0 && <Link href="/admin/tasks?is_stuck=true"><Pill tone="info">{stuckCount} stuck</Pill></Link>}
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <StatCard
           label="Due this week"
           value={home.dueThisWeek}
@@ -167,7 +163,9 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <MyDay day={day} base="/admin" canManageBills />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-7">
           <ComplianceProgress
             rows={progressRows}
@@ -183,16 +181,16 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-        <div className="lg:col-span-7 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-7 space-y-4">
           <NeedsAttentionHub items={attentionItems} />
-          <PriorityList tasks={recentTasks} href="/admin/tasks" />
+          <PriorityList title="Next due across the firm" tasks={recentTasks} href="/admin/tasks" />
         </div>
-        <div className="lg:col-span-5 space-y-3">
+        <div className="lg:col-span-5 space-y-4">
           <WorkloadBars rows={home.workload} tasksHref="/admin/tasks" />
           {dscSegments.length > 0 && (
             <Link href="/admin/dsc" className="tff-card p-4 flex items-center gap-3 hover:-translate-y-0.5 transition-all">
-              <span className="h-9 w-9 rounded-[10px] bg-amber-50 text-amber-600 flex items-center justify-center"><ShieldCheck className="h-4 w-4" /></span>
+              <span className="tff-icon bg-[#FDF3DC] text-[#A16207]"><ShieldCheck /></span>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-slate-900">DSC expiry</div>
                 <div className="text-xs text-slate-500">Next 90 days</div>
@@ -213,7 +211,7 @@ async function DashboardBody({ cview, cmonth }: { cview?: string; cmonth?: strin
 function DashboardSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="tff-card h-[74px] bg-slate-50" />
         ))}

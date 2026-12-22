@@ -64,7 +64,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     return id;
   }
 
-  async function ingestSnapshot(actor: Actor, input: TallySnapshot, source: 'upload' | 'live', opts: { confirmedCompany?: string } = {}) {
+  async function ingestSnapshot(actor: Actor, input: TallySnapshot, source: 'upload' | 'live' | 'scheduled', opts: { confirmedCompany?: string } = {}) {
     assertSuperAdmin(actor);
     const parsed = tallySnapshotSchema.safeParse(input);
     if (!parsed.success) throw new ServiceError(parsed.error.errors[0]?.message ?? 'Invalid snapshot', 'VALIDATION');
@@ -136,11 +136,11 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     let billsStored = 0, billsSkipped = 0, billsCleared = 0;
     let billsDeleteSkippedReason: string | undefined;
     if (snapshot.bills) {
-      const rows: Array<{ ledger_guid: string; reference: string; bill_date: string; due_date: string; is_advance: boolean; amount: number; last_seen_at: string }> = [];
+      const rows: Array<{ ledger_guid: string; reference: string; bill_date: string; due_date: string; is_advance: boolean; amount: number; first_seen_at: string; last_seen_at: string }> = [];
       for (const b of snapshot.bills) {
         const guid = guidByName.get(b.ledgerName);
         if (!guid) { billsSkipped += 1; continue; }
-        rows.push({ ledger_guid: guid, reference: b.reference, bill_date: b.billDate, due_date: b.dueDate, is_advance: b.isAdvance, amount: b.amount, last_seen_at: now });
+        rows.push({ ledger_guid: guid, reference: b.reference, bill_date: b.billDate, due_date: b.dueDate, is_advance: b.isAdvance, amount: b.amount, first_seen_at: now, last_seen_at: now });
       }
       await repo.upsertBills(rows);
       billsStored = rows.length;
@@ -166,11 +166,11 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     let invoicesStored = 0, invoicesSkipped = 0;
     let invoicesDeleteSkippedReason: string | undefined;
     if (snapshot.invoices) {
-      const rows: Array<{ guid: string; ledger_guid: string; number: string; invoice_date: string; voucher_type: string; amount: number; last_seen_at: string }> = [];
+      const rows: Array<{ guid: string; ledger_guid: string; number: string; invoice_date: string; voucher_type: string; amount: number; fee: number | null; last_seen_at: string }> = [];
       for (const i of snapshot.invoices) {
         const guid = guidByName.get(i.partyName);
         if (!guid) { invoicesSkipped += 1; continue; }
-        rows.push({ guid: i.guid, ledger_guid: guid, number: i.number, invoice_date: i.date, voucher_type: i.voucherType, amount: i.amount, last_seen_at: now });
+        rows.push({ guid: i.guid, ledger_guid: guid, number: i.number, invoice_date: i.date, voucher_type: i.voucherType, amount: i.amount, fee: i.fee ?? null, last_seen_at: now });
       }
       await repo.upsertInvoices(rows);
       invoicesStored = rows.length;
@@ -353,5 +353,3 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     archiveClients, setNotBilledReason, ignoreLedger, previewAcceptAllNames, acceptAllNames,
   };
 }
-
-export type TallySyncService = ReturnType<typeof makeTallySyncService>;

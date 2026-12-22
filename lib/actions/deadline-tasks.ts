@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { withOlderTasks } from '@/lib/services/older-tasks';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
@@ -12,6 +13,8 @@ import { todayIST } from '@/lib/utils';
 import { buildDeadlinePlan, type PlanClientStatus } from '@/lib/services/deadline-plan';
 import { createDeadlineTasks } from '@/lib/services/deadline-create';
 import { resolveDeadlineDueDate } from '@/lib/services/deadline-due-date';
+import { listPreviousAssignees } from '@/lib/repositories/previous-assignees';
+import type { PreviousAssignee } from '@/lib/services/previous-assignee';
 import {
   createDeadlineRowsRpc,
   getDeadlineOverride,
@@ -45,6 +48,8 @@ export type DeadlinePlanDTO = {
     business_name: string;
     group_name: string | null;
     default_assignee_id: string | null;
+    /** Who had this client's task for the period before. */
+    previous: PreviousAssignee | null;
     status: PlanClientStatus;
     reason?: string;
   }>;
@@ -71,7 +76,7 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
     ]);
     if (!subService) return fail('Service not found', 'NOT_FOUND');
 
-    const clients = await listDeadlineClientsRpc(sb, parsed.data.sub_service_id, parsed.data.period_key);
+    const clients = await withOlderTasks(sb, parsed.data.sub_service_id, parsed.data.period_key, await listDeadlineClientsRpc(sb, parsed.data.sub_service_id, parsed.data.period_key));
     const planned = buildDeadlinePlan({
       subService,
       periodKey: parsed.data.period_key,
@@ -81,6 +86,11 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
     });
     if (!planned.ok) return fail(planned.reason, 'VALIDATION');
     const { plan } = planned;
+    // A suggestion only: a failed lookup must not stop anyone creating tasks.
+    const previous = await listPreviousAssignees(sb, {
+      subServiceId: parsed.data.sub_service_id, periodType: plan.period.type, periodKey: parsed.data.period_key,
+      clientIds: plan.clients.filter((c) => c.status === 'ready').map((c) => c.client_id),
+    }).catch(() => new Map<string, PreviousAssignee>());
 
     return ok({
       period_key: parsed.data.period_key,
@@ -95,6 +105,7 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
         business_name: c.business_name,
         group_name: c.group_name,
         default_assignee_id: c.default_assignee_id,
+        previous: previous.get(c.client_id) ?? null,
         status: c.status,
         reason: c.reason,
       })),
@@ -142,7 +153,7 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
         rules,
         override: override?.due_date ?? null,
         todayIso: todayIST(),
-        listClients: () => listDeadlineClientsRpc(sb, parsed.data.sub_service_id, parsed.data.period_key),
+        listClients: async () => withOlderTasks(sb, parsed.data.sub_service_id, parsed.data.period_key, await listDeadlineClientsRpc(sb, parsed.data.sub_service_id, parsed.data.period_key)),
         createRows: (args) => createDeadlineRowsRpc(sb, args),
       },
       {

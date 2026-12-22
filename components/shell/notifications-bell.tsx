@@ -54,7 +54,7 @@ export default function NotificationsBell() {
         <button
           data-testid="notifications-bell"
           aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+          className="relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-card transition"
         >
           <Bell className="h-4 w-4" />
           {count > 0 && (

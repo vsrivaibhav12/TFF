@@ -63,7 +63,7 @@ export default async function PayrollAttendancePage({ params, searchParams }: { 
           </div>
         }
       />
-      {run && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">This month is finalised. Changes here do not alter the saved payslip. Reopen the month to work it out again.</p>}
+      {run && <p className="tff-note tff-pill-warn">This month is finalised. Changes here do not alter the saved payslip. Reopen the month to work it out again.</p>}
       <p className="text-sm text-slate-600">{flagged === 0 ? 'Nothing needs attention this month.' : `${flagged} day${flagged === 1 ? '' : 's'} need${flagged === 1 ? 's' : ''} attention.`} Only days before today can be corrected.</p>
       <AttendanceFixer userId={person.id} hoursPerDay={hoursPerDay} rows={rows} />
     </div>

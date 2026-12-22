@@ -112,3 +112,52 @@ export async function addBillNoteAction(input: unknown): Promise<ActionResult<vo
     refresh();
   });
 }
+
+/** One click from a list: the bill was sent, or was followed up, today. */
+export async function quickBillUpdateAction(input: unknown): Promise<ActionResult<{ nextFollowUpDate: string; assignedToMe: boolean }>> {
+  const me = await requireRole(['admin', 'team']);
+  await requireCapability(me, 'collections.manage');
+  const schema = z.object({ ...bill, kind: z.enum(['sent', 'followed_up']) });
+  return guarded(async () => {
+    const i = parse(schema, input);
+    const r = await billing.quickUpdate(me, { ledgerGuid: i.ledgerGuid, reference: i.reference, kind: i.kind });
+    refresh();
+    return r;
+  });
+}
+
+export async function undoQuickBillUpdateAction(input: unknown): Promise<ActionResult<void>> {
+  const me = await requireRole(['admin', 'team']);
+  await requireCapability(me, 'collections.manage');
+  const schema = z.object(bill);
+  return guarded(async () => {
+    const i = parse(schema, input);
+    await billing.undoQuick(me, { ledgerGuid: i.ledgerGuid, reference: i.reference });
+    refresh();
+  });
+}
+
+/** The same one-click update for the bills ticked in a list. */
+export async function quickBillsUpdateAction(input: unknown): Promise<ActionResult<{ done: Array<{ ledgerGuid: string; reference: string }>; skipped: number; failed: number }>> {
+  const me = await requireRole(['admin', 'team']);
+  await requireCapability(me, 'collections.manage');
+  const schema = z.object({ bills: z.array(z.object(bill)).min(1).max(50), kind: z.enum(['sent', 'followed_up']) });
+  return guarded(async () => {
+    const i = parse(schema, input);
+    const r = await billing.quickUpdateMany(me, i.bills, i.kind);
+    refresh();
+    return r;
+  });
+}
+
+export async function undoQuickBillsUpdateAction(input: unknown): Promise<ActionResult<{ undone: number }>> {
+  const me = await requireRole(['admin', 'team']);
+  await requireCapability(me, 'collections.manage');
+  const schema = z.object({ bills: z.array(z.object(bill)).min(1).max(50) });
+  return guarded(async () => {
+    const i = parse(schema, input);
+    const r = await billing.undoQuickMany(me, i.bills);
+    refresh();
+    return r;
+  });
+}

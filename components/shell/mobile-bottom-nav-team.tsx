@@ -20,9 +20,9 @@ export default function MobileBottomNavTeam({ nav, role }: MobileBottomNavTeamPr
   const notificationsLink = { href: '/account/notifications', label: 'Notifications', icon: 'bell' as const };
   const allItems = [...nav, notificationsLink];
 
-  // First 3 are main tabs, rest go into More
-  const mainItems = allItems.slice(0, 3);
-  const moreItems = allItems.slice(3);
+  // Home, Tasks, Clients and (where allowed) Billing are one tap away; the rest is under More.
+  const mainItems = ['', '/tasks', '/clients', '/billing'].map((p) => allItems.find((n) => n.href === `/${role}${p}`)).filter((n): n is NavItem => !!n);
+  const moreItems = allItems.filter((n) => !mainItems.includes(n));
 
   const isMoreActive = moreItems.some((t) => pathname.startsWith(t.href));
 
@@ -30,7 +30,7 @@ export default function MobileBottomNavTeam({ nav, role }: MobileBottomNavTeamPr
     <>
       <nav
         data-testid="mobile-bottom-nav-team"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/90 backdrop-blur-lg border-t border-slate-200/60 grid grid-cols-4 pb-[env(safe-area-inset-bottom,0)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/90 backdrop-blur-lg border-t border-slate-200/60 grid auto-cols-fr grid-flow-col pb-[env(safe-area-inset-bottom,0)]"
       >
         {mainItems.map((t) => {
           const Icon = ICONS[t.icon];
@@ -94,12 +94,12 @@ export default function MobileBottomNavTeam({ nav, role }: MobileBottomNavTeamPr
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl shadow-2xl pb-[env(safe-area-inset-bottom,0)]"
+              className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl shadow-2xl max-h-[80vh] overflow-y-auto pb-[env(safe-area-inset-bottom,0)]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
                 <div className="text-sm font-bold text-slate-900">More</div>
-                <button onClick={() => setMoreOpen(false)} className="p-1">
+                <button onClick={() => setMoreOpen(false)} className="p-1" aria-label="Close">
                   <X className="h-5 w-5 text-slate-500" />
                 </button>
               </div>

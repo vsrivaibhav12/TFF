@@ -76,6 +76,8 @@ export interface TaskTemplate {
 export interface Props {
   task: Task;
   activity: Activity[];
+  /** Who did this service for the client in the latest earlier period. */
+  previousPerson?: { name: string; period: string } | null;
   notes: Note[];
   team: TeamMember[];
   steps: import('@/components/tasks/task-steps-panel').Step[];

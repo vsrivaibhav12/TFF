@@ -13,22 +13,6 @@ function readFile(...segments: string[]): string {
   return fs.readFileSync(path.join(ROOT, ...segments), 'utf-8');
 }
 
-function grepFiles(pattern: RegExp, glob: string[]): Array<{ file: string; matches: string[] }> {
-  const results: Array<{ file: string; matches: string[] }> = [];
-  for (const g of glob) {
-    const dir = path.dirname(g);
-    const base = path.basename(g);
-    const dirFiles: string[] = fs.readdirSync(path.join(ROOT, dir)).filter((f: string) => f.endsWith(base.replace('*', '')));
-    for (const file of dirFiles) {
-      const content = readFile(dir, file);
-      const lines = content.split('\n');
-      const matches = lines.filter((l) => pattern.test(l));
-      if (matches.length) results.push({ file: path.join(dir, file), matches });
-    }
-  }
-  return results;
-}
-
 describe('Runtime safety', () => {
   describe('cache() must NOT wrap functions that call createClient()', () => {
     const libFiles = fs.readdirSync(path.join(ROOT, 'lib/repositories'))

@@ -30,7 +30,7 @@ export function TaskLabelPills({ labels, maxVisible = 3, size = 'xs', className 
       {visible.map((l) => (
         <span
           key={l.code}
-          className={cn('inline-flex items-center rounded font-medium border', sizeClasses)}
+          className={cn('inline-block max-w-[5rem] truncate rounded font-medium border', sizeClasses)}
           style={{
             backgroundColor: l.color_hex ? l.color_hex + '18' : '#f4f4f5',
             borderColor: l.color_hex ? l.color_hex + '40' : '#e4e4e7',

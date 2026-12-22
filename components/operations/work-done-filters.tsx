@@ -1,12 +1,10 @@
 'use client';
 
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Search, X } from 'lucide-react';
 
 interface Props {
   clients: Array<{ id: string; business_name: string }>;
@@ -15,121 +13,73 @@ interface Props {
   staff?: Array<{ id: string; full_name: string }>;
 }
 
+const ALL = '__all__';
+/** While a year is being typed the field passes through dates such as 0002-12-01; wait for a real one. */
+const realDate = (v: string) => v === '' || v >= '2000-01-01';
+
+/** Filters for the work done list. A choice applies at once; the search applies after a pause or on Enter. */
 export default function WorkDoneFilters({ clients, tasks, showStaffFilter, staff }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [pending, startTransition] = useTransition();
+  const [pending, start] = useTransition();
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const searchBox = useRef<HTMLInputElement>(null);
 
-  const [from, setFrom] = useState(params.get('from') ?? '');
-  const [to, setTo] = useState(params.get('to') ?? '');
-  const [search, setSearch] = useState(params.get('q') ?? '');
-  const [clientId, setClientId] = useState(params.get('client') ?? '__all__');
-  const [taskId, setTaskId] = useState(params.get('task') ?? '__all__');
-  const [userId, setUserId] = useState(params.get('user') ?? '__all__');
+  const q = params.get('q') ?? '';
+  const urlFrom = params.get('from') ?? '';
+  const urlTo = params.get('to') ?? '';
+  const [from, setFrom] = useState(urlFrom);
+  const [to, setTo] = useState(urlTo);
+  // The address can change from outside (a range tab, Clear, the back button): show what is applied.
+  useEffect(() => setFrom(urlFrom), [urlFrom]);
+  useEffect(() => setTo(urlTo), [urlTo]);
+  useEffect(() => { const el = searchBox.current; if (el && el !== document.activeElement) el.value = q; }, [q]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  function apply() {
+  function set(key: string, value: string) {
+    clearTimeout(timer.current);
     const next = new URLSearchParams(params.toString());
-    if (from) next.set('from', from); else next.delete('from');
-    if (to) next.set('to', to); else next.delete('to');
-    if (search.trim()) next.set('q', search.trim()); else next.delete('q');
-    if (clientId && clientId !== '__all__') next.set('client', clientId); else next.delete('client');
-    if (taskId && taskId !== '__all__') next.set('task', taskId); else next.delete('task');
-    if (userId && userId !== '__all__') next.set('user', userId); else next.delete('user');
-
-    startTransition(() => {
-      router.push(`${pathname}?${next.toString()}`);
-    });
+    // Text still waiting to be applied goes along with any other change.
+    const typed = searchBox.current?.value.trim() ?? '';
+    if (typed) next.set('q', typed); else next.delete('q');
+    if (value && value !== ALL) next.set(key, value); else next.delete(key);
+    if (next.toString() !== params.toString()) start(() => router.push(`${pathname}?${next.toString()}`, { scroll: false }));
   }
+  const applySearch = () => set('q', searchBox.current?.value.trim() ?? '');
 
-  function clear() {
-    setFrom('');
-    setTo('');
-    setSearch('');
-    setClientId('__all__');
-    setTaskId('__all__');
-    setUserId('__all__');
-    startTransition(() => {
-      router.push(pathname);
-    });
-  }
-
-  const clientOptions = [
-    { value: '__all__', label: 'All clients', searchString: 'all clients' },
-    ...clients.map((c) => ({ value: c.id, label: c.business_name, searchString: c.business_name.toLowerCase() })),
-  ];
-
-  const taskOptions = [
-    { value: '__all__', label: 'All tasks', searchString: 'all tasks' },
-    ...tasks.map((t) => {
-      const label = t.sub_services?.name ?? t.title?.split(' — ')[0] ?? 'Untitled task';
-      return { value: t.id, label, searchString: label.toLowerCase() };
-    }),
-  ];
-
-  const staffOptions = [
-    { value: '__all__', label: 'All staff', searchString: 'all staff' },
-    ...(staff ?? []).map((u) => ({ value: u.id, label: u.full_name, searchString: u.full_name.toLowerCase() })),
-  ];
+  const options = (all: string, rows: Array<{ value: string; label: string }>) =>
+    [{ value: ALL, label: all }, ...rows].map((o) => ({ ...o, searchString: o.label.toLowerCase() }));
+  const on = !!(q || params.get('client') || params.get('task') || params.get('user'));
 
   return (
-    <div className="space-y-3 tff-card tff-card-pad">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label className="text-xs">From</Label>
-          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40 h-9" />
+    <div role="search" aria-label="Filter work done" aria-busy={pending} className="tff-card flex flex-wrap items-center gap-2 p-2.5">
+      <Input type="date" aria-label="From" value={from} onChange={(e) => { setFrom(e.target.value); if (realDate(e.target.value)) set('from', e.target.value); }} className="h-9 w-36" />
+      <span className="text-xs text-slate-500">to</span>
+      <Input type="date" aria-label="To" value={to} onChange={(e) => { setTo(e.target.value); if (realDate(e.target.value)) set('to', e.target.value); }} className="h-9 w-36" />
+      {showStaffFilter && (
+        <div className="w-40">
+          <SearchableSelect options={options('All staff', (staff ?? []).map((u) => ({ value: u.id, label: u.full_name })))} value={params.get('user') ?? ALL} onChange={(v) => set('user', v)} placeholder="All staff" searchPlaceholder="Search staff" />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">To</Label>
-          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40 h-9" />
-        </div>
-        <div className="space-y-1 min-w-[180px] flex-1">
-          <Label className="text-xs">Search notes</Label>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search activity notes..."
-              className="pl-8 h-9"
-              onKeyDown={(e) => e.key === 'Enter' && apply()}
-            />
-          </div>
-        </div>
+      )}
+      <div className="w-48">
+        <SearchableSelect options={options('All clients', clients.map((c) => ({ value: c.id, label: c.business_name })))} value={params.get('client') ?? ALL} onChange={(v) => set('client', v)} placeholder="All clients" searchPlaceholder="Search clients" />
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <SearchableSelect
-          options={clientOptions}
-          value={clientId}
-          onChange={setClientId}
-          placeholder="All clients"
-          searchPlaceholder="Search clients..."
-        />
-        <SearchableSelect
-          options={taskOptions}
-          value={taskId}
-          onChange={setTaskId}
-          placeholder="All tasks"
-          searchPlaceholder="Search tasks..."
-        />
-        {showStaffFilter && (
-          <SearchableSelect
-            options={staffOptions}
-            value={userId}
-            onChange={setUserId}
-            placeholder="All staff"
-            searchPlaceholder="Search staff..."
-          />
-        )}
+      <div className="w-44">
+        <SearchableSelect options={options('All tasks', tasks.map((t) => ({ value: t.id, label: t.sub_services?.name ?? t.title?.split(' — ')[0] ?? 'Untitled task' })))} value={params.get('task') ?? ALL} onChange={(v) => set('task', v)} placeholder="All tasks" searchPlaceholder="Search tasks" />
       </div>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={apply} disabled={pending}>
-          Apply filters
-        </Button>
-        <Button size="sm" variant="ghost" onClick={clear} disabled={pending}>
-          <X className="h-3.5 w-3.5 mr-1" /> Clear
-        </Button>
+      <div className="relative min-w-[160px] flex-1">
+        <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Input ref={searchBox} defaultValue={q} placeholder="Search notes" aria-label="Search notes" className="h-9 pl-8"
+          onChange={() => { clearTimeout(timer.current); timer.current = setTimeout(applySearch, 500); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') applySearch(); }} />
       </div>
+      {on && (
+        <button type="button" className="h-9 px-1 text-sm text-slate-500 hover:text-slate-900"
+          onClick={() => { if (searchBox.current) searchBox.current.value = ''; const next = new URLSearchParams(); if (urlFrom) next.set('from', urlFrom); if (urlTo) next.set('to', urlTo); start(() => router.push(`${pathname}?${next.toString()}`, { scroll: false })); }}>
+          Clear filters
+        </button>
+      )}
     </div>
   );
 }

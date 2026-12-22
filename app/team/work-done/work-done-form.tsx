@@ -1,41 +1,34 @@
 'use client';
-import { useState, useTransition, useMemo } from 'react';
+import { useEffect, useState, useTransition, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { addWorkDoneAction } from '@/lib/actions/work-done';
-import { displayTaskName } from '@/lib/utils';
+import { formTimes, minutesBetween, workDoneFormSchema, type WorkDoneForm as WorkDoneFormValues } from '@/lib/validation/work-done-form';
+import { nextStart } from '@/lib/services/work-done-days';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { cn, displayTaskName, todayIST } from '@/lib/utils';
 import { toast } from 'sonner';
 
-const schema = z.object({
-  client_id: z.string().optional(),
-  task_id: z.string().optional(),
-  work_date: z.string(),
-  start_time: z.string().optional(),
-  end_time: z.string().optional(),
-  duration_minutes: z.coerce.number().int().positive(),
-  note: z.string().min(3, 'Please describe what you did'),
-});
-
-export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks: any[] }) {
+/** `start` is where the person's last entry today ended. The end is left empty: a guessed one gets saved by mistake. */
+export default function WorkDoneForm({ clients, tasks, start = '09:00' }: { clients: any[]; tasks: any[]; start?: string }) {
+  const [open, setOpen] = useState(false); // phones only: the form opens on request, so the day's list is not pushed down
+  const router = useRouter();
+  // Log work buttons elsewhere arrive with ?log=1 and expect the form, not a button to open it.
+  const asked = useSearchParams().get('log') === '1';
+  useEffect(() => { if (asked) setOpen(true); }, [asked]);
+  const blank = (from: string) => ({ work_date: todayIST(), start_time: from, end_time: '', duration_minutes: '' as unknown as number, note: '' });
   const [pending, startTransition] = useTransition();
   const [selectedClientId, setSelectedClientId] = useState<string | undefined>();
   const [selectedTaskId, setSelectedTaskId] = useState<string | undefined>();
 
-  const form = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(schema),
-    defaultValues: {
-      work_date: new Date().toISOString().slice(0, 10),
-      start_time: '09:00',
-      end_time: '17:00',
-      duration_minutes: 480,
-      note: '',
-    },
+  const form = useForm<WorkDoneFormValues>({
+    resolver: zodResolver(workDoneFormSchema),
+    defaultValues: blank(start),
   });
 
   const taskClientMap = useMemo(() => {
@@ -66,10 +59,8 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
     const start = form.getValues('start_time');
     const end = form.getValues('end_time');
     if (start && end) {
-      const [sh, sm] = start.split(':').map(Number);
-      const [eh, em] = end.split(':').map(Number);
-      const mins = (eh * 60 + em) - (sh * 60 + sm);
-      if (mins > 0) form.setValue('duration_minutes', mins);
+      const mins = minutesBetween(start, end);
+      if (mins > 0) form.setValue('duration_minutes', mins, { shouldValidate: form.formState.isSubmitted });
     }
   }
 
@@ -93,11 +84,10 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
     }
   }
 
-  async function onSubmit(data: z.infer<typeof schema>) {
+  async function onSubmit(data: WorkDoneFormValues) {
     startTransition(async () => {
       const work_date = data.work_date;
-      const started_at = data.start_time ? `${work_date}T${data.start_time}:00+05:30` : undefined;
-      const ended_at = data.end_time ? `${work_date}T${data.end_time}:00+05:30` : undefined;
+      const { started_at, ended_at } = formTimes(data);
       const r = await addWorkDoneAction({
         client_id: data.client_id,
         task_id: data.task_id,
@@ -111,13 +101,10 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
         toast.success('Work log saved');
         setSelectedClientId(undefined);
         setSelectedTaskId(undefined);
-        form.reset({
-          work_date: new Date().toISOString().slice(0, 10),
-          start_time: '09:00',
-          end_time: '17:00',
-          duration_minutes: 480,
-          note: '',
-        });
+        // The next entry carries on from this one.
+        const saved = { started_at: started_at ?? null, ended_at: ended_at ?? null, duration_minutes: data.duration_minutes };
+        form.reset(blank(work_date === todayIST() && started_at ? nextStart([saved], null) : start));
+        router.refresh();
       } else {
         toast.error(r.error);
       }
@@ -125,7 +112,9 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 tff-card tff-card-pad">
+    <>
+    <Button type="button" className="w-full md:w-auto xl:hidden" variant={open ? 'outline' : 'default'} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? 'Hide the form' : 'Log work'}</Button>
+    <form onSubmit={form.handleSubmit(onSubmit)} className={cn('mt-3 space-y-4 tff-card tff-card-pad xl:mt-0 xl:block', !open && 'hidden')}>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Date</Label>
@@ -134,6 +123,7 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
         <div className="space-y-2">
           <Label>Minutes</Label>
           <Input type="number" {...form.register('duration_minutes')} />
+          {form.formState.errors.duration_minutes && <p role="alert" className="text-xs text-red-600">{form.formState.errors.duration_minutes.message}</p>}
         </div>
       </div>
 
@@ -190,11 +180,13 @@ export default function WorkDoneForm({ clients, tasks }: { clients: any[]; tasks
       <div className="space-y-2">
         <Label>Note</Label>
         <Textarea {...form.register('note')} placeholder="Summarize your work..." />
+        {form.formState.errors.note && <p role="alert" className="text-xs text-red-600">{form.formState.errors.note.message}</p>}
       </div>
 
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? 'Saving...' : 'Log work'}
       </Button>
     </form>
+    </>
   );
 }

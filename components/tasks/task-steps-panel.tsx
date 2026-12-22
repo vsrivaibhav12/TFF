@@ -23,7 +23,6 @@ export default function TaskStepsPanel({
   taskId,
   initial,
   editable = true,
-  allowAddStep = true,
   enforceSequence = false,
   status,
   currentUserName,
@@ -31,14 +30,13 @@ export default function TaskStepsPanel({
   taskId: string;
   initial: Step[];
   editable?: boolean;
-  allowAddStep?: boolean;
   enforceSequence?: boolean;
   status?: string;
   currentUserName?: string;
 }) {
   const [steps, setSteps] = useState<Step[]>(initial);
   const [showHelp, setShowHelp] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const isClosed = status === 'completed' || status === 'cancelled';
   const canEdit = editable && !isClosed;

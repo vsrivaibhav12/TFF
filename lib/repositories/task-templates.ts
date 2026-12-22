@@ -15,18 +15,6 @@ export async function listTaskTemplates(subServiceId?: string) {
   return data ?? [];
 }
 
-export async function getTaskTemplate(id: string) {
-  const sb = createClient();
-  const { data, error } = await sb
-    .from('task_templates')
-    .select('*')
-    .eq('id', id)
-    .eq('is_deleted', false)
-    .single();
-  if (error) throw error;
-  return data;
-}
-
 export async function listTaskTemplateSteps(taskTemplateId: string) {
   const sb = createClient();
   const { data, error } = await sb
@@ -37,10 +25,4 @@ export async function listTaskTemplateSteps(taskTemplateId: string) {
     .order('step_order', { ascending: true });
   if (error) throw error;
   return data ?? [];
-}
-
-export async function getTaskTemplateWithSteps(id: string) {
-  const template = await getTaskTemplate(id);
-  const steps = await listTaskTemplateSteps(id);
-  return { template, steps };
 }

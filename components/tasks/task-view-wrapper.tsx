@@ -29,8 +29,9 @@ export function TaskViewWrapper({ tasks, hrefPrefix, children }: TaskViewWrapper
   const [view, setView] = useState<'list' | 'board'>('list');
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-end">
+    <div className="relative space-y-3">
+      {/* On wide screens the switch shares the row with the table's own controls. */}
+      <div className={cn('flex items-center', view === 'list' && 'md:absolute md:left-0 md:top-0')}>
         <div className="flex items-center bg-slate-100 rounded-lg p-0.5">
           <button
             onClick={() => setView('list')}

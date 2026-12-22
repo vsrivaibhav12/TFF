@@ -94,7 +94,7 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
                         {r.users_profile?.full_name ?? '—'}
                       </div>
                     </TableCell>
-                    <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
                     <TableCell className="text-slate-700 tabular-nums">
                       <div className="flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5 text-slate-500" />
@@ -129,7 +129,7 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
           <div className="tff-card overflow-hidden">
             <Table>
               <TableHeader>
-                <TableRow className="hover:bg-slate-50/50">
+                <TableRow className="hover:bg-[#F8FBFB]">
                   <TableHead>Team member</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead className="text-center">Status</TableHead>
@@ -147,9 +147,10 @@ export default async function AdminLeavePage({ searchParams }: { searchParams: {
                         {r.users_profile?.full_name ?? '—'}
                       </div>
                     </TableCell>
-                    <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
                     <TableCell className="text-center">
                       <Badge
+                        className="capitalize"
                         variant={
                           r.status === 'approved'
                             ? 'success'

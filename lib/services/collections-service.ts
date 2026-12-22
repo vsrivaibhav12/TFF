@@ -105,5 +105,3 @@ export function makeCollectionsService({ repo, audit }: CollectionsDeps) {
 
   return { openCase, logAttempt, assignCase, closeCase, closePaidCases };
 }
-
-export type CollectionsService = ReturnType<typeof makeCollectionsService>;

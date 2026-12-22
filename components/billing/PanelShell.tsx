@@ -18,7 +18,7 @@ export function PanelShell({ closeHref, title, subtitle, children }: { closeHref
   }, [closeHref, router]);
 
   return (
-    <div className="fixed inset-0 z-40">
+    <div className="fixed inset-0 z-40 !mt-0">
       <Link href={closeHref} className="absolute inset-0 bg-black/20" aria-label="Close panel" scroll={false} />
       <aside
         ref={ref}
@@ -26,14 +26,14 @@ export function PanelShell({ closeHref, title, subtitle, children }: { closeHref
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute right-0 top-0 h-full w-full max-w-xl overflow-y-auto border-l border-zinc-200 bg-white p-5 shadow-xl outline-none"
+        className="absolute right-0 top-0 h-full w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-zinc-900">{title}</h2>
-            {subtitle && <p className="text-sm text-zinc-500">{subtitle}</p>}
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
+            {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
           </div>
-          <Link href={closeHref} scroll={false} className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label="Close">
+          <Link href={closeHref} scroll={false} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Close">
             <X className="h-5 w-5" />
           </Link>
         </div>

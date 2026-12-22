@@ -185,13 +185,3 @@ export function parseClientsBuffer(buffer: Buffer | Uint8Array, fileName?: strin
 
   return rows;
 }
-
-/**
- * Lightweight summary helpers used by the UI preview.
- */
-export function summarizeRows(rows: ParsedClientRow[]) {
-  const total = rows.length;
-  const error = rows.filter((r) => r.errors.length > 0).length;
-  const ready = total - error;
-  return { total, ready, error };
-}

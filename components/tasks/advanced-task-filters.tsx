@@ -20,10 +20,9 @@ interface AdvancedTaskFiltersProps {
   clients?: { id: string; business_name: string; pan?: string | null }[];
   team: { id: string; full_name: string }[];
   subServices: { id: string; name: string }[];
-  templates?: { id: string; name: string }[];
 }
 
-export default function AdvancedTaskFilters({ clients: initialClients = [], team, subServices, templates = [] }: AdvancedTaskFiltersProps) {
+export default function AdvancedTaskFilters({ clients: initialClients = [], team, subServices }: AdvancedTaskFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();

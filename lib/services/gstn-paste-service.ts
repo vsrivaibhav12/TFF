@@ -114,10 +114,3 @@ export function parseGstnPasteText(text: string): GstinPasteRow[] {
   }
   return rows;
 }
-
-/**
- * Look up state info by 2-digit code. Returns null for unknown codes.
- */
-export function stateInfoForCode(code: string) {
-  return GSTIN_STATE_CODES[code] ?? null;
-}

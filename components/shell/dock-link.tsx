@@ -8,6 +8,8 @@ import Link from 'next/link';
 interface DockLinkProps extends Omit<React.ComponentPropsWithoutRef<'a'>, 'href' | 'onClick'> {
   item: DockItem;
   href?: string; // fallback href for new-tab / context menu
+  /** The name to remember it by under Recents, when the link holds more than the name. */
+  label?: string;
   children: React.ReactNode;
 }
 
@@ -17,7 +19,7 @@ interface DockLinkProps extends Omit<React.ComponentPropsWithoutRef<'a'>, 'href'
  * It forwards its ref and extra props so it can be a Radix `asChild` trigger.
  */
 export const DockLink = forwardRef<HTMLAnchorElement, DockLinkProps>(function DockLink(
-  { item, href, children, ...rest },
+  { item, href, label: name, children, ...rest },
   ref,
 ) {
   const { push } = useDockActions();
@@ -27,7 +29,7 @@ export const DockLink = forwardRef<HTMLAnchorElement, DockLinkProps>(function Do
     if (e.ctrlKey || e.metaKey || e.button !== 0) return;
     e.preventDefault();
     // Track for contextual panel recent items
-    const label = (e.currentTarget as HTMLElement).textContent?.trim() ?? item.type;
+    const label = name ?? (e.currentTarget as HTMLElement).textContent?.trim() ?? item.type;
     trackRecentItem({ type: item.type, id: item.id, label, timestamp: Date.now() });
     push(item);
   };

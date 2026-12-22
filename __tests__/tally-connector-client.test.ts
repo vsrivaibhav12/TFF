@@ -133,7 +133,7 @@ describe('fetchSnapshotFromConnector', () => {
     assert.equal(s.bills?.[0].amount, 5900);
     assert.equal(s.asOf, '2026-11-28');
     // Only live sales invoices: cancelled and optional vouchers and non-sales types are left out.
-    assert.deepEqual(s.invoices, [{ guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'A', amount: 1180 }]);
+    assert.deepEqual(s.invoices, [{ guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'A', amount: 1180, fee: null }]);
     // Receipts keep part payments: only allocations against a bill reference are listed; cancelled receipts are left out.
     assert.deepEqual(s.receipts, [
       { guid: 'v2', date: '2026-05-21', partyName: 'A', amount: 1180, allocations: [] },

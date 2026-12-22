@@ -5,6 +5,7 @@ import { listTeamUsers } from '@/lib/repositories/clients';
 import { PageHeader } from '@/components/ui/page-header';
 import ExportButton from '@/components/sophistication/export-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ShieldCheck } from 'lucide-react';
@@ -62,13 +63,14 @@ export default async function AdminTeamPage() {
             ) : (team.map((u: any) => (
               <TableRow key={u.id} className="cursor-pointer hover:bg-slate-50">
                 <TableCell className="font-medium">
-                  <DockLink item={{ type: 'team', id: u.id }} href={`/admin/team/${u.id}`} className="hover:underline" data-testid={`team-row-${u.id}`}>
+                  <DockLink item={{ type: 'team', id: u.id }} href={`/admin/team/${u.id}`} className="inline-flex items-center gap-2.5 hover:text-teal-700" data-testid={`team-row-${u.id}`}>
+                    <InitialsAvatar name={u.full_name} />
                     {u.full_name}
                   </DockLink>
                 </TableCell>
                 <TableCell>{u.email}</TableCell>
                 <TableCell>
-                  <Badge variant={u.role === 'admin' ? 'teal' : 'outline'}>{u.role}</Badge>
+                  <Badge variant={u.role === 'admin' ? 'teal' : 'outline'} className="capitalize">{u.role}</Badge>
                 </TableCell>
                 <TableCell className="text-sm text-slate-500">
                   {u.reports_to ? managerMap.get(u.reports_to) ?? '—' : '—'}

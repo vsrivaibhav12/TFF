@@ -34,6 +34,7 @@ describe('logSent', () => {
     const { svc, calls } = fake();
     await svc.logSent(me, { ...key, sentOn: '2026-11-05', channel: 'whatsapp', note: 'Sent the PDF' });
     assert.equal(calls.upsertTracking[0][3].sentOn, '2026-11-05');
+    assert.equal(calls.upsertTracking[0][3].nextFollowUpDate, TODAY); // a week after sending has already passed
     const ev = calls.insertEvent[0][0];
     assert.equal(ev.eventType, 'sent');
     assert.equal(ev.occurredOn, '2026-11-05');

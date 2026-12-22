@@ -23,13 +23,6 @@ export async function listGrants(userId: string): Promise<Grant[]> {
   return (data ?? []).map(toGrant);
 }
 
-/** Every person's grants, for the team list. Paged: at most a few hundred rows, but never assume. */
-export async function listAllGrants(): Promise<Array<{ userId: string; grant: Grant }>> {
-  const sb = createClient();
-  const rows = await fetchAll<any>(() => sb.from('collections_access').select('id, user_id, scope, group_id, client_id'));
-  return rows.map((r) => ({ userId: r.user_id as string, grant: toGrant(r) }));
-}
-
 export async function applyGrantChanges(userId: string, add: Grant[], remove: Grant[], grantedBy: string): Promise<void> {
   const sb = createClient();
   // Remove first, then add, so a change from one grant to another never briefly leaves both.

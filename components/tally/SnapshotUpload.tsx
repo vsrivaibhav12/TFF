@@ -63,7 +63,7 @@ export function SnapshotUpload({ needsConfirm }: { needsConfirm: boolean }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col gap-1 sm:items-end">
       <input
         ref={input}
         type="file"
@@ -85,7 +85,7 @@ export function SnapshotUpload({ needsConfirm }: { needsConfirm: boolean }) {
           Upload snapshot
         </Button>
       </div>
-      <p className="max-w-xs text-right text-xs text-zinc-500">
+      <p className="max-w-xs text-xs sm:text-right text-slate-500">
         Sync now reads Tally through the connector on this computer. Or upload a JSON file with company, complete,
         groups and ledgers, where each group and ledger carries its tallyGuid from the connector.
       </p>

@@ -8,22 +8,6 @@ export function ReadField({ label, children }: { label: string; children: import
   );
 }
 
-export function DetailItem({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-      <dt className="text-slate-500 text-xs">{label}</dt>
-      <dd className="font-semibold text-slate-900 text-right">{value}</dd>
-    </div>
-  );
-}
-
-export function turnaroundDays(created: string, completed: string): number {
-  const c = new Date(created);
-  const d = new Date(completed);
-  const diff = d.getTime() - c.getTime();
-  return Math.max(0, Math.round(diff / (1000 * 60 * 60 * 24)));
-}
-
 export function fmtHM(min: number): string {
   const h = Math.floor(min / 60);
   const m = min % 60;

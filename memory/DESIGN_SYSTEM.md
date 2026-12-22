@@ -14,7 +14,10 @@ The app moved from a flat, bordered look to a modern SaaS workspace. Same teal a
 - **No progress bars, no mini charts.** Completion and counts are numbers and chips. Use `.tff-pill` with `-good`, `-warn`, `-bad`, `-info`, `-accent`, `-mute` (add `.tff-pill-dot` for a leading dot). Percentages are tiered chips: 90% and above good, 75 to 89% warn, below 75% bad. Step progress is a `3/5` chip (`ProgressMicro`).
 - **Buttons:** primary is a teal gradient with an inner highlight and a soft teal shadow; outline is white with a hairline and tiny shadow; radius 10px.
 - **Views as tabs:** a list page opens with saved views as tabs with a count chip (the tasks page `TaskSummaryTiles`), then a single filter row, then the table.
-- **Detail panel:** records open in the right-hand dock on a `#F6F7F9` background with a blurred scrim; white cards inside.
+- **Detail panel:** records open in the right-hand dock on a `#F6F7F9` background; white cards inside. From 1280px wide a task sits beside its list with no scrim ("3 of 50", previous and next, arrow keys or J and K); narrower screens keep the scrim.
+- **Colour carries meaning (Dec 2026):** keep every status, priority and service colour. Finish comes from surfaces, type and spacing, never from removing colour. Statuses are `Pill`, `StatusPill` or `PriorityPill` (tint, hairline, icon); a service is a `ServiceTile`; a person is an `InitialsAvatar`; a due date is a `DateTile` or `DuePill`. Do not hand-build a coloured badge.
+- **Shared classes:** `.tff-card`, `.tff-row` (list and table rows), `.tff-tabs` with `.tff-tab` (view switchers, `aria-current` or `aria-pressed` marks the active one), `.tff-icon` with a pill tone, `.tff-note` with a pill tone (one-line notices), `.tff-hero` (home greeting). A picked card uses `aria-current="true"`.
+- **History:** one look everywhere, `Timeline` and `TimelineRow` in `components/ui/timeline.tsx`.
 - **Home:** a gradient greeting band with status pills, a row of four stat cards that lift on hover, then compliance, deadlines, needs-you and team.
 - **Top bar:** translucent canvas with backdrop blur; the search box is a white rounded pill-card.
 - Dark mode is not built yet.

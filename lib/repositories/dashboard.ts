@@ -67,19 +67,6 @@ export async function listRecentTasks(limit = 5) {
   return data ?? [];
 }
 
-export async function listUpcomingDeadlines(from: string, to: string, limit = 6) {
-  const sb = createClient();
-  const { data } = await sb
-    .from('compliance_calendar_events')
-    .select('id, client_id, rule_code, period_label, due_date, status, clients!compliance_calendar_events_client_id_fkey(business_name), compliance_calendar_rules!compliance_calendar_events_rule_id_fkey(display_name, service_kind)')
-    .eq('is_deleted', false)
-    .gte('due_date', from)
-    .lte('due_date', to)
-    .order('due_date', { ascending: true })
-    .limit(limit);
-  return data ?? [];
-}
-
 
 export async function listAttentionTasks(todayIso: string, limit = 3) {
   const sb = createClient();
@@ -96,16 +83,6 @@ export async function listAttentionTasks(todayIso: string, limit = 3) {
     .order('id', { ascending: true })
     .limit(limit);
   return data ?? [];
-}
-
-export async function getComplianceStatusSummary(limit = 500) {
-  const sb = createClient();
-  const { data } = await sb.from('compliance_status').select('status').limit(limit);
-  const filed = data?.filter((r) => r.status === 'filed').length ?? 0;
-  const pending = data?.filter((r) => r.status === 'pending').length ?? 0;
-  const overdue = data?.filter((r) => r.status === 'overdue').length ?? 0;
-  const total = filed + pending + overdue;
-  return { filed, pending, overdue, total, rate: total > 0 ? Math.round((filed / total) * 100) : 0 };
 }
 
 export async function getPendingApprovals() {

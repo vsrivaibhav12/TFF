@@ -31,7 +31,7 @@ export default function CommandCenter({ userRole }: CommandCenterProps) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="text-center space-y-2">
-        <h1 className="text-xl font-semibold text-slate-900">Command center</h1>
+        <h1 className="tff-page-title">Command center</h1>
         <p className="text-slate-500">Type what you want to do in plain language.</p>
       </div>
 

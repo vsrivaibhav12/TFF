@@ -18,7 +18,7 @@ function exportedFunctions(): Array<{ name: string; source: string }> {
 
 const EXPECTED = [
   'logBillSentAction', 'logBillFollowUpAction', 'recordPaymentClaimAction', 'voidPaymentClaimAction',
-  'acknowledgePaymentAction', 'assignBillAction', 'addBillNoteAction',
+  'acknowledgePaymentAction', 'quickBillUpdateAction', 'undoQuickBillUpdateAction', 'quickBillsUpdateAction', 'undoQuickBillsUpdateAction', 'assignBillAction', 'addBillNoteAction',
 ];
 
 describe('billing action guards', () => {

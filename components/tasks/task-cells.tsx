@@ -1,7 +1,9 @@
 'use client';
 
+import { Pill, type PillTone } from '@/components/ui/pill';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
+import { ServiceTile } from '@/components/ui/service-tile';
 import type { ReactNode } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { DockLink } from '@/components/shell/dock-link';
 import { TaskHoverCard } from '@/components/tasks/task-hover-card';
 import { TaskRowEditButton } from '@/components/tasks/task-row-edit-button';
@@ -42,42 +44,34 @@ export function DuePill({ due, status, todayIso }: { due: string | null; status:
   const closed = status === 'completed' || status === 'cancelled';
   if (closed) return <span className="text-xs tabular-nums text-slate-500">{formatDateIST(due)}</span>;
   const d = dayDiff(due, todayIso);
-  if (d < 0) return <span className="tff-pill tff-pill-bad" title={formatDateIST(due)}>{-d}d late</span>;
-  if (d === 0) return <span className="tff-pill tff-pill-warn" title={formatDateIST(due)}>Today</span>;
-  if (d === 1) return <span className="tff-pill tff-pill-info" title={formatDateIST(due)}>Tomorrow</span>;
-  if (d <= 7) return <span className="tff-pill tff-pill-mute" title={formatDateIST(due)}>in {d}d</span>;
+  if (d < 0) return <Pill tone="bad" title={formatDateIST(due)}>{-d}d late</Pill>;
+  if (d === 0) return <Pill tone="warn" title={formatDateIST(due)}>Today</Pill>;
+  if (d === 1) return <Pill tone="info" title={formatDateIST(due)}>Tomorrow</Pill>;
+  if (d <= 7) return <Pill tone="mute" title={formatDateIST(due)}>in {d}d</Pill>;
   return <span className="text-xs tabular-nums text-slate-600">{formatDateIST(due)}</span>;
 }
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  pending: { label: 'Pending', cls: 'tff-pill-mute' },
-  in_progress: { label: 'In progress', cls: 'tff-pill-accent' },
-  blocked: { label: 'Waiting on client', cls: 'tff-pill-warn' },
-  completed: { label: 'Completed', cls: 'tff-pill-good' },
-  cancelled: { label: 'Cancelled', cls: 'tff-pill-mute' },
+const STATUS: Record<string, { label: string; tone: PillTone }> = {
+  pending: { label: 'Pending', tone: 'mute' },
+  in_progress: { label: 'In progress', tone: 'accent' },
+  blocked: { label: 'Waiting on client', tone: 'warn' },
+  completed: { label: 'Completed', tone: 'good' },
+  cancelled: { label: 'Cancelled', tone: 'mute' },
 };
 
-/** Status as a dotted pill. A stuck task shows "Stuck" instead, since that is what needs attention. */
+/** Status with its icon. A stuck task shows "Stuck" instead, since that is what needs attention. */
 export function StatusPill({ status, stuck }: { status: string; stuck?: boolean | null }) {
-  const s = STATUS[status] ?? { label: status.replace(/_/g, ' '), cls: 'tff-pill-mute' };
-  if (stuck && status !== 'completed') return <span className="tff-pill tff-pill-info tff-pill-dot">Stuck</span>;
-  return <span className={cn('tff-pill tff-pill-dot', s.cls)}>{s.label}</span>;
-}
-
-const AVATAR_TONES = ['bg-indigo-100 text-indigo-800', 'bg-pink-100 text-pink-800', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800', 'bg-sky-100 text-sky-800'];
-function toneFor(name: string) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return AVATAR_TONES[h % AVATAR_TONES.length];
+  if (stuck && status !== 'completed') return <Pill tone="info">Stuck</Pill>;
+  const s = STATUS[status] ?? { label: status.replace(/_/g, ' '), tone: 'mute' as const };
+  return <Pill tone={s.tone}>{s.label}</Pill>;
 }
 
 /** Initials avatar plus first name. */
 export function OwnerChip({ name }: { name: string | null | undefined }) {
   if (!name) return <span className="text-xs text-slate-400">Unassigned</span>;
-  const initials = name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
   return (
     <span className="inline-flex min-w-0 items-center gap-2" title={name}>
-      <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', toneFor(name))}>{initials}</span>
+      <InitialsAvatar name={name} />
       <span className="truncate text-xs text-slate-700">{name.split(' ')[0]}</span>
     </span>
   );
@@ -109,7 +103,8 @@ export function TaskCellContent({ col, t, ctx }: { col: string; t: CellTask; ctx
       return <span className="font-mono text-xs tabular-nums text-slate-500">{t.task_number ?? '—'}</span>;
     case 'sub_service':
       return (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <ServiceTile name={t.sub_services?.name ?? t.title} size="sm" />
           {(t.priority === 'urgent' || t.priority === 'high') && (
             <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', PRIORITY_DOT[t.priority])} title={`${t.priority} priority`} />
           )}
@@ -127,7 +122,7 @@ export function TaskCellContent({ col, t, ctx }: { col: string; t: CellTask; ctx
     case 'client':
       return <span className="block truncate text-[13px] text-slate-600">{t.clients?.business_name ?? '—'}</span>;
     case 'period':
-      return <span className="tff-pill tff-pill-mute">{formatPeriodColumns(t as never) || '—'}</span>;
+      return <Pill tone="mute">{formatPeriodColumns(t as never) || '—'}</Pill>;
     case 'progress':
       return <ProgressMicro progress={t.progress_pct ?? 0} completed={t.step_completed ?? 0} total={t.step_total ?? 0} />;
     case 'due':
@@ -145,7 +140,7 @@ export function TaskCellContent({ col, t, ctx }: { col: string; t: CellTask; ctx
       return ctx.prioritySlot ? <>{ctx.prioritySlot(t)}</> : <PriorityPill priority={t.priority} />;
     case 'verified':
       return t.is_verified ? (
-        <span className="tff-pill tff-pill-accent"><ShieldCheck className="h-3 w-3" /> Verified</span>
+        <Pill tone="accent">Verified</Pill>
       ) : null;
     default:
       return null;

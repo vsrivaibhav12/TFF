@@ -45,9 +45,11 @@ interface Props {
   today: string;
   suggestedNextDate: string;
   canManage: boolean;
+  /** Start with the payment form open. */
+  openPayment?: boolean;
 }
 
-const FIELD = 'h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm';
+const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm';
 
 function useRun() {
   const router = useRouter();
@@ -68,7 +70,7 @@ function useRun() {
 
 const CLAIM_LABEL: Record<string, string> = { claimed: 'Waiting for Tally', confirmed: 'Confirmed in Tally', unposted: 'Not in Tally yet', mismatch: 'Does not match Tally', void: 'Withdrawn' };
 
-export function BillingActions({ bill, claims, claimable, eligible, today, suggestedNextDate, canManage }: Props) {
+export function BillingActions({ bill, claims, claimable, eligible, today, suggestedNextDate, canManage, openPayment = false }: Props) {
   const { run, pending } = useRun();
   const id = `${bill.ledgerGuid}-${bill.reference}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -102,17 +104,17 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
           )}
         </div>
       )}
-      {bill.tag === 'claim_unposted' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A payment recorded here is not in Tally yet. Ask whoever keeps the books to enter it, or withdraw the claim if it was a mistake.</p>}
-      {bill.tag === 'claim_mismatch' && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">Tally shows less paid than a confirmed claim. A super admin should look at this bill.</p>}
+      {bill.tag === 'claim_unposted' && <p className="tff-note tff-pill-warn">A payment recorded here is not in Tally yet. Ask whoever keeps the books to enter it, or withdraw the claim if it was a mistake.</p>}
+      {bill.tag === 'claim_mismatch' && <p className="tff-note tff-pill-bad">Tally shows less paid than a confirmed claim. A super admin should look at this bill.</p>}
 
       {claims.length > 0 && (
         <section className="space-y-2" aria-label="Payments recorded">
-          <h3 className="text-xs font-medium text-zinc-700">Payments recorded</h3>
-          <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+          <h3 className="text-xs font-medium text-slate-700">Payments recorded</h3>
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
             {claims.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="text-zinc-900">{formatCurrencyINR(c.amount)} on {formatDateIST(c.paidOn)}</span>
-                <span className="text-xs text-zinc-500">{CLAIM_LABEL[c.status] ?? c.status}{c.claimedByName ? `, ${c.claimedByName}` : ''}</span>
+                <span className="text-slate-900">{formatCurrencyINR(c.amount)} on {formatDateIST(c.paidOn)}</span>
+                <span className="text-xs text-slate-500">{CLAIM_LABEL[c.status] ?? c.status}{c.claimedByName ? `, ${c.claimedByName}` : ''}</span>
                 {canManage && (c.status === 'claimed' || c.status === 'unposted') && c.mine && (
                   <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => voidPaymentClaimAction({ ledgerGuid: bill.ledgerGuid, reference: bill.reference, claimId: c.id, note: '' }), 'Payment withdrawn')}>Withdraw</Button>
                 )}
@@ -124,14 +126,14 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
 
       {canManage && bill.status === 'open' && (
         <div className="space-y-3">
-          <details className="rounded-lg border border-zinc-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium text-zinc-900">Log bill sent</summary>
+          <details className="rounded-lg border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium text-slate-900">Log bill sent on another date, or another way</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1 text-xs text-zinc-500">
+              <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`sent-on-${id}`}>Sent on</label>
                 <Input id={`sent-on-${id}`} type="date" value={sentOn} min={bill.billDate} max={today} onChange={(e) => setSentOn(e.target.value)} />
               </div>
-              <label className="space-y-1 text-xs text-zinc-500">How
+              <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={sentChannel} onChange={(e) => setSentChannel(e.target.value)}>
                   {CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
@@ -141,30 +143,30 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
             </div>
           </details>
 
-          <details className="rounded-lg border border-zinc-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium text-zinc-900">Log a follow-up or promise</summary>
+          <details className="rounded-lg border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium text-slate-900">Log a follow-up or promise</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <label className="space-y-1 text-xs text-zinc-500">How
+              <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={channel} onChange={(e) => setChannel(e.target.value)}>
                   {CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
               </label>
-              <label className="space-y-1 text-xs text-zinc-500">What came of it
+              <label className="space-y-1 text-xs text-slate-500">What came of it
                 <select className={FIELD} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
                   {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </label>
-              <div className="space-y-1 text-xs text-zinc-500">
+              <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`next-${id}`}>Next follow-up</label>
                 <Input id={`next-${id}`} type="date" value={next} min={today} onChange={(e) => setNext(e.target.value)} />
               </div>
               {outcome === 'promised' && (
                 <>
-                  <div className="space-y-1 text-xs text-zinc-500">
+                  <div className="space-y-1 text-xs text-slate-500">
                     <label htmlFor={`pd-${id}`}>Promised date</label>
                     <Input id={`pd-${id}`} type="date" value={promiseDate} min={today} onChange={(e) => setPromiseDate(e.target.value)} />
                   </div>
-                  <div className="space-y-1 text-xs text-zinc-500">
+                  <div className="space-y-1 text-xs text-slate-500">
                     <label htmlFor={`pa-${id}`}>Promised amount (part payments allowed)</label>
                     <Input id={`pa-${id}`} type="number" min="0" step="0.01" max={bill.openAmount} value={promiseAmount} onChange={(e) => setPromiseAmount(e.target.value)} />
                   </div>
@@ -186,24 +188,24 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
             </div>
           </details>
 
-          <details className="rounded-lg border border-zinc-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium text-zinc-900">Record a payment received</summary>
+          <details className="rounded-lg border border-slate-200 p-3" open={openPayment || undefined}>
+            <summary className="cursor-pointer text-sm font-medium text-slate-900">Record a payment received</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <p className="text-xs text-zinc-500 sm:col-span-2">Up to {formatCurrencyINR(claimable)} can still be recorded on this bill. For a part payment, enter only the amount received; the bill stays open until Tally shows it.</p>
-              <div className="space-y-1 text-xs text-zinc-500">
+              <p className="text-xs text-slate-500 sm:col-span-2">Up to {formatCurrencyINR(claimable)} can still be recorded on this bill. For a part payment, enter only the amount received; the bill stays open until Tally shows it.</p>
+              <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`amt-${id}`}>Amount received</label>
                 <Input id={`amt-${id}`} type="number" min="0" step="0.01" max={claimable} value={amount} onChange={(e) => setAmount(e.target.value)} />
               </div>
-              <div className="space-y-1 text-xs text-zinc-500">
+              <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`pon-${id}`}>Received on</label>
                 <Input id={`pon-${id}`} type="date" value={paidOn} max={today} onChange={(e) => setPaidOn(e.target.value)} />
               </div>
-              <label className="space-y-1 text-xs text-zinc-500">How
+              <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={mode} onChange={(e) => setMode(e.target.value)}>
                   {PAY_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
               </label>
-              <div className="space-y-1 text-xs text-zinc-500">
+              <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`ref-${id}`}>Reference (optional)</label>
                 <Input id={`ref-${id}`} value={refNo} maxLength={100} onChange={(e) => setRefNo(e.target.value)} />
               </div>
@@ -218,7 +220,7 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
           </details>
 
           {eligible.length > 0 && (
-            <label className="block space-y-1 text-xs text-zinc-500">Assigned to
+            <label className="block space-y-1 text-xs text-slate-500">Assigned to
               <select className={FIELD} value={bill.assignedTo ?? ''} disabled={pending} onChange={(e) => e.target.value && run(() => assignBillAction({ ledgerGuid: bill.ledgerGuid, reference: bill.reference, assignedTo: e.target.value }), 'Assigned')}>
                 <option value="">Not assigned</option>
                 {eligible.map((p) => <option key={p.userId} value={p.userId}>{p.fullName}</option>)}
@@ -227,7 +229,7 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
           )}
         </div>
       )}
-      {pendingClaims.length === 0 && claims.length === 0 && !canManage && <p className="text-sm text-zinc-500">You can view this bill but not change it.</p>}
+      {pendingClaims.length === 0 && claims.length === 0 && !canManage && <p className="text-sm text-slate-500">You can view this bill but not change it.</p>}
     </div>
   );
 }

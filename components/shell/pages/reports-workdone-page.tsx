@@ -108,7 +108,7 @@ export default async function WorkDoneReportsPage({ searchParams }: { searchPara
       />
 
       {range.clamped && (
-        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+        <p className="tff-note tff-pill-warn">
           That range was longer than 400 days, so it was shortened to end on {formatDateIST(range.to)}.
         </p>
       )}
@@ -142,11 +142,11 @@ export default async function WorkDoneReportsPage({ searchParams }: { searchPara
             </section>
             <section className="tff-card overflow-hidden" aria-label="By client">
               <div className="px-5 py-3 border-b border-slate-100"><h2 className="text-sm font-semibold text-slate-900">By client</h2></div>
-              <BarList items={s.by_client.slice(0, 15).map((b) => ({ key: b.key, name: b.name, value: b.minutes, hint: `${b.entries} entries` }))} format={formatMinutes} barClass="bg-sky-500" />
+              <BarList items={s.by_client.slice(0, 15).map((b) => ({ key: b.key, name: b.name, value: b.minutes, hint: `${b.entries} entries` }))} format={formatMinutes} barClass="bg-indigo-500" />
             </section>
             <section className="tff-card overflow-hidden" aria-label="Top tasks">
               <div className="px-5 py-3 border-b border-slate-100"><h2 className="text-sm font-semibold text-slate-900">Top tasks</h2></div>
-              <BarList items={s.by_task.map((b) => ({ key: b.key, name: b.name, value: b.minutes, hint: `${b.entries} entries` }))} format={formatMinutes} barClass="bg-violet-500" emptyText="No time was logged against a task." />
+              <BarList items={s.by_task.map((b) => ({ key: b.key, name: b.name, value: b.minutes, hint: `${b.entries} entries` }))} format={formatMinutes} barClass="bg-indigo-500" emptyText="No time was logged against a task." />
             </section>
           </div>
 
@@ -158,7 +158,7 @@ export default async function WorkDoneReportsPage({ searchParams }: { searchPara
             <div className="overflow-x-auto">
               <Table className="min-w-[860px]">
                 <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                     <TableHead className="w-28">Date</TableHead>
                     <TableHead>Member</TableHead>
                     <TableHead>Client</TableHead>
@@ -169,7 +169,7 @@ export default async function WorkDoneReportsPage({ searchParams }: { searchPara
                 </TableHeader>
                 <TableBody>
                   {pageRows.map((r) => (
-                    <TableRow key={r.id} className="hover:bg-slate-50/60">
+                    <TableRow key={r.id} className="hover:bg-[#F8FBFB]">
                       <TableCell className="text-sm tabular-nums text-slate-700 whitespace-nowrap">{formatDateIST(r.work_date)}</TableCell>
                       <TableCell className="text-sm font-medium text-slate-900">{r.user_name}</TableCell>
                       <TableCell className="text-sm text-slate-700">{r.client_name}</TableCell>

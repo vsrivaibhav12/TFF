@@ -43,5 +43,3 @@ export function makeCollectionsAccessService({ repo, audit }: AccessDeps) {
 
   return { setAccess, getAccess };
 }
-
-export type CollectionsAccessService = ReturnType<typeof makeCollectionsAccessService>;

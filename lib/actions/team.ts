@@ -83,11 +83,6 @@ export async function createTeamMemberAction(
   }
 }
 
-const toggleActiveSchema = z.object({
-  user_id: z.string().uuid(),
-  is_active: z.boolean(),
-});
-
 const updateManagerSchema = z.object({
   user_id: z.string().uuid(),
   manager_id: z.union([z.string().uuid(), z.literal(''), z.null()]).optional().transform(v => v && v !== '' ? v : null),
@@ -140,36 +135,6 @@ export async function updateTeamMemberManagerAction(
       .eq('id', parsed.data.user_id);
     if (error) return fail(error.message, 'DB');
     await writeAudit({ action: 'team.update_manager', entity_type: 'user', entity_id: parsed.data.user_id, performed_by: me.id, details: { manager_id: parsed.data.manager_id } });
-    revalidatePath('/admin/team');
-    revalidatePath(`/admin/team/${parsed.data.user_id}`);
-    return ok(undefined);
-  } catch (e: any) {
-    return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
-  }
-}
-
-export async function toggleTeamMemberActiveAction(
-  input: z.infer<typeof toggleActiveSchema>,
-): Promise<ActionResult<void>> {
-  try {
-    const me = await requireRole('admin');
-    const parsed = toggleActiveSchema.safeParse(input);
-    if (!parsed.success) return fail('Invalid input', 'VALIDATION');
-    if (parsed.data.user_id === me.id) {
-      return fail('You cannot deactivate your own account', 'SELF');
-    }
-    const sb = createClient();
-    const { data: target } = await sb.from('users_profile').select('role, is_prime_admin').eq('id', parsed.data.user_id).maybeSingle();
-    if (!target) return fail('User not found', 'NOT_FOUND');
-    // Only a super admin may deactivate or reactivate an admin; nobody else can touch a super admin.
-    if (target.role === 'admin' && !me.is_prime_admin) return fail('Only a super admin can change an admin', 'FORBIDDEN');
-    if (target.is_prime_admin) return fail('A super admin cannot be deactivated here', 'PROTECTED');
-    const { error } = await sb
-      .from('users_profile')
-      .update({ is_active: parsed.data.is_active })
-      .eq('id', parsed.data.user_id);
-    if (error) return fail(error.message, 'DB');
-    await writeAudit({ action: 'team.toggle_active', entity_type: 'user', entity_id: parsed.data.user_id, performed_by: me.id, details: { is_active: parsed.data.is_active } });
     revalidatePath('/admin/team');
     revalidatePath(`/admin/team/${parsed.data.user_id}`);
     return ok(undefined);

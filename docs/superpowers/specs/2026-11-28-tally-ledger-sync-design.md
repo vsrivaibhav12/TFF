@@ -5,7 +5,7 @@ Scope: phase 1 of connecting TFF to Tally (clients, groups and names only).
 
 ## Intent and why
 
-The firm bills in Tally, not in TFF's billing module, because there are too many tasks and invoices. To follow up on payments and, later, create bills from tasks, TFF must know which Tally ledger is which TFF client. Today the two lists are unaligned: 1,187 TFF clients and 896 Tally debtor ledgers, with different naming ("Kumar. K" in TFF, "Kumar K_Velan Store" in Tally).
+The firm bills in Tally, not in TFF's billing module, because there are too many tasks and invoices. To follow up on payments and, later, create bills from tasks, TFF must know which Tally ledger is which TFF client. Today the two lists are unaligned: 1,187 TFF clients and 896 Tally debtor ledgers, with different naming ("Kumar. K" in TFF, "Ravi S_Sample Store" in Tally).
 
 Tally is the master for client names and groups. TFF follows it. When a name or group differs, TFF flags it, a super admin resolves it, and the resolution always changes TFF, never Tally.
 

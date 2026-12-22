@@ -31,7 +31,7 @@ const CommandPalette = dynamic(() => import('./command-palette'), { ssr: false }
 const ShortcutsHelp = dynamic(() => import('@/components/sophistication/shortcuts-help'), { ssr: false });
 const UniversalDetailDock = dynamic(() => import('./universal-detail-dock').then((m) => ({ default: m.UniversalDetailDock })), { ssr: false });
 
-const SEGMENT_LABELS: Record<string, string> = { workdone: 'work done', 'group-wise': 'group wise', 'service-wise': 'service wise' };
+const SEGMENT_LABELS: Record<string, string> = { workdone: 'work done', dsc: 'DSC', 'group-wise': 'group wise', 'service-wise': 'service wise' };
 
 function getInitials(name: string | null): string {
   if (!name) return 'U';
@@ -140,10 +140,10 @@ export default function AppShell({
     .slice(1); // Skip role prefix (admin/team/portal)
 
   // Desktop content margin for persistent sidebar
-  const desktopMargin = 'md:ml-[220px]';
+  const desktopMargin = 'md:ml-[232px]';
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
+    <div className="tff-portal flex flex-col min-h-screen bg-[#F6F7F9]">
       {/* Skip-to-content for keyboard accessibility */}
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-teal-600 focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:text-sm">
         Skip to content
@@ -160,7 +160,7 @@ export default function AppShell({
             
           </Link>
           <div className="flex items-center gap-1 min-w-0">
-            <GlobalTimer role={userRole} />
+            <GlobalTimer />
             <div>
               <ErrorBoundary>
                 <NotificationsBell />
@@ -189,7 +189,7 @@ export default function AppShell({
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="absolute left-0 top-0 bottom-0 w-72 bg-white shadow-lg"
+                className="absolute left-0 top-0 bottom-0 flex w-72 flex-col bg-white pt-[52px] shadow-lg"
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
@@ -206,7 +206,7 @@ export default function AppShell({
                     </div>
                   </div>
                 </div>
-                <nav className="px-3 py-3 space-y-0.5">
+                <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
                   {(() => {
                     let currentSection: string | undefined = undefined;
                     return nav.map((n) => {
@@ -217,7 +217,7 @@ export default function AppShell({
                       return (
                         <div key={n.href}>
                           {showSection && (
-                            <div className="px-2.5 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            <div className="px-2.5 pt-4 pb-1 text-[11.5px] font-medium text-slate-500">
                               {n.section}
                             </div>
                           )}
@@ -225,9 +225,9 @@ export default function AppShell({
                             href={n.href}
                             onClick={() => setMobileOpen(false)}
                             className={cn(
-                              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                              'flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-colors',
                               active
-                                ? 'bg-teal-50 text-teal-700'
+                                ? 'bg-gradient-to-r from-[#DDF3EF] to-[#EFF9F7] text-[#0B6B62]'
                                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                             )}
                           >
@@ -239,7 +239,7 @@ export default function AppShell({
                     });
                   })()}
                 </nav>
-                <div className="absolute bottom-0 left-0 right-0 border-t border-slate-100 p-4">
+                <div className="shrink-0 border-t border-slate-100 p-4 pb-20">
                   <div className="flex items-center gap-3">
                     <div className="h-9 w-9 rounded-full bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center text-xs font-semibold">
                       {getInitials(user.full_name)}
@@ -267,9 +267,9 @@ export default function AppShell({
         {/* Main content */}
         <main className={`flex-1 min-w-0 transition-colors duration-300 ${desktopMargin}`}>
           {/* Desktop top bar */}
-          <div className="hidden md:flex items-center justify-between gap-4 px-6 h-12 sticky top-0 z-20 bg-[#F6F7F9]/80 backdrop-blur-md border-b border-[#E8EAEE]">
+          <div className="hidden md:flex items-center justify-between gap-4 px-7 h-[60px] sticky top-0 z-20 bg-[#F6F7F9]/80 backdrop-blur-md border-b border-[rgba(15,42,46,0.06)]">
             {/* Breadcrumbs */}
-            <div className="flex items-center gap-1.5 text-sm text-slate-500">
+            <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-slate-500">
               <Link href={`/${userRole}`} className="hover:text-slate-900 transition-colors capitalize">
                 {userRole}
               </Link>
@@ -299,17 +299,17 @@ export default function AppShell({
                 onClick={() =>
                   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
                 }
-                className="flex items-center gap-2 h-8 w-64 xl:w-80 px-3 text-sm text-slate-500 bg-white border border-[#E8EAEE] rounded-xl shadow-card hover:border-[#DCDFE5] transition-colors group"
+                className="flex items-center gap-2 h-9 w-64 xl:w-80 px-3 text-[13px] text-slate-500 bg-white border border-[#E8EAEE] rounded-[10px] shadow-card hover:border-[#DCDFE5] transition-colors group"
               >
                 <Search className="h-4 w-4 text-slate-500 group-hover:text-slate-700" />
-                <span className="text-slate-500 flex-1 text-left">Search clients, tasks, pages</span>
+                <span className="min-w-0 flex-1 truncate text-left text-slate-500">Search clients, tasks, pages</span>
                 <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-0.5 rounded border border-slate-200 bg-slate-50 px-1.5 font-mono text-xs font-medium text-slate-500">
                   <span className="text-xs">Ctrl</span>K
                 </kbd>
               </button>
 
               <div className="flex items-center gap-1">
-                <GlobalTimer role={userRole} />
+                <GlobalTimer />
                 <ErrorBoundary>
                   <NotificationsBell />
                 </ErrorBoundary>
@@ -319,7 +319,7 @@ export default function AppShell({
           </div>
 
           {/* Content area */}
-          <div id="main-content" className="px-4 md:px-6 py-4 md:py-5 pt-20 md:pt-4 pb-24 md:pb-6 bg-[#F6F7F9] min-h-screen">
+          <div id="main-content" className="px-4 md:px-7 pt-20 md:pt-6 pb-24 md:pb-10 bg-[#F6F7F9] min-h-screen">
             <div className="mx-auto w-full max-w-[1600px]">{children}</div>
           </div>
         </main>

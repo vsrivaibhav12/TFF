@@ -5,10 +5,11 @@ import { formatTimeIST } from '@/lib/utils';
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { Badge } from "@/components/ui/badge";
 import { overrideAttendanceAction, upsertAttendanceAction } from "@/lib/actions/attendance";
 import { toast } from "sonner";
-import { User, CalendarDays } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 
 interface Props {
   date: string;
@@ -31,11 +32,11 @@ const overrideStatusLabels: Record<string, string> = {
   leave: "Leave",
 };
 
-const statusBadge: Record<string, string> = {
-  present: "bg-teal-50 text-teal-700 border-teal-200",
-  absent: "bg-slate-100 text-slate-700 border-slate-200",
-  leave: "bg-amber-50 text-amber-700 border-amber-200",
-  work_from_home: "bg-blue-50 text-blue-700 border-blue-200",
+const statusBadge: Record<string, 'success' | 'danger' | 'warning' | 'info'> = {
+  present: 'success',
+  absent: 'danger',
+  leave: 'warning',
+  work_from_home: 'info',
 };
 
 /** Self-marking uses upsert (no reason). Override for others requires reason. */
@@ -119,10 +120,10 @@ export default function AdminAttendanceRoster({ date, teamUsers, logs, currentUs
               const editing = isEditing(u.id);
               const isSelf = u.id === currentUserId;
               return (
-                <tr key={u.id} className="hover:bg-slate-50/50">
+                <tr key={u.id} className="hover:bg-[#F8FBFB]">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <User className="h-4 w-4 text-slate-500" />
+                      <InitialsAvatar name={u.full_name ?? u.email} />
                       <span className="font-medium text-slate-900">{u.full_name ?? u.email}</span>
                       {isSelf && <Badge variant="outline" className="text-xs py-0">You</Badge>}
                     </div>
@@ -139,7 +140,7 @@ export default function AdminAttendanceRoster({ date, teamUsers, logs, currentUs
                         ))}
                       </select>
                     ) : (
-                      <Badge variant="outline" className={log ? statusBadge[log.status] : "bg-slate-50 text-slate-500 border-slate-200"}>
+                      <Badge variant={log ? statusBadge[log.status] ?? 'default' : 'default'}>
                         {log ? (isSelf ? selfStatusLabels[log.status] : overrideStatusLabels[log.status]) ?? log.status : "Not marked"}
                       </Badge>
                     )}

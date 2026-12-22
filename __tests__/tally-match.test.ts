@@ -28,7 +28,7 @@ describe('PAN helpers', () => {
     assert.equal(extractPan('junk', ['also junk']), null);
   });
   test('namesMatch collapses whitespace but stays case-sensitive', () => {
-    assert.equal(namesMatch(' Kumar  K_Velan ', 'Kumar K_Velan'), true);
+    assert.equal(namesMatch(' Ravi  S_Sample ', 'Ravi S_Sample'), true);
     assert.equal(namesMatch('kumar k', 'Kumar K'), false);
   });
 });
@@ -39,7 +39,7 @@ describe('buildReview', () => {
     assert.deepEqual(tabs(r), ['in_sync']);
   });
   test('linked pair with different names is name_differs', () => {
-    const r = review([ledger('L1', { name: 'Kumar K_Velan', clientId: 'C1' })], [client('C1', { name: 'Kumar. K' })]);
+    const r = review([ledger('L1', { name: 'Ravi S_Sample', clientId: 'C1' })], [client('C1', { name: 'Kumar. K' })]);
     assert.deepEqual(tabs(r), ['name_differs']);
   });
   test('different groups give group_differs; both differing gives one row of each', () => {

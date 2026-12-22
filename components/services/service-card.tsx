@@ -1,30 +1,14 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Calculator, Receipt, FileText, ShieldCheck, AlertTriangle, Boxes, Users, ListChecks, Pencil, Plus, } from 'lucide-react';
+import { Users, ListChecks, Pencil, Plus } from 'lucide-react';
+import { ServiceTile } from '@/components/ui/service-tile';
 import { cn } from '@/lib/utils';
 import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
-import { getServiceColour } from '@/lib/semantic-colours';
 import { subServicePeriodType } from '@/lib/periods';
 import ServiceDialog from './service-dialog';
 import SubServiceDialog from './sub-service-dialog';
 import TaskTemplatePanel from './task-template-panel';
-
-function serviceKindIcon(kind: string) {
-  const map: Record<string, React.ReactNode> = {
-    gst: <Calculator className="h-4 w-4" />,
-    tds: <Receipt className="h-4 w-4" />,
-    income_tax: <FileText className="h-4 w-4" />,
-    compliance: <ShieldCheck className="h-4 w-4" />,
-    notice: <AlertTriangle className="h-4 w-4" />,
-  };
-  return map[kind] ?? <Boxes className="h-4 w-4" />;
-}
-
-function serviceKindColor(kind: string): string {
-  const c = getServiceColour(kind);
-  return `${c.lightBg} ${c.text} ${c.border}`;
-}
 
 const PERIOD_SHORT: Record<string, string> = { none: '', monthly: 'Monthly', quarterly: 'Quarterly', half_yearly: 'Half-yearly', yearly: 'Yearly', gst_frequency: 'GST frequency' };
 
@@ -47,7 +31,7 @@ function SubServiceRow({ ss, templates, stepsByTemplate }: { ss: any; templates:
 
   return (
     <li className="border-b border-[#E8EAEE] last:border-0">
-      <div className="flex items-center gap-3 px-4 py-2 hover:bg-slate-50/70">
+      <div className="flex items-center gap-3 px-4 py-2 hover:bg-[#F8FBFB]">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate text-[13px] font-medium text-slate-900">{ss.name}</span>
           {period !== 'none' && <span className="tff-pill tff-pill-mute !py-0 text-[11.5px]">{PERIOD_SHORT[period]}</span>}
@@ -86,9 +70,7 @@ export default function ServiceCard({ s, categories, subServices, templatesBySub
   return (
     <div className="tff-card flex flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-[#E8EAEE] px-4 py-3">
-        <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border', serviceKindColor(s.service_kind))}>
-          {serviceKindIcon(s.service_kind)}
-        </div>
+        <ServiceTile name={s.name} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-semibold text-slate-900">{s.name}</h3>
           <div className="flex items-center gap-2 text-xs text-slate-500">

@@ -77,8 +77,8 @@ export default async function TeamClientsList({ searchParams }: { searchParams: 
       <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">My clients</h1>
-          <p className="text-sm text-slate-500 mt-1">{totalCount} client{totalCount !== 1 ? 's' : ''} assigned to you</p>
+          <h1 className="tff-page-title">My clients</h1>
+          <p className="tff-page-subtitle">{totalCount} client{totalCount !== 1 ? 's' : ''} assigned to you</p>
         </div>
         <div className="flex gap-2">
           <FullExport source={{ kind: 'clients', filters: { group: searchParams.group, city: searchParams.city, q: searchParams.q } }} label="clients" filename="clients" total={totalCount} />

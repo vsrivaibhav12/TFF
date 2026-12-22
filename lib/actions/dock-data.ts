@@ -4,17 +4,20 @@ import { getClientGstFrequency } from '@/lib/repositories/periods';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapability } from '@/lib/auth/require-capability';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
-import { getTask, listTaskActivity, listTaskNotes, listTasks, enrichTasksWithProgress } from '@/lib/repositories/tasks';
-import { getClientById, listTeamUsers, listClientGroups, listTeamAssignments } from '@/lib/repositories/clients';
-import { listClientServices, listClientSubServices, listSubServices } from '@/lib/repositories/services';
+import { getTask, listTaskActivity, listTaskNotes } from '@/lib/repositories/tasks';
+import { listTeamUsers } from '@/lib/repositories/clients';
+import { listClientSubServices, listSubServices } from '@/lib/repositories/services';
 import { listTaskTemplates } from '@/lib/repositories/task-templates';
 import { listTaskSteps } from '@/lib/repositories/task-steps';
 import { listDefinitionsForSubService, listValuesForTask, listLabels, listLabelsForTask } from '@/lib/repositories/task-custom-fields';
 import { listWorkDoneForTask } from '@/lib/repositories/workdone';
-import { listEntityAuditLogs } from '@/lib/repositories/audit';
 import { listEffectiveCapabilities, listGrantedCapabilities } from '@/lib/repositories/staff-capabilities';
 import { listRoleTemplates } from '@/lib/repositories/role-templates';
+import { requireClientAccess } from '@/lib/auth/client-access';
+import { loadClientOverview } from '@/lib/services/client-overview-service';
 import { createClient } from '@/lib/supabase/server';
+import { formatPeriodColumns, parsePeriodKey } from '@/lib/periods';
+import { listPreviousAssignees } from '@/lib/repositories/previous-assignees';
 import { ok, fail } from '@/lib/actions/result';
 
 /**
@@ -66,6 +69,14 @@ export async function getTaskDockData(id: string) {
       getClientGstFrequency(task.client_id!),
     ]);
 
+    // Who did this service for the client in the latest earlier period. A hint only, so a failure never blocks the panel.
+    const period = task.period_key ? parsePeriodKey(task.period_key) : null;
+    const previous = task.sub_service_id && task.client_id && period
+      ? (await listPreviousAssignees(createClient(), { subServiceId: task.sub_service_id, periodType: period.type, periodKey: task.period_key!, clientIds: [task.client_id] }).catch(() => null))?.get(task.client_id) ?? null
+      : null;
+    const previousName = previous ? team.find((u) => u.id === previous.userId)?.full_name : null;
+    const previousPerson = previous && previousName ? { name: previousName, period: formatPeriodColumns({ period_key: previous.periodKey }) } : null;
+
     const taskCaps = await hasCapabilities(me, ['tasks.edit', 'tasks.complete', 'tasks.delete', 'tasks.assign']);
     const canEdit = taskCaps.has('tasks.edit');
     const canEditSteps = taskCaps.has('tasks.complete');
@@ -76,6 +87,7 @@ export async function getTaskDockData(id: string) {
     return ok({
       task,
       activity,
+      previousPerson,
       notes,
       team,
       steps,
@@ -102,44 +114,8 @@ export async function getTaskDockData(id: string) {
 export async function getClientDockData(id: string) {
   try {
     const me = await requireRole(['admin', 'team']);
-    const clientCaps = await hasCapabilities(me, ['clients.read.all', 'clients.edit']);
-    const canReadAll = clientCaps.has('clients.read.all');
-    const canEdit = clientCaps.has('clients.edit');
-    if (!canReadAll && !canEdit) {
-      await requireCapability(me, 'clients.read.all');
-    }
-
-    const client = await getClientById(id);
-    if (!client) return fail('Client not found');
-
-    const [groups, owners, clientServices, clientSubServices, teamAssignments, auditLogs, rawTasks] = await Promise.all([
-      listClientGroups(),
-      listTeamUsers(),
-      listClientServices(id),
-      listClientSubServices(id),
-      listTeamAssignments(id),
-      listEntityAuditLogs('client', id),
-      listTasks({ clientId: id, limit: 20 }),
-    ]);
-
-    const tasks = await enrichTasksWithProgress(rawTasks);
-    const openTasks = tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
-
-    const canDelete = (await hasCapabilities(me, 'clients.delete')).has('clients.delete');
-
-    return ok({
-      client,
-      groups,
-      owners,
-      clientServices,
-      clientSubServices,
-      teamAssignments,
-      auditLogs,
-      openTasks,
-      basePath: me.role === 'admin' ? '/admin/clients' : '/team/clients',
-      canEdit,
-      canDelete,
-    });
+    await requireClientAccess(me);
+    return ok(await loadClientOverview(me, id));
   } catch (e: any) {
     return fail(e.message);
   }

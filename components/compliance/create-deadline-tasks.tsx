@@ -20,8 +20,9 @@ import {
   type DeadlineCreateDTO,
   type DeadlinePlanDTO,
 } from '@/lib/actions/deadline-tasks';
-import { defaultPeriodKey, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
+import { defaultPeriodKey, parsePeriodKey, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
 import { splitByWorkload } from '@/lib/services/assignment-split';
+import { suggestAssignee } from '@/lib/services/previous-assignee';
 import { formatDateIST, todayIST } from '@/lib/utils';
 
 type Team = { id: string; full_name: string };
@@ -40,16 +41,19 @@ export default function CreateDeadlineTasks({
   loads,
   canRememberDefaults,
   basePath,
+  start = null,
 }: {
   subServices: SubOption[];
   team: Team[];
   loads: Record<string, number>;
   canRememberDefaults: boolean;
   basePath: string;
+  /** Open on this service and period, with only this client ticked. */
+  start?: { sub: string; period: string; client: string | null } | null;
 }) {
-  const [subId, setSubId] = useState('');
-  const [filing, setFiling] = useState<'monthly' | 'quarterly'>('monthly');
-  const [periodKey, setPeriodKey] = useState('');
+  const [subId, setSubId] = useState(start?.sub ?? '');
+  const [filing, setFiling] = useState<'monthly' | 'quarterly'>(start && parsePeriodKey(start.period)?.type === 'quarterly' ? 'quarterly' : 'monthly');
+  const [periodKey, setPeriodKey] = useState(start?.period ?? '');
   const [plan, setPlan] = useState<DeadlinePlanDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -69,6 +73,9 @@ export default function CreateDeadlineTasks({
   const declared = sub ? subServicePeriodType(sub) : 'none';
   const periodType: PeriodType = sub ? resolveTaskPeriodType(declared, filing === 'quarterly' ? 'qrmp' : 'monthly') : 'none';
   const teamName = (id: string) => team.find((t) => t.id === id)?.full_name ?? '';
+
+  const activeIds = useMemo(() => new Set(team.map((m) => m.id)), [team]);
+  const suggestionFor = (c: DeadlinePlanDTO['clients'][number]) => suggestAssignee({ previous: c.previous, defaultId: c.default_assignee_id, activeIds });
 
   function defaultKeyFor(type: PeriodType): string {
     const [y, m] = todayIST().split('-').map(Number);
@@ -99,14 +106,17 @@ export default function CreateDeadlineTasks({
     if (!r.success) { setPlan(null); setLoadError(r.error); return; }
     setPlan(r.data);
     const ready = r.data.clients.filter((c) => c.status === 'ready');
-    setSelected((prev) => (keepChoices && prev.size > 0 ? new Set(ready.filter((c) => prev.has(c.client_id)).map((c) => c.client_id)) : new Set(ready.map((c) => c.client_id))));
-    // Pre-fill defaults, but only for people who are still active. Keep choices already made when only the date changed.
-    const activeIds = new Set(team.map((m) => m.id));
+    const onlyClient = start && start.sub === subId && start.period === periodKey && ready.some((c) => c.client_id === start.client) ? start.client : null;
+    setSelected((prev) => (keepChoices && prev.size > 0 ? new Set(ready.filter((c) => prev.has(c.client_id)).map((c) => c.client_id)) : new Set(ready.filter((c) => !onlyClient || c.client_id === onlyClient).map((c) => c.client_id))));
+    // Pre-fill last period's person, else the default, if they are still active. Keep choices already made when only the date changed.
     setAssign((prev) => {
       const initial: Record<string, string> = {};
       for (const c of ready) {
         if (keepChoices && prev[c.client_id]) initial[c.client_id] = prev[c.client_id];
-        else if (c.default_assignee_id && activeIds.has(c.default_assignee_id)) initial[c.client_id] = c.default_assignee_id;
+        else {
+          const s = suggestionFor(c);
+          if (s) initial[c.client_id] = s.userId;
+        }
       }
       return initial;
     });
@@ -142,6 +152,13 @@ export default function CreateDeadlineTasks({
     setSelected((prev) => {
       const next = new Set(prev);
       for (const c of visible) if (c.status === 'ready') { if (on) next.add(c.client_id); else next.delete(c.client_id); }
+      return next;
+    });
+  }
+  function assignLastPeriod() {
+    setAssign((prev) => {
+      const next = { ...prev };
+      for (const c of selectedReady) if (c.previous && activeIds.has(c.previous.userId)) next[c.client_id] = c.previous.userId;
       return next;
     });
   }
@@ -265,6 +282,7 @@ export default function CreateDeadlineTasks({
         <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-500 tabular-nums">{selectedReady.length} selected</span>
+            {plan.clients.some((c) => c.previous) && <Button type="button" variant="outline" size="sm" onClick={assignLastPeriod}>Same as last period</Button>}
             <Button type="button" variant="outline" size="sm" onClick={useDefaults}>Use default assignees</Button>
             <div className="flex items-center gap-1">
               <Select value={bulkPerson} onValueChange={(v) => { setBulkPerson(v); assignSelected(v); }}>
@@ -294,7 +312,7 @@ export default function CreateDeadlineTasks({
                 onCheckedChange={(v) => selectAllVisible(v === true)}
                 aria-label="Select all clients"
               />
-              <span>Client</span><span>Default assignee</span><span>Assign to</span>
+              <span>Client</span><span>Suggested</span><span>Assign to</span>
             </div>
             <div className="divide-y divide-slate-100 max-h-[28rem] overflow-y-auto">
               {visible.length === 0 && <p className="p-6 text-sm text-slate-500 text-center">No clients are linked to this service.</p>}
@@ -309,7 +327,7 @@ export default function CreateDeadlineTasks({
                     </div>
                     {ready ? (
                       <>
-                        <span className={`text-xs truncate ${c.default_assignee_id ? 'text-slate-600' : 'text-amber-700'}`}>{c.default_assignee_id ? teamName(c.default_assignee_id) : 'Not set'}</span>
+                        <SuggestedCell suggestion={suggestionFor(c)} name={teamName} />
                         <Select value={assign[c.client_id] ?? ''} onValueChange={(v) => setAssign((p) => ({ ...p, [c.client_id]: v }))} disabled={!selected.has(c.client_id)}>
                           <SelectTrigger className={`h-8 text-xs ${selected.has(c.client_id) && !assign[c.client_id] ? 'border-amber-400' : ''}`} aria-label={`Assignee for ${c.business_name}`}>
                             <SelectValue placeholder="Choose" />
@@ -483,5 +501,15 @@ function ChangeDueDateDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SuggestedCell({ suggestion, name }: { suggestion: ReturnType<typeof suggestAssignee>; name: (id: string) => string }) {
+  if (!suggestion) return <span className="truncate text-xs text-amber-700">Nobody yet</span>;
+  return (
+    <span className="min-w-0 text-xs">
+      <span className="block truncate text-slate-700">{name(suggestion.userId)}</span>
+      <span className="block truncate text-slate-500">{suggestion.reason}</span>
+    </span>
   );
 }

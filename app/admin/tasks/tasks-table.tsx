@@ -1,6 +1,5 @@
 'use client';
 import { useState, useMemo } from 'react';
-import { useSearchParams } from 'next/navigation';
 import { DockLink } from '@/components/shell/dock-link';
 import { Checkbox } from '@/components/ui/checkbox';
 
@@ -17,6 +16,7 @@ import { TableToolbar, useTablePrefs } from '@/components/ui/table-enhancements'
 import BulkActionsBar from '@/components/sophistication/bulk-actions-bar';
 import { TaskCellContent } from '@/components/tasks/task-cells';
 import { transitionTaskAction, bulkUpdateTasksAction } from '@/lib/actions/tasks';
+import { useTaskPanel } from '@/components/tasks/use-task-panel';
 import { toast } from 'sonner';
 
 type Task = {
@@ -76,37 +76,26 @@ const HEAD: Record<string, { label: string; sort?: string }> = {
 };
 
 export default function TasksTable({ tasks, todayIso, team = [], canDelete = false }: { tasks: Task[]; todayIso: string; team?: { id: string; full_name: string }[]; canDelete?: boolean }) {
-  const searchParams = useSearchParams();
   const [sortKey, setSortKey] = useState<string>('due_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [colSearch, setColSearch] = useState<Record<string, string>>({});
   const [ConfirmDialog, confirm] = useConfirm();
   const { columns, setColumns, density, setDensity, resetLayout } = useTablePrefs(TASK_TABLE_ID, DEFAULT_COLUMNS, 'compact');
-  const { widths, setWidth, loaded } = useColumnWidths('admin-tasks-v4', {
+  const { widths, setWidth, loaded } = useColumnWidths('admin-tasks-v5', {
     select: 40,
     task_number: 90,
-    sub_service: 280,
-    client: 220,
+    sub_service: 205,
+    client: 205,
     period: 100,
-    progress: 84,
-    due_date: 110,
-    status: 140,
-    time_spent: 84,
-    owner: 130,
+    progress: 80,
+    due_date: 105,
+    status: 130,
+    time_spent: 80,
+    owner: 150,
     labels: 140,
     priority: 100,
     actions: 44,
   });
-
-  const assignees = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of tasks) {
-      const name = t.users_profile?.full_name;
-      if (name) map.set(name, name);
-    }
-    return Array.from(map.values()).sort();
-  }, [tasks]);
 
   const filtered = useMemo(() => {
     let data = [...tasks];
@@ -144,6 +133,7 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
     return data;
   }, [tasks, sortKey, sortDir]);
 
+  const { openId, openRow } = useTaskPanel(filtered);
   const allSelected = filtered.length > 0 && selected.size === filtered.length;
 
   function toggle(id: string) {
@@ -184,8 +174,6 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
     if (sortKey !== col) return <ArrowUpDown className="h-3 w-3 text-slate-300" />;
     return sortDir === 'asc' ? <ArrowUp className="h-3 w-3 text-teal-600" /> : <ArrowDown className="h-3 w-3 text-teal-600" />;
   }
-
-  const statuses = ['all', 'pending', 'in_progress', 'completed', 'cancelled'];
 
   async function bulkDeleteTasks(ids: string[]) {
     let success = 0, failed = 0;
@@ -235,7 +223,6 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
     return { success: r.data.success, failed: r.data.failed };
   }
 
-  const colVisible = (key: string) => columns.find((c) => c.key === key)?.visible ?? true;
   const visibleCols = columns.filter((c) => c.visible);
   const cellCtx = { todayIso, base: '/admin', canEdit: true, isAdmin: true };
   const rowPadding = density === 'compact' ? 'py-1' : 'py-2.5';
@@ -244,7 +231,7 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
   return (
     <div className="space-y-4">
       <ConfirmDialog />
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="hidden items-center justify-between gap-4 md:flex">
         <div className="flex items-center gap-3 ml-auto">
           <TableToolbar
             columns={columns}
@@ -254,15 +241,32 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
             onReset={resetLayout}
           />
           <div className="text-sm text-slate-500">
-            {tasks.length} tasks
+            {tasks.length} on this page
           </div>
         </div>
       </div>
 
-      <div className="tff-card overflow-x-auto">
+      {/* Phones: one card per task, with the same cells and selection as the table */}
+      <ul className="tff-card divide-y divide-slate-100 md:hidden">
+        {filtered.map((t) => {
+          const cell = (col: string) => <TaskCellContent col={col} t={t as never} ctx={cellCtx} />;
+          return (
+            <li key={t.id} className={cn('flex gap-3 p-3', selected.has(t.id) && 'bg-[#E6F6F3]/60')}>
+              <Checkbox className="mt-0.5" checked={selected.has(t.id)} onCheckedChange={() => toggle(t.id)} aria-label={`Select task ${displayTaskName(t)}`} />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-start justify-between gap-2"><div className="min-w-0">{cell('sub_service')}</div><div className="shrink-0">{cell('due_date')}</div></div>
+                <div className="min-w-0 text-sm text-slate-600">{cell('client')}</div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">{cell('status')}{cell('period')}{cell('owner')}</div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="tff-card hidden overflow-x-auto md:block">
         <Table className="min-w-[1000px]" style={{ tableLayout: 'fixed' }}>
           <TableHeader>
-            <TableRow className="bg-slate-50/70 hover:bg-slate-50/70">
+            <TableRow className="bg-slate-50/70 hover:bg-[#F8FBFB]">
               {visibleCols.map((c) => {
                 if (c.key === 'select') {
                   return (
@@ -289,7 +293,7 @@ export default function TasksTable({ tasks, todayIso, team = [], canDelete = fal
           </TableHeader>
           <TableBody>
             {filtered.map((t) => (
-              <TableRow key={t.id} className={cn('group/row transition-colors', selected.has(t.id) && 'bg-[#E6F6F3]/60')} data-row>
+              <TableRow key={t.id} id={`task-row-${t.id}`} onClick={(e) => openRow(e, t.id)} aria-selected={openId === t.id} className={cn('group/row cursor-pointer transition-colors', selected.has(t.id) && 'bg-[#E6F6F3]/60', openId === t.id && 'tff-row-open')} data-row>
                 {visibleCols.map((c) => {
                   if (c.key === 'select') {
                     return (

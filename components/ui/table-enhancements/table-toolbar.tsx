@@ -112,7 +112,7 @@ export function TableToolbar({ columns, onColumnsChange, density, onDensityChang
         )}
       </Button>
 
-      <div className="relative" ref={menuRef}>
+      {movable.length > 0 && <div className="relative" ref={menuRef}>
         <Button variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={() => setColMenuOpen((v) => !v)} aria-expanded={colMenuOpen}>
           <Columns className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Columns</span>
@@ -120,7 +120,7 @@ export function TableToolbar({ columns, onColumnsChange, density, onDensityChang
         </Button>
 
         {colMenuOpen && (
-          <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-[#E8EAEE] bg-white py-1 shadow-[0_10px_30px_rgba(15,23,42,0.12)]">
+          <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-[#E8EAEE] bg-white py-1 shadow-[0_18px_40px_-12px_rgba(15,42,46,0.25)]">
             <div className="flex items-center justify-between px-3 py-1.5">
               <span className="tff-eyebrow">Columns</span>
               <span className="text-xs text-slate-400">Drag to reorder</span>
@@ -145,7 +145,7 @@ export function TableToolbar({ columns, onColumnsChange, density, onDensityChang
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

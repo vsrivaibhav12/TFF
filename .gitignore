@@ -21,3 +21,9 @@ credentials.json
 !.env.local.example
 *.tsbuildinfo
 .next/cache/webpack/server-production/0.pack
+
+# Supabase CLI working files
+supabase/.temp/
+
+# Local agent settings
+.claude/

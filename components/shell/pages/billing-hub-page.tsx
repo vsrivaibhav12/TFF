@@ -15,9 +15,11 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import EmptyState from '@/components/sophistication/empty-state';
-import { BillingDetail, STAGE_LABEL, TAG_LABEL } from '@/components/billing/BillingDetail';
+import { BillingDetail, STAGE_LABEL, STAGE_VARIANT, TAG_LABEL, NewTag } from '@/components/billing/BillingDetail';
 import { BillingNav } from '@/components/billing/BillingNav';
-import { Button } from '@/components/ui/button';
+import { BillingFilters } from '@/components/billing/BillingFilters';
+import { BulkBills, BillTick, BillTickAll } from '@/components/billing/BulkBills';
+import { QuickBillActions } from '@/components/billing/QuickBillActions';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +57,6 @@ export default async function BillingHubPage({ rolePrefix, searchParams }: Props
   const groups = [...new Set(all.map((i) => i.groupName ?? 'No group'))].sort();
   const people = [...new Map(all.filter((i) => i.assignedTo && i.assigneeName).map((i) => [i.assignedTo as string, i.assigneeName as string])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const totals = totalsFor(items);
-  const filtersOn = !!(query.q || query.group || query.bucket || query.stage || query.assignee || query.attention || query.min);
 
   const base = `${rolePrefix}/billing`;
   const href: Href = (over) => {
@@ -71,14 +72,14 @@ export default async function BillingHubPage({ rolePrefix, searchParams }: Props
   const closeHref = href({});
   const clientHref = (id: string) => href({ client: id, bill: '' });
   const billHref = (ledgerGuid: string, reference: string) => href({ bill: `${ledgerGuid}~${reference}`, client: '' });
-  const clearHref = href({ q: '', group: '', bucket: '', stage: '', assignee: '', attention: false, min: 0 });
+  const quick = canManage;
 
   let detail: React.ReactNode = null;
   const billParam = first(searchParams.bill);
   const clientParam = first(searchParams.client);
   if (billParam.includes('~')) {
     const [ledgerGuid, ...rest] = billParam.split('~');
-    detail = await BillingDetail({ items: all, mode: { ledgerGuid, reference: rest.join('~') }, today, canManage, names: data.names, meId: me.id, closeHref, billHref, clientHref });
+    detail = await BillingDetail({ items: all, mode: { ledgerGuid, reference: rest.join('~') }, openPayment: first(searchParams.act) === 'payment', today, canManage, names: data.names, meId: me.id, closeHref, billHref, clientHref });
   } else if (clientParam) {
     detail = await BillingDetail({ items: all, mode: { clientId: clientParam }, today, canManage, names: data.names, meId: me.id, closeHref, billHref, clientHref });
   }
@@ -92,40 +93,41 @@ export default async function BillingHubPage({ rolePrefix, searchParams }: Props
     );
   }
 
+  const newCount = all.filter((i) => i.isNew).length;
   const ageing = ageingTotals(items);
-  const ageingMax = Math.max(1, ...ageing.map((a) => a.amount));
 
   return (
-    <div className="space-y-6">
-      <BillingNav rolePrefix={rolePrefix} current="overview" superAdmin={!!me.is_prime_admin} />
-      <PageHeader title="Billing" subtitle={`What clients owe, and what is being done about it. Tally balances as of ${formatDateIST(asOf)}.`} />
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <PageHeader title="Billing" subtitle={`Tally balances as of ${formatDateIST(asOf)}.`}
+          actions={newCount > 0 ? <Link href={href({ ...parseListQuery({}), fresh: true, tab: 'outstanding', view: 'bill' })} className="tff-pill tff-pill-accent">{newCount} new {newCount === 1 ? 'bill' : 'bills'} from Tally</Link> : undefined} />
+        <BillingNav rolePrefix={rolePrefix} current="overview" superAdmin={!!me.is_prime_admin} />
+      </div>
 
       {showTotals && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
             <StatCard label="Open" value={formatCurrencyINR(totals.open)} icon={<Wallet className="h-4 w-4" />} hint={`${totals.billsOpen} bills`} />
             <StatCard label="Overdue" value={formatCurrencyINR(totals.overdue)} icon={<Clock className="h-4 w-4" />} tone="amber" />
             <StatCard label="Over 90 days" value={formatCurrencyINR(totals.over90)} icon={<AlertTriangle className="h-4 w-4" />} tone="red" />
             <StatCard label="Follow-ups due" value={totals.followUpsDue} icon={<BellRing className="h-4 w-4" />} tone="warning" href={href({ tab: 'followups', client: '', bill: '' })} />
-            <StatCard label="Payments to acknowledge" value={totals.paymentReceived} icon={<BadgeCheck className="h-4 w-4" />} href={href({ tab: 'payments', client: '', bill: '' })} />
+            <StatCard label="To acknowledge" value={totals.paymentReceived} icon={<BadgeCheck className="h-4 w-4" />} href={href({ tab: 'payments', client: '', bill: '' })} />
             <StatCard label="Claims not in Tally" value={totals.claimsUnposted} icon={<ShieldAlert className="h-4 w-4" />} tone="warning" href={href({ tab: 'payments', client: '', bill: '' })} />
           </div>
 
-          <section aria-label="Ageing" className="tff-card p-4">
-            <div className="mb-3 flex items-baseline justify-between gap-2">
+          <section aria-label="Ageing" className="tff-card p-3">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-medium text-slate-900">Ageing of open bills</h2>
               <p className="text-xs text-slate-500">Days past the due date. Select a band to filter the list.</p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               {ageing.map((a) => {
                 const active = query.bucket === a.bucket;
                 return (
                   <Link key={a.bucket} href={href({ bucket: active ? '' : a.bucket, tab: 'outstanding', client: '', bill: '' })} aria-current={active ? 'true' : undefined}
-                    className={`block rounded-lg border p-3 transition-colors ${active ? 'border-teal-600 bg-teal-50' : 'border-slate-200 hover:border-slate-300'}`}>
-                    <p className="text-xs text-slate-500">{BUCKET_LABEL[a.bucket]}</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums text-slate-900">{formatCurrencyINR(a.amount)}</p>
-                    <p className="text-xs text-slate-500">{a.bills} {a.bills === 1 ? 'bill' : 'bills'}</p>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${BUCKET_TONE[a.bucket]}`} style={{ width: `${Math.round((a.amount / ageingMax) * 100)}%` }} /></div>
+                    className={`block rounded-xl border px-3.5 py-2.5 transition-colors ${active ? 'border-teal-600 bg-[#EEF9F7]' : 'border-[#E8EAEE] hover:border-slate-300'}`}>
+                    <p className="flex items-center gap-1.5 text-xs text-slate-500"><span className={`h-2 w-2 rounded-full ${BUCKET_TONE[a.bucket]}`} aria-hidden="true" />{BUCKET_LABEL[a.bucket]}</p>
+                    <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-base font-semibold tabular-nums text-slate-900">{formatCurrencyINR(a.amount)}</span><span className="text-xs text-slate-500">{a.bills} {a.bills === 1 ? 'bill' : 'bills'}</span></p>
                   </Link>
                 );
               })}
@@ -134,70 +136,41 @@ export default async function BillingHubPage({ rolePrefix, searchParams }: Props
         </>
       )}
 
-      <nav className="flex flex-wrap items-center gap-1 border-b border-slate-200" aria-label="Billing lists">
+      <nav className="tff-tabs" aria-label="Billing lists">
         {TABS.map((t) => (
           <Link key={t.id} href={href({ tab: t.id, client: '', bill: '' })} aria-current={tab === t.id ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{t.label}</Link>
+            className="tff-tab">{t.label}</Link>
         ))}
       </nav>
 
-      <form method="get" className="flex flex-wrap items-end gap-2 tff-card bg-slate-50 p-3">
-        <input type="hidden" name="tab" value={tab} />
-        <input type="hidden" name="view" value={view} />
-        {query.sort && <input type="hidden" name="sort" value={query.sort} />}
-        {query.sort && query.dir === 'asc' && <input type="hidden" name="dir" value="asc" />}
-        <Field label="Search" id="billing-q"><input id="billing-q" name="q" defaultValue={query.q} placeholder="Client or bill" className="h-9 w-52 rounded-[10px] border border-[#DCDFE5] bg-white px-3 text-sm" /></Field>
-        <Field label="Group" id="billing-group">
-          <select id="billing-group" name="group" defaultValue={query.group} className="h-9 rounded-[10px] border border-[#DCDFE5] bg-white px-2 text-sm">
-            <option value="">All groups</option>
-            {groups.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
-        </Field>
-        <Field label="Ageing" id="billing-bucket">
-          <select id="billing-bucket" name="bucket" defaultValue={query.bucket} className="h-9 rounded-[10px] border border-[#DCDFE5] bg-white px-2 text-sm">
-            <option value="">Any age</option>
-            {AGE_BUCKETS.map((b) => <option key={b} value={b}>{BUCKET_LABEL[b]}</option>)}
-          </select>
-        </Field>
-        <Field label="Stage" id="billing-stage">
-          <select id="billing-stage" name="stage" defaultValue={query.stage} className="h-9 rounded-[10px] border border-[#DCDFE5] bg-white px-2 text-sm">
-            <option value="">Any stage</option>
-            {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Assigned to" id="billing-assignee">
-          <select id="billing-assignee" name="assignee" defaultValue={query.assignee} className="h-9 rounded-[10px] border border-[#DCDFE5] bg-white px-2 text-sm">
-            <option value="">Everyone</option>
-            <option value="me">Me</option>
-            <option value="none">Unassigned</option>
-            {people.filter(([id]) => id !== me.id).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </Field>
-        <Field label="Open at least" id="billing-min"><input id="billing-min" name="min" type="number" min={0} step={1000} defaultValue={query.min || ''} placeholder="Amount" className="h-9 w-28 rounded-lg border border-slate-200 bg-white px-3 text-sm" /></Field>
-        <label className="flex h-9 items-center gap-1.5 text-sm text-slate-600"><input type="checkbox" name="attention" value="1" defaultChecked={query.attention} /> Needs attention</label>
-        <Button type="submit">Apply</Button>
-        {filtersOn && <Link href={clearHref} className="flex h-9 items-center text-sm text-slate-500 hover:text-slate-900">Clear filters</Link>}
-      </form>
+      <BillingFilters
+        keep={{ ...(tab !== 'outstanding' ? { tab } : {}), ...(view !== 'client' ? { view } : {}), ...(query.sort ? { sort: query.sort } : {}), ...(query.sort && query.dir === 'asc' ? { dir: 'asc' } : {}) }}
+        values={{ q: query.q, group: query.group, bucket: query.bucket, stage: query.stage, assignee: query.assignee, min: query.min ? String(query.min) : '', attention: query.attention, fresh: query.fresh }}
+        groups={groups}
+        buckets={AGE_BUCKETS.map((b) => ({ value: b, label: BUCKET_LABEL[b] }))}
+        stages={STAGES}
+        people={[{ value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned' }, ...people.filter(([id]) => id !== me.id).map(([value, label]) => ({ value, label }))]}
+      />
 
       {tab === 'outstanding' && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1 text-sm" role="group" aria-label="Group the list">
+            <div className="tff-tabs" role="group" aria-label="Group the list">
               {VIEWS.map((v) => (
                 <Link key={v.id} href={href({ view: v.id, sort: '', dir: 'desc', client: '', bill: '' })} aria-current={view === v.id ? 'true' : undefined}
-                  className={`rounded-lg border px-3 py-1.5 ${view === v.id ? 'border-teal-600 text-teal-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}>{v.label}</Link>
+                  className="tff-tab">{v.label}</Link>
               ))}
             </div>
             <p className="text-xs text-slate-500" aria-live="polite">{countLine(view, items)}</p>
           </div>
           {view === 'client' && <ClientTable items={items} clientHref={clientHref} href={href} query={query} />}
           {view === 'group' && <GroupTable items={items} href={href} query={query} />}
-          {view === 'bill' && <BillTable items={items.filter((i) => i.status === 'open')} billHref={billHref} href={href} query={query} sortable />}
+          {view === 'bill' && <BillTable items={items.filter((i) => i.status === 'open')} billHref={billHref} quick={quick} href={href} query={query} sortable />}
         </>
       )}
 
-      {tab === 'followups' && <FollowUps items={items} billHref={billHref} />}
-      {tab === 'payments' && <Payments items={items} billHref={billHref} />}
+      {tab === 'followups' && <FollowUps items={items} billHref={billHref} quick={quick} />}
+      {tab === 'payments' && <Payments items={items} billHref={billHref} quick={quick} />}
 
       {detail}
     </div>
@@ -210,10 +183,6 @@ function countLine(view: string, items: BillItem[]): string {
   if (view === 'group') { const n = new Set(open.map((i) => i.groupName ?? 'No group')).size; return `${n} ${n === 1 ? 'group' : 'groups'}`; }
   const n = new Set(open.map((i) => i.clientId)).size;
   return `${n} ${n === 1 ? 'client' : 'clients'}`;
-}
-
-function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
-  return <div className="flex flex-col gap-1"><label htmlFor={id} className="text-xs text-slate-500">{label}</label>{children}</div>;
 }
 
 function Empty({ text }: { text: string }) {
@@ -240,8 +209,8 @@ function ClientTable({ items, clientHref, href, query }: { items: BillItem[]; cl
   const h = { href, query };
   return (
     <div className="overflow-x-auto tff-card">
-      <Table>
-        <TableHeader>
+      <Table className="max-md:block">
+        <TableHeader className="max-md:hidden">
           <TableRow>
             <SortHead id="name" label="Client" defaultDir="asc" {...h} />
             <SortHead id="group" label="Group" defaultDir="asc" {...h} />
@@ -253,17 +222,17 @@ function ClientTable({ items, clientHref, href, query }: { items: BillItem[]; cl
             <SortHead id="attention" label="Needs attention" {...h} />
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="max-md:block">
           {rows.map((r) => (
-            <TableRow key={r.clientId}>
-              <TableCell className="font-medium text-slate-900"><Link href={clientHref(r.clientId)} scroll={false} className="hover:text-teal-700">{r.clientName}</Link></TableCell>
-              <TableCell className="text-slate-500">{r.groupName ?? 'None'}</TableCell>
-              <TableCell><Badge variant={RISK_VARIANT[r.risk]}>{RISK_LABEL[r.risk]}</Badge></TableCell>
+            <TableRow key={r.clientId} className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:p-3 max-md:[&>td]:p-0">
+              <TableCell className="font-medium text-slate-900 max-md:min-w-0 max-md:flex-1 max-md:basis-3/5"><Link href={clientHref(r.clientId)} scroll={false} className="hover:text-teal-700">{r.clientName}</Link>{r.newBills > 0 && <NewTag count={r.newBills} />}</TableCell>
+              <TableCell className="text-slate-500 max-md:hidden">{r.groupName ?? 'None'}</TableCell>
+              <TableCell className="max-md:order-1"><Badge variant={RISK_VARIANT[r.risk]}>{RISK_LABEL[r.risk]}</Badge></TableCell>
               <TableCell className="text-right font-medium tabular-nums">{formatCurrencyINR(r.open)}</TableCell>
-              {AGE_BUCKETS.map((b) => <TableCell key={b} className="text-right text-xs tabular-nums text-slate-500">{r.buckets[b] ? formatCurrencyINR(r.buckets[b]) : ''}</TableCell>)}
-              <TableCell className="text-right tabular-nums">{r.bills}</TableCell>
-              <TableCell className="text-right tabular-nums text-slate-500">{r.oldestOverdueDays ? `${r.oldestOverdueDays} days` : ''}</TableCell>
-              <TableCell>{r.attention ? <Badge variant="warning">{r.attention} to act on</Badge> : null}</TableCell>
+              {AGE_BUCKETS.map((b) => <TableCell key={b} className="max-md:hidden text-right text-xs tabular-nums text-slate-500">{r.buckets[b] ? formatCurrencyINR(r.buckets[b]) : ''}</TableCell>)}
+              <TableCell className="text-right tabular-nums max-md:order-1 max-md:text-xs max-md:text-slate-500">{r.bills}<span className="md:hidden"> {r.bills === 1 ? 'bill' : 'bills'}</span></TableCell>
+              <TableCell className="text-right tabular-nums text-slate-500 max-md:order-1 max-md:text-xs">{r.oldestOverdueDays ? `${r.oldestOverdueDays} days` : ''}{r.oldestOverdueDays ? <span className="md:hidden"> overdue</span> : null}</TableCell>
+              <TableCell className="max-md:order-1">{r.attention ? <Badge variant="warning">{r.attention} to act on</Badge> : null}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -307,7 +276,7 @@ function GroupTable({ items, href, query }: { items: BillItem[]; href: Href; que
 function StageBadges({ b }: { b: BillItem }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      <Badge variant="default">{STAGE_LABEL[b.stage]}</Badge>
+      <Badge variant={b.promiseMissed ? 'default' : STAGE_VARIANT[b.stage]}>{STAGE_LABEL[b.stage]}</Badge>
       {b.partlyPaid && <Badge variant="teal">Part paid</Badge>}
       {b.tag !== 'none' && <Badge variant={b.tag === 'payment_received' ? 'teal' : 'warning'}>{TAG_LABEL[b.tag]}</Badge>}
       {b.promiseMissed && <Badge variant="danger">Promise missed</Badge>}
@@ -315,33 +284,46 @@ function StageBadges({ b }: { b: BillItem }) {
   );
 }
 
-function BillTable({ items, billHref, href, query, sortable }: { items: BillItem[]; billHref: (l: string, r: string) => string; href?: Href; query?: ListQuery; sortable?: boolean }) {
+const billKeys = (items: BillItem[]) => items.filter((b) => b.status === 'open').map(({ ledgerGuid, reference }) => ({ ledgerGuid, reference }));
+
+function BillTable({ items, billHref, quick, href, query, sortable }: { items: BillItem[]; billHref: (l: string, r: string) => string; quick: boolean; href?: Href; query?: ListQuery; sortable?: boolean }) {
   if (items.length === 0) return <Empty text="No bills match." />;
   const rows = sortable && query ? sortBills(items, query.sort || 'due', query.sort ? query.dir : 'asc') : items;
   const head = (id: string, label: string, opts?: { defaultDir?: 'asc' | 'desc'; align?: 'right' }) =>
     sortable && href && query ? <SortHead id={id} label={label} href={href} query={query} {...opts} /> : <TableHead className={opts?.align === 'right' ? 'text-right' : undefined}>{label}</TableHead>;
-  return (
+  const shown = rows.slice(0, 500);
+  const tickable = billKeys(shown);
+  const table = (
     <div className="overflow-x-auto tff-card">
-      <Table>
-        <TableHeader>
+      {quick && <div className="border-b border-[#E8EAEE] px-3 py-2 md:hidden"><BillTickAll label="Select all" bills={tickable} /></div>}
+      {/* On a phone each row becomes a card: same cells, wrapped, so nothing scrolls sideways. */}
+      <Table className="max-md:block">
+        <TableHeader className="max-md:hidden">
           <TableRow>
+            {quick && <TableHead className="w-9 pr-0"><BillTickAll bills={tickable} /></TableHead>}
             {head('bill', 'Bill', { defaultDir: 'asc' })}{head('client', 'Client', { defaultDir: 'asc' })}{head('due', 'Due', { defaultDir: 'asc' })}
-            {head('original', 'Billed', { align: 'right' })}{head('amount', 'Open', { align: 'right' })}{head('days', 'Days overdue', { align: 'right' })}
-            <TableHead>Status</TableHead>{head('followup', 'Next follow-up', { defaultDir: 'asc' })}{head('assignee', 'Assigned to', { defaultDir: 'asc' })}
+            {head('amount', 'Open', { align: 'right' })}
+            <TableHead>Status</TableHead>{head('followup', 'Next follow-up', { defaultDir: 'asc' })}{head('assignee', 'Assigned to', { defaultDir: 'asc' })}{quick && <TableHead>Quick actions</TableHead>}
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {rows.slice(0, 500).map((b) => (
-            <TableRow key={`${b.ledgerGuid}-${b.reference}`}>
-              <TableCell className="font-medium text-slate-900"><Link href={billHref(b.ledgerGuid, b.reference)} scroll={false} className="hover:text-teal-700">{b.reference}</Link></TableCell>
-              <TableCell className="text-slate-700">{b.clientName}</TableCell>
-              <TableCell className="text-slate-500">{formatDateIST(b.dueDate)}</TableCell>
-              <TableCell className="text-right tabular-nums text-slate-500">{formatCurrencyINR(b.originalAmount)}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatCurrencyINR(b.openAmount)}</TableCell>
-              <TableCell className="text-right tabular-nums text-slate-500">{b.daysOverdue > 0 ? <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${BUCKET_TONE[b.bucket]}`} aria-hidden="true" />{b.daysOverdue}</span> : ''}</TableCell>
-              <TableCell><StageBadges b={b} /></TableCell>
-              <TableCell className={b.followUpState === 'overdue' ? 'text-red-600' : b.followUpState === 'today' ? 'text-amber-600' : 'text-slate-500'}>{b.nextFollowUpDate ? formatDateIST(b.nextFollowUpDate) : ''}</TableCell>
-              <TableCell className="text-slate-500">{b.assigneeName ?? ''}</TableCell>
+        <TableBody className="max-md:block">
+          {shown.map((b) => (
+            <TableRow key={`${b.ledgerGuid}-${b.reference}`} className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:p-3 max-md:[&>td]:p-0">
+              {quick && <TableCell className="w-9 pr-0 max-md:w-auto">{b.status === 'open' && <BillTick bill={{ ledgerGuid: b.ledgerGuid, reference: b.reference }} />}</TableCell>}
+              <TableCell className="whitespace-nowrap font-medium text-slate-900"><Link href={billHref(b.ledgerGuid, b.reference)} scroll={false} className="hover:text-teal-700">{b.reference}</Link>{b.isNew && <NewTag />}</TableCell>
+              <TableCell className="text-slate-700 max-md:order-first max-md:w-full max-md:font-medium max-md:text-slate-900">{b.clientName}</TableCell>
+              <TableCell className="whitespace-nowrap text-slate-600">
+                {formatDateIST(b.dueDate)}
+                {b.daysOverdue > 0 && <span className="flex items-center gap-1.5 text-xs text-slate-500"><span className={`h-1.5 w-1.5 rounded-full ${BUCKET_TONE[b.bucket]}`} aria-hidden="true" />{b.daysOverdue} {b.daysOverdue === 1 ? 'day' : 'days'} overdue</span>}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-right font-medium tabular-nums max-md:ml-auto text-slate-900">
+                {formatCurrencyINR(b.openAmount)}
+                {b.partlyPaid && <span className="block text-xs font-normal text-slate-500">of {formatCurrencyINR(b.originalAmount)}</span>}
+              </TableCell>
+              <TableCell className="max-md:w-full"><StageBadges b={b} /></TableCell>
+              <TableCell className={`whitespace-nowrap ${b.followUpState === 'overdue' ? 'text-red-600' : b.followUpState === 'today' ? 'text-amber-700' : 'text-slate-600'}`}>{b.nextFollowUpDate ? <><span className="text-xs md:hidden">Follow up </span>{formatDateIST(b.nextFollowUpDate)}</> : ''}</TableCell>
+              <TableCell className="text-slate-600">{b.assigneeName ?? ''}</TableCell>
+              {quick && <TableCell className="max-md:w-full">{b.status === 'open' && <QuickBillActions ledgerGuid={b.ledgerGuid} reference={b.reference} sent={b.stage !== 'not_sent'} paymentHref={`${billHref(b.ledgerGuid, b.reference)}&act=payment`} />}</TableCell>}
             </TableRow>
           ))}
         </TableBody>
@@ -349,40 +331,45 @@ function BillTable({ items, billHref, href, query, sortable }: { items: BillItem
       {rows.length > 500 && <p className="p-3 text-xs text-slate-500">Showing the first 500 of {rows.length} bills. Narrow the list with the filters above.</p>}
     </div>
   );
+  return quick ? <BulkBills bills={tickable}>{table}</BulkBills> : table;
 }
 
-function FollowUps({ items, billHref }: { items: BillItem[]; billHref: (l: string, r: string) => string }) {
+function FollowUps({ items, billHref, quick }: { items: BillItem[]; billHref: (l: string, r: string) => string; quick: boolean }) {
   const open = items.filter((i) => i.status === 'open');
   const rank = (i: BillItem) => (i.promiseMissed ? 0 : i.followUpState === 'overdue' ? 1 : i.followUpState === 'today' ? 2 : 3);
   const due = open.filter((i) => i.promiseMissed || i.followUpState === 'overdue' || i.followUpState === 'today').sort((a, b) => rank(a) - rank(b) || (a.nextFollowUpDate ?? '').localeCompare(b.nextFollowUpDate ?? ''));
   const unplanned = open.filter((i) => i.daysOverdue >= 15 && !i.nextFollowUpDate && !i.promiseMissed).sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 100);
   return (
+    <BulkBills bills={billKeys([...due, ...unplanned])}>
     <div className="space-y-6">
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-slate-900">Due now</h2>
-        {due.length === 0 ? <Empty text="No follow-ups are due." /> : <BillTable items={due} billHref={billHref} />}
+        {due.length === 0 ? <Empty text="No follow-ups are due." /> : <BillTable items={due} billHref={billHref} quick={quick} />}
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-slate-900">Overdue with no follow-up planned</h2>
-        {unplanned.length === 0 ? <Empty text="Every overdue bill has a follow-up planned." /> : <BillTable items={unplanned} billHref={billHref} />}
+        {unplanned.length === 0 ? <Empty text="Every overdue bill has a follow-up planned." /> : <BillTable items={unplanned} billHref={billHref} quick={quick} />}
       </section>
     </div>
+    </BulkBills>
   );
 }
 
-function Payments({ items, billHref }: { items: BillItem[]; billHref: (l: string, r: string) => string }) {
+function Payments({ items, billHref, quick }: { items: BillItem[]; billHref: (l: string, r: string) => string; quick: boolean }) {
   const received = items.filter((i) => i.tag === 'payment_received');
   const waiting = items.filter((i) => i.tag === 'claim_unposted' || i.tag === 'claim_mismatch');
   return (
+    <BulkBills bills={billKeys([...received, ...waiting])}>
     <div className="space-y-6">
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-slate-900">Seen in Tally, waiting for you to acknowledge</h2>
-        {received.length === 0 ? <Empty text="Nothing to acknowledge." /> : <BillTable items={received} billHref={billHref} />}
+        {received.length === 0 ? <Empty text="Nothing to acknowledge." /> : <BillTable items={received} billHref={billHref} quick={quick} />}
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-slate-900">Recorded here, not in Tally</h2>
-        {waiting.length === 0 ? <Empty text="Every recorded payment has reached Tally." /> : <BillTable items={waiting} billHref={billHref} />}
+        {waiting.length === 0 ? <Empty text="Every recorded payment has reached Tally." /> : <BillTable items={waiting} billHref={billHref} quick={quick} />}
       </section>
     </div>
+    </BulkBills>
   );
 }

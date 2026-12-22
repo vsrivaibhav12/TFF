@@ -5,6 +5,7 @@ import { cn, dueLabel, displayTaskName } from '@/lib/utils';
 import { ArrowRight, Inbox, Play, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { transitionTaskAction } from '@/lib/actions/tasks';
+import { PriorityPill } from '@/components/tasks/task-cells';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
@@ -23,19 +24,8 @@ interface PriorityListProps {
   tasks: Task[];
   href: string;
   emptyMessage?: string;
+  title?: string;
 }
-
-const priorityStyles: Record<string, string> = {
-  urgent: 'bg-red-50 text-red-700 border-red-200',
-  high: 'bg-red-50 text-red-700 border-red-200',
-  medium: 'bg-amber-50 text-amber-700 border-amber-200',
-  low: 'bg-teal-50 text-teal-700 border-teal-200',
-};
-
-const priorityLabel = (p?: string | null) => {
-  if (!p) return 'medium';
-  return p.toLowerCase();
-};
 
 function clientName(t: Task): string {
   const c = t.clients;
@@ -63,7 +53,7 @@ function urgencyBorder(t: Task): string {
   return 'border-l-transparent';
 }
 
-export function PriorityList({ tasks, href, emptyMessage = 'No urgent tasks' }: PriorityListProps) {
+export function PriorityList({ tasks, href, emptyMessage = 'No urgent tasks', title = 'Next due' }: PriorityListProps) {
   const router = useRouter();
 
   async function handleComplete(e: React.ChangeEvent<HTMLInputElement>, taskId: string) {
@@ -80,9 +70,9 @@ export function PriorityList({ tasks, href, emptyMessage = 'No urgent tasks' }: 
   }
 
   return (
-    <div className="tff-card p-5 h-full flex flex-col">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="tff-section-title">Today&apos;s priorities</h3>
+    <div className="tff-card h-full flex flex-col">
+      <div className="tff-card-head">
+        <h3 className="tff-section-title">{title}</h3>
         <Link href={href} className="text-sm text-teal-700 hover:underline font-medium inline-flex items-center gap-1">
           View all <ArrowRight className="h-3.5 w-3.5" />
         </Link>
@@ -97,15 +87,14 @@ export function PriorityList({ tasks, href, emptyMessage = 'No urgent tasks' }: 
           <p className="text-xs text-slate-500 mt-1">Open tasks due soonest will appear here.</p>
         </div>
       ) : (
-        <div className="space-y-1">
+        <div>
           {tasks.map((t) => {
-            const p = priorityLabel(t.priority);
             const isCompleted = t.status === 'completed';
             return (
               <div
                 key={t.id}
                 className={cn(
-                  'group flex items-center gap-3 rounded-lg border-l-2 py-2 px-3 hover:bg-slate-50 transition-colors',
+                  'group tff-row flex items-center gap-3 border-l-[3px] py-2.5 pl-4 pr-5',
                   urgencyBorder(t)
                 )}
               >
@@ -134,14 +123,12 @@ export function PriorityList({ tasks, href, emptyMessage = 'No urgent tasks' }: 
                   </div>
                 </Link>
 
-                <div className="flex items-center gap-2 shrink-0 group-hover:hidden">
-                  <span className="text-xs text-slate-500">{dueLabel(t.due_date)}</span>
-                  <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full border', priorityStyles[p] || priorityStyles.medium)}>
-                    {p}
-                  </span>
+                <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                  <span className="text-xs tabular-nums text-slate-500">{dueLabel(t.due_date)}</span>
+                  <PriorityPill priority={t.priority ?? 'medium'} />
                 </div>
 
-                <div className="hidden group-hover:flex items-center shrink-0 animate-in fade-in zoom-in duration-200">
+                <div className="flex w-[92px] shrink-0 items-center justify-end">
                   {t.status === 'pending' ? (
                     <Button variant="ghost" size="sm" className="h-7 text-xs text-teal-700 hover:bg-teal-50" onClick={async (e) => { e.preventDefault(); e.stopPropagation(); const r = await transitionTaskAction({ task_id: t.id, to_status: 'in_progress' }); if (r.success) { toast.success('Task started'); router.refresh(); } else toast.error(r.error); }}>
                       <Play className="h-3 w-3 mr-1" /> Start

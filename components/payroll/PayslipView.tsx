@@ -114,7 +114,7 @@ export function PayslipView({ result, warnings, final, fixHref, employee, monthL
 
       <div data-no-print className="space-y-6">
       {warnings.length > 0 && (
-        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="space-y-1 tff-note tff-pill-warn">
           {warnings.map((w) => <p key={w} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>{w}{fixHref && /check-out|attendance/i.test(w) && <> <Link href={fixHref} className="font-medium underline">Fix attendance</Link></>}</span></p>)}
         </div>
       )}

@@ -31,7 +31,7 @@ export async function loadBillingData(): Promise<BillingData> {
   const guids = [...clientByLedger.keys()];
   const bills: BillInput[] = [];
   for (const part of chunkArray(guids, 150)) {
-    const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, status, bill_date, due_date, original_amount, amount').in('ledger_guid', part));
+    const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, status, bill_date, due_date, original_amount, amount, first_seen_at, last_seen_at').in('ledger_guid', part));
     for (const r of rows) {
       const clientId = clientByLedger.get(r.ledger_guid);
       if (!clientId) continue;
@@ -39,6 +39,7 @@ export async function loadBillingData(): Promise<BillingData> {
       bills.push({
         ledgerGuid: r.ledger_guid, reference: r.reference, clientId, status: r.status, billDate: r.bill_date, dueDate: r.due_date,
         originalAmount: Number(r.original_amount), openAmount: r.status === 'open' ? Number(r.amount) : 0,
+        firstSeenAt: r.first_seen_at, lastSeenAt: r.last_seen_at,
       });
     }
   }

@@ -43,7 +43,7 @@ export const ResizableTableHead = React.forwardRef<HTMLTableCellElement, Resizab
         ref={ref}
         style={{ ...style, width: width ? `${width}px` : undefined, minWidth: width ? `${width}px` : undefined }}
         className={cn(
-          'h-12 px-4 text-left align-middle font-semibold text-slate-500 text-xs uppercase tracking-wider relative',
+          'h-10 px-4 text-left align-middle font-medium text-slate-500 text-xs relative',
           resizing && 'select-none',
           className
         )}

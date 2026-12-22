@@ -3,11 +3,11 @@
 import { useDockState, useDockActions, type DockItem } from '@/lib/state/dock-state';
 import { Suspense, useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
-import { X, ArrowLeft, Loader2 } from 'lucide-react';
+import { X, ArrowLeft, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { neighbour, useDockList } from '@/lib/state/dock-list';
 import { getTaskDockData, getClientDockData, getTeamMemberDockData } from '@/lib/actions/dock-data';
 import TaskDetailShell from '@/components/tasks/task-detail-shell';
-import ClientDetailShell from '@/components/clients/client-detail-shell';
-import TeamClientDetailShell from '@/components/clients/team-client-detail-shell';
+import ClientPage from '@/components/clients/client-page';
 import TeamDetailShell from '@/components/team/team-detail-shell';
 import useSWR from 'swr';
 import { ENABLE_STREAMED_DOCK } from '@/lib/flags';
@@ -19,20 +19,55 @@ const fetchers = {
   team: getTeamMemberDockData,
 };
 
-type DockItemType = keyof typeof fetchers;
-
 type TaskDockData = NonNullable<Extract<Awaited<ReturnType<typeof getTaskDockData>>, { success: true }>['data']>;
 type ClientDockData = NonNullable<Extract<Awaited<ReturnType<typeof getClientDockData>>, { success: true }>['data']>;
 type TeamDockData = NonNullable<Extract<Awaited<ReturnType<typeof getTeamMemberDockData>>, { success: true }>['data']>;
 
 export function UniversalDetailDock() {
   const stack = useDockState();
-  const { pop, clear } = useDockActions();
-
-  if (stack.length === 0) return null;
-
+  const { push, pop, clear } = useDockActions();
+  const list = useDockList();
   const topItem = stack[stack.length - 1];
   const isStacked = stack.length > 1;
+  const openTask = topItem?.type === 'task' ? topItem.id : null;
+  // Opened from a list on a wide screen, a task sits beside it: no dimming, and the list stays usable.
+  const beside = openTask !== null && !isStacked && list.includes(openTask);
+
+  useEffect(() => {
+    if (!beside) return;
+    document.documentElement.setAttribute('data-dock-beside', '');
+    return () => document.documentElement.removeAttribute('data-dock-beside');
+  }, [beside]);
+
+  // Up and down (or J and K) move through the list. J and K open the first task when none is open.
+  useEffect(() => {
+    if (list.length === 0) return;
+    const step = (d: 1 | -1) => {
+      const id = neighbour(list, openTask, d);
+      if (id && id !== openTask) {
+        push({ type: 'task', id });
+        document.getElementById(`task-row-${id}`)?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    const onArrow = (e: KeyboardEvent) => {
+      if (!beside || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="combobox"], [role="menu"]')) return;
+      e.preventDefault();
+      step(e.key === 'ArrowDown' ? 1 : -1);
+    };
+    const onNavigate = (e: Event) => {
+      if (topItem && !beside) return;
+      step((e as CustomEvent).detail?.direction === 'up' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onArrow);
+    window.addEventListener('shortcut:navigate', onNavigate);
+    return () => { window.removeEventListener('keydown', onArrow); window.removeEventListener('shortcut:navigate', onNavigate); };
+  }, [list, openTask, beside, topItem, push]);
+
+  if (!topItem) return null;
+  const at = openTask ? list.indexOf(openTask) : -1;
+
 
   return (
     <>
@@ -40,42 +75,58 @@ export function UniversalDetailDock() {
         role="button"
         tabIndex={-1}
         aria-label="Close detail panel"
-        className="fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-[2px] transition-opacity"
+        className={cn('fixed inset-0 z-[100] bg-[#0B2F2D]/35 backdrop-blur-[2px] transition-opacity', beside && 'xl:hidden')}
         onClick={clear}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); clear(); } }}
       />
       <div
         className={cn(
-          'fixed right-0 top-0 bottom-0 z-[101] flex w-full max-w-full flex-col border-l border-[#E8EAEE] bg-white shadow-[0_20px_60px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out',
+          'fixed right-0 top-0 bottom-0 z-[101] flex w-full max-w-full flex-col border-l border-[#E8EAEE] bg-white shadow-[0_30px_70px_-20px_rgba(11,47,45,0.45)] transition-transform duration-200 ease-out',
           topItem.type === 'task' ? 'md:w-[540px]' : 'md:w-[50vw] md:min-w-[640px] md:max-w-[90vw]',
+          beside && 'xl:bottom-4 xl:right-7 xl:top-[76px] xl:z-30 xl:w-[456px] xl:overflow-hidden xl:rounded-2xl xl:border xl:shadow-card',
         )}
         style={{ transform: 'translateX(0)' }}
       >
-        {/* The task panel puts its actions here, on the left edge, outside the pane */}
-        <div id="dock-rail" className="absolute right-full top-16 z-[102] mr-3" />
         <div className="h-14 flex items-center justify-between px-4 border-b border-[#E8EAEE] bg-white shrink-0">
           <div className="flex items-center gap-2">
             {isStacked && (
               <button 
                 onClick={pop}
-                className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-200 text-slate-500 transition-colors"
+                className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
                 title="Go back"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
+            <span className="text-sm font-semibold text-slate-900">
               {{ task: 'Task', client: 'Client', team: 'Team member' }[topItem.type] ?? topItem.type}
             </span>
           </div>
+          <div className="flex items-center gap-1">
+          {beside && (
+            <>
+              <span className="mr-1 text-xs tabular-nums text-slate-500">{at + 1} of {list.length}</span>
+              {([-1, 1] as const).map((d) => {
+                const id = neighbour(list, openTask, d);
+                const Icon = d === 1 ? ChevronDown : ChevronUp;
+                return (
+                  <button key={d} type="button" disabled={!id} onClick={() => id && push({ type: 'task', id })} aria-label={d === 1 ? 'Next task' : 'Previous task'} title={d === 1 ? 'Next task (down arrow)' : 'Previous task (up arrow)'}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35">
+                    <Icon className="h-4 w-4" />
+                  </button>
+                );
+              })}
+            </>
+          )}
           <button 
             onClick={clear}
-            className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+            className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
             title="Close"
             aria-label="Close panel"
           >
             <X className="h-4 w-4" />
           </button>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden relative">
           {ENABLE_STREAMED_DOCK ? (
@@ -185,6 +236,7 @@ function renderPanel(type: string, data: any, prefix: string, onRefresh?: () => 
           key={`${data.task.id}${startInEdit ? ':edit' : ''}`}
           task={data.task}
           activity={data.activity}
+          previousPerson={data.previousPerson ?? null}
           notes={data.notes}
           team={data.team}
           steps={data.steps}
@@ -213,38 +265,9 @@ function renderPanel(type: string, data: any, prefix: string, onRefresh?: () => 
   }
 
   if (type === 'client' && data?.client) {
-    const isAdmin = !data.basePath.startsWith('/team');
-    if (isAdmin) {
-      return (
-        <div className="px-2 md:px-4 py-4 min-h-full">
-          <ClientDetailShell
-            client={data.client}
-            groups={data.groups}
-            owners={data.owners}
-            clientServices={data.clientServices}
-            clientSubServices={data.clientSubServices}
-            teamAssignments={data.teamAssignments}
-            auditLogs={data.auditLogs}
-            openTasks={data.openTasks}
-            basePath={data.basePath}
-            canEdit={data.canEdit ?? false}
-            canDelete={data.canDelete ?? false}
-            isModal={true}
-          />
-        </div>
-      );
-    }
     return (
-      <div className="px-2 md:px-4 py-4 min-h-full">
-        <TeamClientDetailShell
-          client={data.client}
-          subs={data.clientSubServices}
-          auditLogs={data.auditLogs}
-          openTasks={data.openTasks}
-          canEdit={data.canEdit ?? false}
-          basePath={data.basePath}
-          isModal={true}
-        />
+      <div className="min-h-full px-4 py-4">
+        <ClientPage key={data.client.id} data={data} isModal />
       </div>
     );
   }

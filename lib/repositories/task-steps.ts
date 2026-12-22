@@ -96,12 +96,3 @@ export async function getTaskStepCompletionBatch(
   for (const [taskId, rows] of grouped) byTask.set(taskId, summariseSteps(rows));
   return byTask;
 }
-
-/**
- * Returns percentage completion (0-100) across all steps.
- */
-export async function getTaskProgressPct(taskId: string): Promise<number> {
-  const { total, completed } = await getTaskStepCompletion(taskId);
-  if (total === 0) return 0;
-  return Math.round((completed / total) * 100);
-}

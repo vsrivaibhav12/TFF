@@ -47,12 +47,12 @@ Work in `D:\Tools\Tally Bridge\Connector\TallyConnector` (outside the TFF repo; 
 **Interfaces:**
 - Produces: each ledger record gains `incomeTaxNumber: string | null` (from `INCOMETAXNUMBER`) and `aliases: string[]` (the `NAME` values of the first `NAME.LIST` inside `LANGUAGENAME.LIST`, excluding the first, which is the ledger name). Tally's native method names: `IncomeTaxNumber`, `LanguageName.*`.
 
-- [ ] **Step 1: Write failing tests** in `tests/unit.test.js`: translating a ledger node with `INCOMETAXNUMBER` `AAXFA3229L` and names `["A1 Polymers","AAXFA3229L"]` returns `incomeTaxNumber === 'AAXFA3229L'` and `aliases` deep-equals `['AAXFA3229L']`; a ledger with neither returns `incomeTaxNumber === null` and `aliases` deep-equals `[]`.
+- [ ] **Step 1: Write failing tests** in `tests/unit.test.js`: translating a ledger node with `INCOMETAXNUMBER` `AAXFA3229L` and names `["Sample Polymers","AAXFA3229L"]` returns `incomeTaxNumber === 'AAXFA3229L'` and `aliases` deep-equals `['AAXFA3229L']`; a ledger with neither returns `incomeTaxNumber === null` and `aliases` deep-equals `[]`.
 - [ ] **Step 2:** Run `npm test` in the connector folder. Expected: the two new tests FAIL.
 - [ ] **Step 3:** Add `'IncomeTaxNumber'` and `'LanguageName.*'` to `MASTER_FIELDS.ledger`; implement the two fields in the ledger branch of `translateMaster` using the existing node helpers (`node.child`, `node.val`); extend the mock so the integration test can assert both fields for at least one ledger.
 - [ ] **Step 4:** Run `npm test`. Expected: all tests PASS, including the original 16.
 - [ ] **Step 5:** Bump version to 2.1.0 and add a changelog entry ("Ledgers now include income-tax number and aliases; read-only").
-- [ ] **Step 6 (live check):** Start the connector against the real Tally (`OPEN_BROWSER=0 node server/index.js`), `POST /api/v1/fetch` for `ledgers`, confirm the ledger "A1 Polymers" returns `incomeTaxNumber: "AAXFA3229L"`, then stop the connector. Expected: 973 ledgers returned, about 874 with a non-null `incomeTaxNumber`.
+- [ ] **Step 6 (live check):** Start the connector against the real Tally (`OPEN_BROWSER=0 node server/index.js`), `POST /api/v1/fetch` for `ledgers`, confirm the ledger "Sample Polymers" returns `incomeTaxNumber: "AAXFA3229L"`, then stop the connector. Expected: 973 ledgers returned, about 874 with a non-null `incomeTaxNumber`.
 
 ---
 

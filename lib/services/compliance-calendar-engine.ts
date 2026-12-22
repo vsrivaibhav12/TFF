@@ -26,7 +26,7 @@
  *   - annual_turnover_above: number — applies when client.annual_turnover_estimate >= this
  */
 
-import { fiscalQuarterOfMonth, fyStartYear as fiscalYearStart, makeHalfYearly, makeMonthly, makeQuarterly, makeYearly } from '@/lib/periods';
+import { makeHalfYearly, makeMonthly, makeQuarterly, makeYearly } from '@/lib/periods';
 
 export interface CalendarRule {
   id: string;
@@ -92,12 +92,6 @@ function fyForDate(y: number, m1: number, fyStart: number): { fyLabel: string; f
   // FY runs fyStart-month of year X to (fyStart-1)-month of year X+1.
   const fyStartYear = m1 >= fyStart ? y : y - 1;
   return { fyLabel: `FY ${fyStartYear}-${(fyStartYear + 1).toString().slice(2)}`, fyStartYear };
-}
-
-function quarterOfFy(m1: number, fyStart: number): number {
-  // Q1=fyStart..fyStart+2, Q2=fyStart+3..fyStart+5, Q3=fyStart+6..fyStart+8, Q4=fyStart+9..fyStart+11
-  const offset = (m1 - fyStart + 12) % 12;
-  return Math.floor(offset / 3) + 1;
 }
 
 function passesPredicates(rule: CalendarRule, profile: ClientProfile, periodMeta?: { month?: number; quarter?: number }): boolean {
@@ -241,95 +235,5 @@ export function generateEventsForRule(
     return events;
   }
 
-  return events;
-}
-
-export function generateSubServiceEvents(
-  subService: {
-    id: string;
-    code: string;
-    name: string;
-    frequency: string;
-    due_day_of_month: number | null;
-    due_day_of_quarter: number | null;
-    due_month: number | null;
-  },
-  clientId: string,
-  fromIso: string,
-  toIso: string,
-): Array<{ client_id: string; rule_id: null; sub_service_id: string; rule_code: string; period_label: string; period_key: string; due_date: string }> {
-  const events: Array<{ client_id: string; rule_id: null; sub_service_id: string; rule_code: string; period_label: string; period_key: string; due_date: string }> = [];
-  const fromY = parseInt(fromIso.slice(0, 4), 10);
-  const fromM = parseInt(fromIso.slice(5, 7), 10);
-  const toY = parseInt(toIso.slice(0, 4), 10);
-  const toM = parseInt(toIso.slice(5, 7), 10);
-
-  const code = subService.code || 'SRV';
-
-  if (subService.frequency === 'monthly') {
-    let y = fromY, m = fromM;
-    while (y < toY || (y === toY && m <= toM)) {
-      const dueDay = Math.min(subService.due_day_of_month ?? 1, lastDayOfMonth(y, m));
-      events.push({
-        client_id: clientId,
-        rule_id: null,
-        sub_service_id: subService.id,
-        rule_code: code,
-        period_label: `${monthName(m)} ${y}`,
-        period_key: makeMonthly(y, m).key as string,
-        due_date: dateISO(y, m, dueDay),
-      });
-      m += 1;
-      if (m > 12) { m = 1; y += 1; }
-    }
-    return events;
-  }
-
-  if (subService.frequency === 'quarterly') {
-    // Calendar quarters for simplicity; align to FY later if needed
-    const yearsToCheck = new Set<number>();
-    yearsToCheck.add(fromY); yearsToCheck.add(toY); yearsToCheck.add(fromY - 1); yearsToCheck.add(toY + 1);
-    for (const y of yearsToCheck) {
-      for (let q = 1; q <= 4; q++) {
-        const qLastM = q * 3;
-        const dueMAbs = qLastM + 1; // default: month after quarter end
-        const dueY = y + Math.floor((dueMAbs - 1) / 12);
-        const dueM = ((dueMAbs - 1) % 12) + 1;
-        const dueDay = Math.min(subService.due_day_of_month ?? lastDayOfMonth(dueY, dueM), lastDayOfMonth(dueY, dueM));
-        events.push({
-          client_id: clientId,
-          rule_id: null,
-          sub_service_id: subService.id,
-          rule_code: code,
-          // The label is a calendar quarter; the key is the fiscal quarter covering the same months.
-          period_label: `Q${q} ${y}`,
-          period_key: makeQuarterly(fiscalYearStart(y, qLastM), fiscalQuarterOfMonth(qLastM)).key as string,
-          due_date: dateISO(dueY, dueM, dueDay),
-        });
-      }
-    }
-    return events;
-  }
-
-  if (subService.frequency === 'annually') {
-    const yearsToCheck = new Set<number>();
-    yearsToCheck.add(fromY); yearsToCheck.add(toY); yearsToCheck.add(fromY - 1); yearsToCheck.add(toY + 1);
-    for (const y of yearsToCheck) {
-      const dueM = subService.due_month ?? 7;
-      const dueDay = Math.min(subService.due_day_of_month ?? lastDayOfMonth(y, dueM), lastDayOfMonth(y, dueM));
-      events.push({
-        client_id: clientId,
-        rule_id: null,
-        sub_service_id: subService.id,
-        rule_code: code,
-        period_label: `FY ${y}-${(y + 1).toString().slice(2)}`,
-        period_key: makeYearly(y).key as string,
-        due_date: dateISO(y, dueM, dueDay),
-      });
-    }
-    return events;
-  }
-
-  // on_demand: no recurring events
   return events;
 }

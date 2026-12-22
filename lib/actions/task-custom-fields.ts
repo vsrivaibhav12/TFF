@@ -9,50 +9,6 @@ import { getTask } from '@/lib/repositories/tasks';
 import { canEditTaskFields } from '@/lib/services/task-modify-guard';
 import { auditClosedTaskEdit } from '@/lib/services/task-edit-audit';
 
-// ---------- Definition CRUD (admin) ----------
-const definitionSchema = z.object({
-  service_id: z.string().uuid().optional().nullable(),
-  sub_service_id: z.string().uuid().optional().nullable(),
-  field_key: z.string().min(1).regex(/^[a-z0-9_]+$/, 'lowercase letters, digits, underscores'),
-  display_label: z.string().min(1),
-  field_type: z.enum(['text', 'number', 'date', 'dropdown', 'boolean']),
-  options_json: z.any().optional().nullable(),
-  is_required: z.boolean().default(false),
-  display_order: z.number().int().default(0),
-}).refine((d) => d.service_id || d.sub_service_id, { message: 'Either service_id or sub_service_id is required' });
-
-export async function createCustomFieldDefinitionAction(input: any): Promise<ActionResult<{ id: string }>> {
-  try {
-    const me = await requireRole(['admin']);
-    const parsed = definitionSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
-    const sb = createClient();
-    const { data, error } = await sb
-      .from('task_custom_field_definitions')
-      .insert(parsed.data)
-      .select('id')
-      .single();
-    if (error) return fail(error.message, 'DB');
-    revalidatePath('/admin/services');
-    return ok({ id: data.id });
-  } catch (e: any) {
-    return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
-  }
-}
-
-export async function deleteCustomFieldDefinitionAction(id: string): Promise<ActionResult<void>> {
-  try {
-    const me = await requireRole(['admin']);
-    const sb = createClient();
-    const { error } = await sb.from('task_custom_field_definitions').delete().eq('id', id);
-    if (error) return fail(error.message, 'DB');
-    revalidatePath('/admin/services');
-    return ok(undefined);
-  } catch (e: any) {
-    return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
-  }
-}
-
 // ---------- Value upsert (team) ----------
 const valueSchema = z.object({
   task_id: z.string().uuid(),

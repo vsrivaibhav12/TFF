@@ -47,7 +47,7 @@ export default async function CredentialsPage({ searchParams }: Props) {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Credentials Vault"
+        title="Credentials vault"
         subtitle="Encrypted (AES-GCM). Every reveal is audited."
         actions={
           <>

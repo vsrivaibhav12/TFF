@@ -58,7 +58,7 @@ function Row({ row, userId, hoursPerDay }: { row: FixRow; userId: string; hoursP
   }
 
   return (
-    <tr className={row.flag ? 'bg-amber-50/60' : row.tag && !row.status ? 'bg-slate-50/60' : 'hover:bg-slate-50/50'}>
+    <tr className={row.flag ? 'bg-amber-50/60' : row.tag && !row.status ? 'bg-slate-50/60' : 'hover:bg-[#F8FBFB]'}>
       <td className="px-3 py-2 align-top"><span className="font-medium tabular-nums text-slate-900">{row.date.slice(8)}</span> <span className="text-xs text-slate-500">{row.weekday}</span>
         {row.tag && <div className="text-xs text-slate-500">{row.tag}</div>}
         {row.flag && <div className="text-xs font-medium text-amber-700">{row.flag}</div>}
@@ -82,7 +82,7 @@ export function AttendanceFixer({ userId, hoursPerDay, rows }: { userId: string;
   return (
     <div className="tff-card overflow-x-auto">
       <table className="w-full text-sm">
-        <thead><tr className="border-b border-slate-200 bg-slate-50/50 text-left">
+        <thead><tr className="border-b border-[#E8EAEE] text-left">
           <th className="px-3 py-3 font-medium text-slate-700">Day</th><th className="px-3 py-3 font-medium text-slate-700">Status</th><th className="px-3 py-3 font-medium text-slate-700">In</th><th className="px-3 py-3 font-medium text-slate-700">Out</th><th className="px-3 py-3 font-medium text-slate-700">Reason</th><th className="px-3 py-3" />
         </tr></thead>
         <tbody className="divide-y divide-slate-100">

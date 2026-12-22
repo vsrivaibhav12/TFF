@@ -27,6 +27,8 @@ export interface BillUpsert {
   due_date: string;
   is_advance: boolean;
   amount: number;
+  /** Kept by the database for a bill it already has, so it marks when the bill first came in. */
+  first_seen_at: string;
   last_seen_at: string;
 }
 
@@ -105,7 +107,7 @@ export async function markMissing(seenLedgerGuids: string[], seenGroupGuids: str
   return missL.length;
 }
 
-export async function recordRun(run: { performedBy: string; source: 'upload' | 'live'; company: string; ledgerCount: number; groupCount: number; complete: boolean; asOf?: string | null; billCount?: number | null }): Promise<void> {
+export async function recordRun(run: { performedBy: string; source: 'upload' | 'live' | 'scheduled'; company: string; ledgerCount: number; groupCount: number; complete: boolean; asOf?: string | null; billCount?: number | null }): Promise<void> {
   const sb = createClient();
   const { error } = await sb.from('tally_sync_runs').insert({
     performed_by: run.performedBy, source: run.source, company: run.company,
@@ -288,13 +290,17 @@ export interface InvoiceUpsert {
   invoice_date: string;
   voucher_type: string;
   amount: number;
+  /** The part booked to income, without GST or recovered expenses. Null when it could not be read. */
+  fee: number | null;
   last_seen_at: string;
 }
 
 export async function upsertInvoices(rows: InvoiceUpsert[]): Promise<void> {
   const sb = createClient();
   for (const part of chunkArray(rows, 500)) {
-    const { error } = await sb.from('tally_invoices').upsert(part, { onConflict: 'guid' });
+    let { error } = await sb.from('tally_invoices').upsert(part, { onConflict: 'guid' });
+    // Until the 2026-12-24 migration is applied there is no fee column; the rest of the invoice still saves.
+    if (error?.code === 'PGRST204') ({ error } = await sb.from('tally_invoices').upsert(part.map(({ fee: _fee, ...r }) => r), { onConflict: 'guid' }));
     if (error) throw error;
   }
 }

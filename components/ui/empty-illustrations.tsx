@@ -11,7 +11,6 @@ const TEAL_LIGHT = '#14B8A6';
 const TEAL_PALE = '#CCFBF1';
 const ZINC_200 = '#E4E4E7';
 const ZINC_300 = '#D4D4D8';
-const ZINC_400 = '#A1A1AA';
 
 export function ClientsEmptyIllustration({ className }: { className?: string }) {
   return (

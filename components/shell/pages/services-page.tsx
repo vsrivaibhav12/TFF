@@ -83,7 +83,6 @@ export default async function ServicesPage() {
   }));
 
   // Group services
-  const servicesWithCategory = (services as Service[]).filter((s) => s.category_id);
   const servicesWithoutCategory = (services as Service[]).filter((s) => !s.category_id);
 
   return (

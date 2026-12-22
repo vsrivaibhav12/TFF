@@ -162,7 +162,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
       <ReportFilters from={range.from} to={range.to} preset={range.preset} selects={selects} />
 
       {range.clamped && (
-        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+        <p className="tff-note tff-pill-warn">
           That range was longer than 400 days, so it was shortened to end on {formatDateIST(range.to)}.
         </p>
       )}
@@ -189,7 +189,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
             <div className="overflow-x-auto">
               <Table className="min-w-[860px]">
                 <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                     <TableHead>Member</TableHead>
                     <TableHead className="text-right">Present</TableHead>
                     <TableHead className="text-right">Work from home</TableHead>
@@ -203,7 +203,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
                 </TableHeader>
                 <TableBody>
                   {summary.map((s) => (
-                    <TableRow key={s.user_id} className="hover:bg-slate-50/60">
+                    <TableRow key={s.user_id} className="hover:bg-[#F8FBFB]">
                       <TableCell className="text-sm font-medium text-slate-900">
                         <Link href={memberLogHref(s.user_id)} className="hover:text-teal-700" title="See this person's daily log">{s.name}</Link>
                       </TableCell>
@@ -218,7 +218,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
                         ) : (
                           <div className="flex items-center gap-2">
                             <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label={`${s.rate} percent`}>
-                              <div className={cn('h-full rounded-full', s.rate >= 90 ? 'bg-emerald-500' : s.rate >= 70 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${s.rate}%` }} />
+                              <div className={cn('h-full rounded-full', s.rate >= 90 ? 'bg-green-500' : s.rate >= 70 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${s.rate}%` }} />
                             </div>
                             <span className="w-10 text-right text-sm tabular-nums text-slate-700">{s.rate}%</span>
                           </div>
@@ -258,7 +258,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
               <div className="overflow-x-auto">
                 <Table className="min-w-[820px]">
                   <TableHeader>
-                    <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+                    <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                       <TableHead className="w-32">Date</TableHead>
                       <TableHead>Member</TableHead>
                       <TableHead>Status</TableHead>
@@ -272,7 +272,7 @@ export default async function AttendanceReportPage({ searchParams }: { searchPar
                     {pageRows.map((l) => {
                       const h = hoursWorked(l.check_in_time, l.check_out_time);
                       return (
-                        <TableRow key={l.id} className="hover:bg-slate-50/60">
+                        <TableRow key={l.id} className="hover:bg-[#F8FBFB]">
                           <TableCell className="text-sm tabular-nums text-slate-700 whitespace-nowrap">{formatDateIST(l.attendance_date)}</TableCell>
                           <TableCell className="text-sm font-medium text-slate-900">{l.user_name}</TableCell>
                           <TableCell><Badge variant={STATUS_VARIANT[l.status] ?? 'default'}>{STATUS_LABELS[l.status] ?? l.status}</Badge></TableCell>

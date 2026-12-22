@@ -21,8 +21,8 @@ describe('team actions that touch admins', () => {
     const src = fnSource('lib/actions/team.ts', 'createTeamMemberAction');
     assert.match(src, /role === 'admin' && !me\.is_prime_admin/);
   });
-  it('only a super admin can deactivate or remove an admin, and nobody can deactivate or remove a super admin', () => {
-    for (const name of ['toggleTeamMemberActiveAction', 'removeTeamMemberAction']) {
+  it('only a super admin can remove an admin, and nobody can remove a super admin', () => {
+    for (const name of ['removeTeamMemberAction']) {
       const src = fnSource('lib/actions/team.ts', name);
       assert.match(src, /role === 'admin' && !me\.is_prime_admin/, `${name} lets an ordinary admin act on an admin`);
       assert.match(src, /is_prime_admin/);

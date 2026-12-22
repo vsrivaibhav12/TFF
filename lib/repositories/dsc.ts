@@ -15,12 +15,6 @@ export async function listDscRecords(filter?: { clientId?: string; status?: stri
   return data ?? [];
 }
 
-export async function getDscById(id: string) {
-  const sb = createClient();
-  const { data } = await sb.from('dsc_records').select('*, clients(business_name)').eq('id', id).eq('is_deleted', false).maybeSingle();
-  return data;
-}
-
 export async function listExpiringDsc(days = 30) {
   const sb = createClient();
   const { todayIST } = await import('@/lib/utils');

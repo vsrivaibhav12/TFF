@@ -1,12 +1,18 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { scopedClient } from '@/lib/supabase/service-scope';
 
 /**
  * Server-side Supabase client tied to the user's session cookies.
  * Use in: Server Components, Server Actions, Route Handlers.
  * Respects RLS as the authenticated user.
+ * The one exception is the automatic Tally sync, which has no session (see service-scope.ts).
  */
-export function createClient() {
+export function createClient(): ReturnType<typeof sessionClient> {
+  return (scopedClient() as unknown as ReturnType<typeof sessionClient> | undefined) ?? sessionClient();
+}
+
+function sessionClient() {
   const cookieStore = cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

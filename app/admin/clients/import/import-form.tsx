@@ -101,7 +101,7 @@ export default function ClientImportPage() {
 
       <div>
         <h1 className="tff-page-title">Bulk import clients</h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="tff-page-subtitle">
           Two ways to add clients in bulk: upload a CSV / Excel file, or paste a list
           of GSTINs and we&apos;ll derive state and PAN automatically.
         </p>

@@ -54,10 +54,10 @@ export function ReceivablesAccessForm({ userId, userName, initial, groups, clien
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-zinc-200 p-4" aria-labelledby="receivables-access-title">
+    <section className="space-y-4 rounded-xl border border-slate-200 p-4" aria-labelledby="receivables-access-title">
       <div>
-        <h2 id="receivables-access-title" className="text-sm font-medium text-zinc-900">Receivables access</h2>
-        <p className="text-sm text-zinc-500">
+        <h2 id="receivables-access-title" className="text-sm font-medium text-slate-900">Receivables access</h2>
+        <p className="text-sm text-slate-500">
           Which clients {userName} can see and work on in Billing. What they can do there comes from the View outstanding and Manage follow-ups capabilities above.
           {!canEdit && ' Only a super admin can change this.'}
         </p>
@@ -68,9 +68,9 @@ export function ReceivablesAccessForm({ userId, userName, initial, groups, clien
         {MODES.map((m) => (
           <div key={m.value} className="flex items-start gap-2">
             <input id={`access-${m.value}`} type="radio" name="access-mode" className="mt-1" checked={mode === m.value} onChange={() => setMode(m.value)} />
-            <label htmlFor={`access-${m.value}`} className="text-sm text-zinc-900">
+            <label htmlFor={`access-${m.value}`} className="text-sm text-slate-900">
               {m.label}
-              <span className="block text-xs text-zinc-500">{m.hint}</span>
+              <span className="block text-xs text-slate-500">{m.hint}</span>
             </label>
           </div>
         ))}
@@ -79,9 +79,9 @@ export function ReceivablesAccessForm({ userId, userName, initial, groups, clien
       {mode === 'selected' && (
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label htmlFor="access-group-filter" className="text-xs font-medium text-zinc-700">Groups ({groupIds.length} chosen)</label>
+            <label htmlFor="access-group-filter" className="text-xs font-medium text-slate-700">Groups ({groupIds.length} chosen)</label>
             <Input id="access-group-filter" placeholder="Search groups" value={filter} onChange={(e) => setFilter(e.target.value)} disabled={!canEdit} />
-            <ul className="max-h-56 space-y-1 overflow-auto rounded-lg border border-zinc-200 p-2">
+            <ul className="max-h-56 space-y-1 overflow-auto rounded-lg border border-slate-200 p-2">
               {shownGroups.map((g) => (
                 <li key={g.id} className="flex items-center gap-2 text-sm">
                   <input
@@ -91,15 +91,15 @@ export function ReceivablesAccessForm({ userId, userName, initial, groups, clien
                     checked={groupIds.includes(g.id)}
                     onChange={(e) => setGroupIds((prev) => (e.target.checked ? [...prev, g.id] : prev.filter((x) => x !== g.id)))}
                   />
-                  <label htmlFor={`grp-${g.id}`} className="text-zinc-900">{g.name}</label>
+                  <label htmlFor={`grp-${g.id}`} className="text-slate-900">{g.name}</label>
                 </li>
               ))}
-              {shownGroups.length === 0 && <li className="text-sm text-zinc-500">No groups match.</li>}
+              {shownGroups.length === 0 && <li className="text-sm text-slate-500">No groups match.</li>}
             </ul>
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-medium text-zinc-700">Individual clients ({clientIds.length} chosen)</div>
+            <div className="text-xs font-medium text-slate-700">Individual clients ({clientIds.length} chosen)</div>
             {canEdit && (
               <ClientSearchCombobox
                 async
@@ -119,16 +119,16 @@ export function ReceivablesAccessForm({ userId, userName, initial, groups, clien
             )}
             <ul className="max-h-48 space-y-1 overflow-auto">
               {clientIds.map((id) => (
-                <li key={id} className="flex items-center justify-between rounded-lg bg-zinc-50 px-2 py-1 text-sm">
-                  <span className="text-zinc-900">{names[id] ?? 'Client'}</span>
+                <li key={id} className="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1 text-sm">
+                  <span className="text-slate-900">{names[id] ?? 'Client'}</span>
                   {canEdit && (
-                    <button type="button" className="text-zinc-500 hover:text-zinc-900" aria-label={`Remove ${names[id] ?? 'client'}`} onClick={() => setClientIds((prev) => prev.filter((x) => x !== id))}>
+                    <button type="button" className="text-slate-500 hover:text-slate-900" aria-label={`Remove ${names[id] ?? 'client'}`} onClick={() => setClientIds((prev) => prev.filter((x) => x !== id))}>
                       <X className="h-4 w-4" />
                     </button>
                   )}
                 </li>
               ))}
-              {clientIds.length === 0 && <li className="text-sm text-zinc-500">No individual clients chosen.</li>}
+              {clientIds.length === 0 && <li className="text-sm text-slate-500">No individual clients chosen.</li>}
             </ul>
           </div>
         </div>

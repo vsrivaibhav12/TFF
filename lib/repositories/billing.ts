@@ -135,7 +135,7 @@ export async function insertClaim(c: { ledgerGuid: string; reference: string; cl
 
 export async function setClaimStatus(id: string, status: ClaimStatus): Promise<void> {
   const sb = createClient();
-  const { data, error } = await sb.from('bill_claims').update({ status }).eq('id', id).select('id');
+  const { data, error } = await sb.from('bill_claims').update({ status, status_changed_at: new Date().toISOString() }).eq('id', id).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('update payment claim: no row changed');
 }

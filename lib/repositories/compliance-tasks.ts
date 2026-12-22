@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import type { ComplianceTask } from '@/lib/services/compliance-progress';
 import type { LinkedClient, OverviewTask } from '@/lib/services/compliance-overview';
+import type { GridTask } from '@/lib/services/period-grid';
 
 /**
  * Every task due in [fromIso, toIso] whose sub-service is marked as a compliance item, past or future.
@@ -120,4 +121,32 @@ export async function getClientComplianceSummary(clientIds: string[], todayIso: 
     }
   }
   return out;
+}
+
+/** Open compliance tasks whose due date has passed, for the side menu. */
+export async function countOverdueComplianceTasks(todayIso: string): Promise<number> {
+  const { count, error } = await createClient()
+    .from('tasks')
+    .select('id, sub_services!inner(is_compliance)', { count: 'exact', head: true })
+    .eq('is_deleted', false)
+    .eq('sub_services.is_compliance', true)
+    .not('status', 'in', '(completed,cancelled)')
+    .lt('due_date', todayIso);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Every live task of one filing, with or without a period. */
+export async function listFilingTasks(subServiceId: string): Promise<Array<Omit<GridTask, 'periodKey'> & { periodKey: string | null }>> {
+  const sb = createClient();
+  const rows = await fetchAll<any>(() =>
+    sb
+      .from('tasks')
+      .select('id, client_id, period_key, status, is_stuck, due_date, users_profile!tasks_assigned_to_fkey(full_name)')
+      .eq('sub_service_id', subServiceId)
+      .eq('is_deleted', false)
+      .neq('status', 'cancelled')
+      .not('client_id', 'is', null),
+  );
+  return rows.map((r) => ({ id: r.id, clientId: r.client_id, periodKey: r.period_key, status: r.status, isStuck: !!r.is_stuck, dueDate: r.due_date, owner: first<{ full_name: string }>(r.users_profile)?.full_name ?? null }));
 }

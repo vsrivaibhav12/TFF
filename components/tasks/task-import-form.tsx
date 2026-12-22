@@ -59,7 +59,7 @@ export default function TaskImportForm() {
 
       <div>
         <h1 className="tff-page-title">Bulk import tasks</h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="tff-page-subtitle">
           Upload a CSV or Excel file to create tasks in bulk. We will automatically link clients to sub-services if missing, and attach the active task template.
         </p>
       </div>

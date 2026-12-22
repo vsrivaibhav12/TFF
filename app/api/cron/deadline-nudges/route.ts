@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isAuthorizedCron } from '@/lib/auth/cron-auth';
+import { withOlderTasks } from '@/lib/services/older-tasks';
 import { createServiceClient } from '@/lib/supabase/service-role';
 import { currentPeriodKey, defaultPeriodKey, formatPeriod, parsePeriodKey, periodEndIso, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
 import { buildDeadlinePlan } from '@/lib/services/deadline-plan';
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
         if (!reason) continue;
 
         checked++;
-        const clients = await listDeadlineClientsDirect(sb, sub.id, key);
+        const clients = await withOlderTasks(sb, sub.id, key, await listDeadlineClientsDirect(sb, sub.id, key));
         const full = buildDeadlinePlan({ subService: sub, periodKey: key, rules, override: dueGuess, clients });
         if (!full.ok || full.plan.counts.ready === 0) continue;
 

@@ -15,6 +15,9 @@ export interface BillInput {
   dueDate: string;
   originalAmount: number;
   openAmount: number;
+  /** When a sync first brought the bill in, and when one last saw it. */
+  firstSeenAt?: string | null;
+  lastSeenAt?: string | null;
 }
 
 export interface TrackingInput {
@@ -67,7 +70,11 @@ export interface BillItem {
   promiseDate: string | null;
   promiseAmount: number | null;
   promiseMissed: boolean;
+  /** First brought in by the latest sync, or in the 24 hours before it, so several syncs a day do not clear the tag. */
+  isNew: boolean;
 }
+
+const NEW_FOR = 24 * 60 * 60 * 1000;
 
 const key = (ledgerGuid: string, reference: string) => `${ledgerGuid}|${reference}`;
 
@@ -83,6 +90,9 @@ export function buildBillItems(input: {
   const trackingBy = new Map(input.tracking.map((t) => [key(t.ledgerGuid, t.reference), t]));
   const claimsBy = new Map<string, ClaimInput[]>();
   for (const c of input.claims) claimsBy.set(key(c.ledgerGuid, c.reference), [...(claimsBy.get(key(c.ledgerGuid, c.reference)) ?? []), c]);
+
+  const at = (v: string | null | undefined) => (v ? Date.parse(v) : NaN);
+  const latestSync = input.bills.reduce((max, b) => Math.max(max, at(b.lastSeenAt) || 0), 0);
 
   const items: BillItem[] = [];
   for (const b of input.bills) {
@@ -113,6 +123,7 @@ export function buildBillItems(input: {
       sentOn: t?.sentOn ?? null, nextFollowUpDate: t?.nextFollowUpDate ?? null, followUpState: open ? followUpState(t?.nextFollowUpDate ?? null, input.asOf) : 'none',
       promiseDate: t?.promiseDate ?? null, promiseAmount: t?.promiseAmount ?? null,
       promiseMissed: open && !!t?.promiseDate && promiseBroken({ status: 'promised', promiseDate: t.promiseDate }, input.asOf),
+      isNew: open && at(b.lastSeenAt) === latestSync && at(b.firstSeenAt) > latestSync - NEW_FOR,
     });
   }
   return items.sort((a, b) => (a.status === b.status ? 0 : a.status === 'open' ? -1 : 1) || a.dueDate.localeCompare(b.dueDate) || a.reference.localeCompare(b.reference));
@@ -130,6 +141,7 @@ export interface ClientRollup {
   bills: number;
   oldestOverdueDays: number;
   attention: number;
+  newBills: number;
   buckets: Record<AgeBucket, number>;
   risk: RiskClass;
 }
@@ -141,12 +153,13 @@ export function summarizeByClient(items: BillItem[]): ClientRollup[] {
   const map = new Map<string, ClientRollup>();
   const missed = new Set<string>();
   for (const i of openItems(items)) {
-    const r = map.get(i.clientId) ?? { clientId: i.clientId, clientName: i.clientName, groupName: i.groupName, open: 0, overdue: 0, bills: 0, oldestOverdueDays: 0, attention: 0, buckets: emptyBuckets(), risk: 'current' as RiskClass };
+    const r = map.get(i.clientId) ?? { clientId: i.clientId, clientName: i.clientName, groupName: i.groupName, open: 0, overdue: 0, bills: 0, oldestOverdueDays: 0, attention: 0, newBills: 0, buckets: emptyBuckets(), risk: 'current' as RiskClass };
     r.open += i.openAmount;
     r.buckets[i.bucket] += i.openAmount;
     if (i.promiseMissed) missed.add(i.clientId);
     if (i.daysOverdue > 0) { r.overdue += i.openAmount; r.oldestOverdueDays = Math.max(r.oldestOverdueDays, i.daysOverdue); }
     r.bills += 1;
+    if (i.isNew) r.newBills += 1;
     if (i.tag !== 'none' || i.followUpState === 'overdue' || i.followUpState === 'today') r.attention += 1;
     map.set(i.clientId, r);
   }
@@ -203,6 +216,7 @@ export function describeEvent(e: EventRow): string {
   switch (e.eventType) {
     case 'sent': return `Bill sent${via(e.channel)}`;
     case 'follow_up': {
+      if ((e.data as { quick?: string }).quick) return 'Followed up';
       const outcome = OUTCOMES.find((o) => o.value === e.outcome);
       let text = `${channelLabel(e.channel) || 'Follow-up'}: ${(outcome?.label ?? 'follow-up').toLowerCase()}`;
       if (e.outcome === 'promised') text = `${channelLabel(e.channel) || 'Follow-up'}: promised to pay${e.promiseAmount ? ` ${num(e.promiseAmount)}` : ''}${e.promiseDate ? ` by ${e.promiseDate}` : ''}`;
@@ -221,6 +235,9 @@ export function describeEvent(e: EventRow): string {
       if (d.kind === 'claim_check' && d.to && CLAIM_EVENT_NOTE[d.to]) return `Payment of ${num(d.amount)}: ${CLAIM_EVENT_NOTE[d.to]!.toLowerCase()}`;
       return e.note ?? 'Update from Tally';
     }
-    default: return 'Note';
+    default: {
+      const undo = (e.data as { undo?: string } | null)?.undo;
+      return undo ? `Undone: ${undo === 'sent' ? 'bill sent' : 'followed up'}` : 'Note';
+    }
   }
 }

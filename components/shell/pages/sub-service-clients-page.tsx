@@ -6,7 +6,7 @@ import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { listClientsBySubService } from '@/lib/repositories/services';
-import { listTeamUsers, listAccessibleClients } from '@/lib/repositories/clients';
+import { listAccessibleClients } from '@/lib/repositories/clients';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -37,9 +37,8 @@ export default async function SubServiceClientsPage({ params, rolePrefix }: Prop
   if (!subService) notFound();
   const serviceName = (subService as any).services?.name ?? (subService as any).services?.[0]?.name ?? 'Service';
 
-  const [links, team, allClients] = await Promise.all([
+  const [links, allClients] = await Promise.all([
     listClientsBySubService(id),
-    listTeamUsers(),
     listAccessibleClients({ limit: 5000 }),
   ]);
 
@@ -116,7 +115,7 @@ export default async function SubServiceClientsPage({ params, rolePrefix }: Prop
                 Use the new 4-step Task Wizard to easily create tasks for all these linked clients in one go, complete with assignee mapping and template selection.
               </p>
               <Link href={`${rolePrefix}/tasks/bulk-create?sub_service_id=${subService.id}`} className="w-full flex">
-                <Button className="w-full bg-teal-600 hover:bg-teal-700 text-white">
+                <Button className="w-full">
                   Launch Task Wizard
                 </Button>
               </Link>

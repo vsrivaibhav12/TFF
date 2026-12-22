@@ -1,13 +1,11 @@
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
-import { createClient } from '@/lib/supabase/server';
 import { listAttendanceForUser, getTodayAttendance, listAttendanceForAllUsers } from '@/lib/repositories/attendance';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import AdminAttendanceRoster from '@/app/admin/attendance/admin-attendance-roster';
 import { listLeaveRequests } from '@/lib/repositories/leave';
 import { listPermissionRequests } from '@/lib/repositories/permission';
 import { getDirectReports, hasDirectReports, getUserProfile } from '@/lib/repositories/staff';
-import { getCurrentWeekSubmission, getWeekBounds, getPendingWeeklySubmissions, getAllPendingWeeklySubmissions } from '@/lib/repositories/weekly-approval';
 import CheckInOut from './check-in-out';
 import ManualAttendanceForm from './manual-entry-form';
 import LeaveForm from '../leave/leave-form';
@@ -80,7 +78,6 @@ interface UserProfile {
 
 export default async function AttendancePage({ searchParams }: { searchParams?: { date?: string } }) {
   const me = await requireRole(['admin', 'team']);
-  const sb = createClient();
   const now = new Date();
   const yearStart = `${now.getFullYear()}-01-01`;
 
@@ -88,7 +85,6 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
   const isAdmin = me.role === 'admin';
   const canApproveLeave = await hasCapability(me, 'leave.approve');
   const canApprovePermission = await hasCapability(me, 'permission.approve');
-  const canApproveAttendance = await hasCapability(me, 'attendance.approve');
   const canViewAllAttendance = await hasCapability(me, 'attendance.view_all');
 
   // Fetch direct report IDs if manager
@@ -106,8 +102,6 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
     logByUser.set(l.user_id, l);
   }
 
-  const { weekStart, weekEnd } = getWeekBounds(now);
-
   const [
     today,
     monthLogs,
@@ -116,8 +110,6 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
     pendingLeaveAll,
     myPermissions,
     pendingPermissionAll,
-    weekSubmission,
-    pendingWeeksAll,
   ] = await Promise.all([
     getTodayAttendance(me.id),
     listAttendanceForUser(me.id, now.getFullYear(), now.getMonth() + 1),
@@ -126,8 +118,6 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
     canApproveLeave ? listLeaveRequests({ status: 'pending' }) : Promise.resolve([]),
     listPermissionRequests({ userId: me.id }),
     canApprovePermission ? listPermissionRequests({ status: 'pending' }) : Promise.resolve([]),
-    getCurrentWeekSubmission(me.id),
-    (canApproveAttendance || isManager) ? (isAdmin ? getAllPendingWeeklySubmissions() : getPendingWeeklySubmissions(me.id)) : Promise.resolve([]),
   ]);
 
   // Filter pending items to manager's direct reports (if not admin)
@@ -137,9 +127,6 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
   const pendingPermissions = isAdmin
     ? (pendingPermissionAll as unknown as PermissionRequest[])
     : (pendingPermissionAll as unknown as PermissionRequest[]).filter((r) => reportIds.includes(r.user_id));
-  const pendingWeeks = isAdmin
-    ? pendingWeeksAll
-    : pendingWeeksAll.filter((r: { user_id: string }) => reportIds.includes(r.user_id));
 
   const typedProfile = profile as UserProfile | null;
   const geoRequired = !!typedProfile?.geo_check_in_required;
@@ -186,21 +173,21 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
       </div>
 
       {/* Manager approval banner */}
-      {(canApproveLeave || canApprovePermission || canApproveAttendance || isManager) && (pendingLeave.length > 0 || pendingPermissions.length > 0 || pendingWeeks.length > 0) && (
+      {(canApproveLeave || canApprovePermission || isManager) && (pendingLeave.length > 0 || pendingPermissions.length > 0) && (
         <Link
           href="/team/approvals"
-          className="block rounded-xl border border-amber-200 bg-amber-50 p-4 hover:border-amber-300 transition-colors"
+          className="tff-card tff-row block p-4"
         >
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="tff-icon tff-pill-warn">
+              <ShieldCheck />
             </div>
             <div>
-              <div className="text-sm font-semibold text-amber-800">
-                Approvals pending ({pendingLeave.length + pendingPermissions.length + pendingWeeks.length})
+              <div className="text-sm font-semibold text-slate-900">
+                Approvals pending ({pendingLeave.length + pendingPermissions.length})
               </div>
-              <div className="text-xs text-amber-700 mt-0.5">
-                {pendingLeave.length} leave · {pendingPermissions.length} permission / OD · {pendingWeeks.length} weekly timesheet{pendingWeeks.length !== 1 ? 's' : ''}
+              <div className="text-xs text-slate-500 mt-0.5">
+                {pendingLeave.length} leave · {pendingPermissions.length} permission / OD
               </div>
             </div>
           </div>
@@ -244,7 +231,7 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
                     <TableRow key={l.id}>
                       <TableCell>{formatDateIST(l.attendance_date)}</TableCell>
                       <TableCell>
-                        <Badge variant={l.status === 'leave' ? 'warning' : l.status === 'present' ? 'success' : 'outline'}>{l.status}</Badge>
+                        <Badge variant={l.status === 'leave' ? 'warning' : l.status === 'present' ? 'success' : 'outline'} className="capitalize">{l.status}</Badge>
                       </TableCell>
                       <TableCell className="text-xs">
                         {l.check_in_time ? formatTimeIST(l.check_in_time) : '—'}
@@ -368,7 +355,7 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
                         </TableCell>
                         <TableCell>{r.number_of_days}</TableCell>
                         <TableCell>
-                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>
+                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'} className="capitalize">
                             {r.status}
                           </Badge>
                         </TableCell>
@@ -454,7 +441,7 @@ export default async function AttendancePage({ searchParams }: { searchParams?: 
                         </TableCell>
                         <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
                         <TableCell>
-                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>
+                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'} className="capitalize">
                             {r.status}
                           </Badge>
                         </TableCell>
@@ -494,7 +481,7 @@ function Metric({
           {icon}
         </div>
         <div>
-          <div className="text-xs text-slate-500 uppercase tracking-wide">{label}</div>
+          <div className="tff-eyebrow">{label}</div>
           <div className="mt-1 text-xl font-semibold tabular-nums capitalize">{value}</div>
         </div>
       </div>

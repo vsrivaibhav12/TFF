@@ -1,5 +1,9 @@
+import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
-import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, CircleAlert, Play, CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ServiceTile } from '@/components/ui/service-tile';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
+import { ComplianceTabs } from '@/components/compliance/compliance-tabs';
 import { requireRole } from '@/lib/auth/require-role';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
@@ -36,9 +40,6 @@ const PAGE_LIMIT = 100;
 
 function tier(pct: number) {
   return pct >= 90 ? 'tff-pill-good' : pct >= 75 ? 'tff-pill-warn' : 'tff-pill-bad';
-}
-function initials(name: string | null) {
-  return (name ?? '').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2) || '—';
 }
 function matches(status: StatusKey, filter: string) {
   if (filter === 'all') return true;
@@ -100,12 +101,13 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
         }
       />
 
+      <ComplianceTabs active="overview" />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-[10px] border border-[#E8EAEE] bg-white p-0.5 text-[13px] shadow-card">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="tff-tabs">
             {(['month', 'quarter', 'year'] as const).map((v) => (
-              <Link key={v} href={href({ w: v === 'month' ? undefined : v, f: undefined, s: undefined })} aria-current={view === v ? 'true' : undefined}
-                className={cn('rounded-lg px-3 py-1.5', view === v ? 'bg-[#E6F6F3] font-medium text-[#0B6B62]' : 'text-slate-600 hover:text-slate-900')}>
+              <Link key={v} href={href({ w: v === 'month' ? undefined : v, f: undefined, s: undefined })} aria-current={view === v ? 'true' : undefined} className="tff-tab">
                 {v === 'month' ? 'Month' : v === 'quarter' ? 'Quarter' : 'Financial year'}
               </Link>
             ))}
@@ -129,10 +131,10 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label="Completed" value={`${totals.pct}%`} hint={`${totals.done.toLocaleString('en-IN')} of ${totals.expected.toLocaleString('en-IN')} filings`} icon={<span className="text-[11px] font-semibold">%</span>} />
-            <StatCard label="In progress" value={totals.inProgress} hint="Started or waiting on a client" icon={<span className="text-[11px] font-semibold">…</span>} />
-            <StatCard label="Overdue" value={totals.overdue} hint="Past the due date or stuck" icon={<span className="text-[11px] font-semibold">!</span>} tone="red" />
-            <StatCard label="No task yet" value={totals.missing} hint="Linked clients without a task" icon={<span className="text-[11px] font-semibold">+</span>} tone="amber" />
+            <StatCard label="Completed" value={`${totals.pct}%`} hint={`${totals.done.toLocaleString('en-IN')} of ${totals.expected.toLocaleString('en-IN')} filings`} icon={<CheckCircle2 />} />
+            <StatCard label="In progress" value={totals.inProgress} hint="Started or waiting on a client" icon={<Play />} />
+            <StatCard label="Overdue" value={totals.overdue} hint="Past the due date or stuck" icon={<CircleAlert />} tone="red" />
+            <StatCard label="No task yet" value={totals.missing} hint="Linked clients without a task" icon={<CalendarPlus />} tone="amber" />
           </div>
 
           <div>
@@ -149,18 +151,19 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
                   className={cn('tff-card p-4 block transition-all hover:-translate-y-0.5', selected?.id === f.id && 'border-teal-600 ring-1 ring-teal-600')}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <ServiceTile name={f.name} />
+                    <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold text-slate-900">{f.name}</div>
                       <div className="mt-0.5 text-xs text-slate-500 tabular-nums">{f.done.toLocaleString('en-IN')} of {f.expected.toLocaleString('en-IN')} done</div>
                     </div>
-                    <span className={cn('tff-pill min-w-[3.5rem] justify-center text-sm', tier(f.pct))}>{f.pct}%</span>
+                    <span className={cn('tff-pill min-w-[3.25rem] justify-center', tier(f.pct))}>{f.pct}%</span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    {f.overdue > 0 && <span className="tff-pill tff-pill-bad">{f.overdue} overdue</span>}
-                    {(f.missing ?? 0) > 0 && <span className="tff-pill tff-pill-info">{f.missing} no task yet</span>}
-                    {f.waiting > 0 && <span className="tff-pill tff-pill-warn">{f.waiting} waiting</span>}
-                    {f.inProgress + f.notStarted > 0 && <span className="tff-pill tff-pill-mute">{f.inProgress + f.notStarted} open</span>}
-                    {f.overdue + (f.missing ?? 0) + f.waiting + f.inProgress + f.notStarted === 0 && <span className="tff-pill tff-pill-good">All done</span>}
+                    {f.overdue > 0 && <Pill tone="bad">{f.overdue} overdue</Pill>}
+                    {(f.missing ?? 0) > 0 && <Pill tone="info">{f.missing} no task yet</Pill>}
+                    {f.waiting > 0 && <Pill tone="warn">{f.waiting} waiting</Pill>}
+                    {f.inProgress + f.notStarted > 0 && <Pill tone="mute">{f.inProgress + f.notStarted} open</Pill>}
+                    {f.overdue + (f.missing ?? 0) + f.waiting + f.inProgress + f.notStarted === 0 && <Pill tone="good">All done</Pill>}
                   </div>
                 </Link>
               ))}
@@ -177,19 +180,16 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
                     : 'Clients that need action come first.'}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+              <div className="tff-tabs" role="group" aria-label="Filter by status">
                 {FILTERS.map((f) => (
                   <Link
                     key={f.key}
                     href={href({ s: f.key || undefined })}
                     aria-current={filter === f.key ? 'true' : undefined}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px]',
-                      filter === f.key ? 'border-transparent bg-[#E6F6F3] font-medium text-[#0B6B62]' : 'border-[#E8EAEE] bg-white text-slate-600 hover:border-[#DCDFE5]',
-                    )}
+                    className="tff-tab"
                   >
                     {f.label}
-                    <span className="text-xs tabular-nums text-slate-500">{filterCounts[f.key]}</span>
+                    <span className="tff-pill tff-pill-mute">{filterCounts[f.key]}</span>
                   </Link>
                 ))}
               </div>
@@ -214,7 +214,7 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
                   </thead>
                   <tbody>
                     {shown.map((r) => (
-                      <tr key={r.key} className="border-b border-[#E8EAEE] last:border-0 hover:bg-slate-50/70">
+                      <tr key={r.key} className="border-b border-[#E8EAEE] last:border-0 hover:bg-[#F8FBFB]">
                         <td className="px-5 py-2.5">
                           {r.task_id ? (
                             <DockLink item={{ type: 'task', id: r.task_id }} href={`/admin/tasks/${r.task_id}`} className="font-medium text-slate-900 hover:text-teal-700">{r.client_name}</DockLink>
@@ -222,13 +222,13 @@ export default async function AdminCompliancePage({ searchParams }: { searchPara
                             <span className="font-medium text-slate-900">{r.client_name}</span>
                           )}
                         </td>
-                        {!selected && <td className="px-3 py-2.5 text-slate-600">{r.filing_name}</td>}
+                        {!selected && <td className="px-3 py-2.5 text-slate-600"><span className="inline-flex items-center gap-2"><ServiceTile name={r.filing_name} size="sm" />{r.filing_name}</span></td>}
                         <td className="px-3 py-2.5 tabular-nums text-slate-600">{r.due_date ? formatDateIST(r.due_date) : '—'}</td>
-                        <td className="px-3 py-2.5"><span className={cn('tff-pill tff-pill-dot', STATUS_PILL[r.status])}>{STATUS_LABEL[r.status]}</span></td>
+                        <td className="px-3 py-2.5"><Pill className={STATUS_PILL[r.status]}>{STATUS_LABEL[r.status]}</Pill></td>
                         <td className="px-3 py-2.5">
                           {r.assignee_name ? (
                             <span className="inline-flex items-center gap-2 text-slate-700">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-800">{initials(r.assignee_name)}</span>
+                              <InitialsAvatar name={r.assignee_name} />
                               {r.assignee_name}
                             </span>
                           ) : (

@@ -58,7 +58,7 @@ export default function CompliancePage() {
             <div className="lg:col-span-5">
               <ScrollReveal delay={150}>
                 <div className="grid grid-cols-2 gap-3">
-                  {benefits.map((b, i) => {
+                  {benefits.map((b) => {
                     const Icon = b.icon
                     return (
                       <div key={b.label} className="rounded-xl border border-[#E4E4E7] bg-white p-5 flex flex-col items-center text-center hover:border-[#0D9488]/40 hover:shadow-sm transition">

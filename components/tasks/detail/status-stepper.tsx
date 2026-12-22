@@ -86,7 +86,7 @@ export function TaskStatusStepper({
   return (
     <section className="space-y-3" aria-label="Task status" data-testid="task-status-stepper">
       {cancelled ? (
-        <div className="flex items-center gap-2 rounded-[10px] border border-red-100 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+        <div className="tff-note tff-pill-bad">
           <XCircle className="h-4 w-4 shrink-0" /> This task is cancelled
         </div>
       ) : (

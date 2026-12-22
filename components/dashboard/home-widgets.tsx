@@ -1,4 +1,7 @@
+import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
+import { DateTile } from '@/components/ui/date-tile';
+import { InitialsAvatar } from '@/components/ui/initials-avatar';
 import { cn } from '@/lib/utils';
 
 /** Filings falling due soon: a date block, what is due, how many are done, and one status chip. */
@@ -20,24 +23,20 @@ export function DeadlineProgress({
       ) : (
         <ul>
           {rows.map((r) => {
-            const d = new Date(`${r.due_date}T00:00:00Z`);
             const open = r.total - r.filed;
             return (
-              <li key={r.key} className="flex items-center gap-3 px-5 py-3 border-b border-[#E8EAEE] last:border-0">
-                <div className="w-11 shrink-0 rounded-[10px] border border-[#E8EAEE] bg-slate-50 py-1 text-center">
-                  <div className="text-base font-semibold leading-tight text-slate-900 tabular-nums">{d.getUTCDate()}</div>
-                  <div className="text-[10.5px] uppercase tracking-wider text-slate-500">{d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}</div>
-                </div>
+              <li key={r.key} className="flex items-center gap-3 tff-row px-5 py-3">
+                <DateTile iso={r.due_date} soon={open > 0} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-slate-900">{r.name}{r.period ? ` · ${r.period}` : ''}</div>
                   <div className="text-xs text-slate-500 tabular-nums">{r.filed} of {r.total} done</div>
                 </div>
                 {open === 0 ? (
-                  <span className="tff-pill tff-pill-good">Complete</span>
+                  <Pill tone="good">Complete</Pill>
                 ) : r.overdue > 0 ? (
-                  <span className="tff-pill tff-pill-bad">{r.overdue} stuck</span>
+                  <Pill tone="bad">{r.overdue} stuck</Pill>
                 ) : (
-                  <span className="tff-pill tff-pill-warn">{open} open</span>
+                  <Pill tone="warn">{open} open</Pill>
                 )}
               </li>
             );
@@ -53,11 +52,6 @@ export function DeadlineProgress({
 
 export type WorkloadRowView = { user_id: string; name: string; open: number; overdue: number; dueSoon: number; onTrack: number; aboveAverage: boolean };
 
-const AVATAR_TONES = ['bg-indigo-100 text-indigo-800', 'bg-pink-100 text-pink-800', 'bg-amber-100 text-amber-800', 'bg-emerald-100 text-emerald-800'];
-function initials(name: string) {
-  return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2) || '?';
-}
-
 /** Open tasks per person as a small table: open, overdue and due this week, with no bars. */
 export function WorkloadBars({ rows, title = 'Team workload', tasksHref }: { rows: WorkloadRowView[]; title?: string; tasksHref: string }) {
   return (
@@ -70,9 +64,9 @@ export function WorkloadBars({ rows, title = 'Team workload', tasksHref }: { row
         <p className="px-5 py-6 text-sm text-slate-500">No open tasks are assigned.</p>
       ) : (
         <ul>
-          {rows.slice(0, 8).map((r, i) => (
-            <li key={r.user_id} className="flex items-center gap-3 px-5 py-2.5 border-b border-[#E8EAEE] last:border-0 hover:bg-slate-50/70">
-              <span className={cn('h-7 w-7 shrink-0 rounded-full text-[11px] font-semibold flex items-center justify-center', AVATAR_TONES[i % AVATAR_TONES.length])}>{initials(r.name)}</span>
+          {rows.slice(0, 8).map((r) => (
+            <li key={r.user_id} className="flex items-center gap-3 tff-row px-5 py-2.5">
+              <InitialsAvatar name={r.name} />
               <Link href={`${tasksHref}?assigned=${r.user_id}`} className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900 hover:text-teal-700">
                 {r.name}
                 {r.aboveAverage && <span className="ml-2 text-xs font-normal text-slate-500">above average</span>}
@@ -140,7 +134,7 @@ export function WaitingList({ tasks, todayIso, href }: { tasks: Array<{ id: stri
                   <span className="block truncate text-slate-900">{t.title}</span>
                   {t.client_name && <span className="block truncate text-xs text-slate-500">{t.client_name}</span>}
                 </span>
-                <span className={cn('text-xs tabular-nums whitespace-nowrap rounded-full px-2 py-0.5', d !== null && d >= 8 ? 'bg-red-50 text-red-700' : d !== null && d >= 4 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600')}>
+                <span className={cn('tff-pill', d !== null && d >= 8 ? 'tff-pill-bad' : d !== null && d >= 4 ? 'tff-pill-warn' : 'tff-pill-mute')}>
                   {d === null ? 'No date' : `${d} day${d === 1 ? '' : 's'}`}
                 </span>
               </li>

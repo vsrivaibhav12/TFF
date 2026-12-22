@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
 export const IdParamSchema = z.object({ id: z.string().uuid() });
-export const ReportIdParamSchema = z.object({ reportId: z.string().uuid() });
-export const ClientIdParamSchema = z.object({ clientId: z.string().uuid() });
 
 export function parseParams<T extends z.ZodTypeAny>(
   params: unknown,

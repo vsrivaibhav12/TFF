@@ -31,7 +31,7 @@ export default async function ReportsPage({ rolePrefix }: Props) {
       title: 'Attendance',
       description: 'Present, leave, absent and unmarked days by team member, with hours.',
       icon: Users,
-      color: 'bg-emerald-50 text-emerald-600',
+      color: 'bg-green-50 text-green-600',
       cap: canViewAttendance,
     },
     {
@@ -47,7 +47,7 @@ export default async function ReportsPage({ rolePrefix }: Props) {
       title: 'Client services',
       description: 'Service mapping and engagement coverage per client.',
       icon: Users,
-      color: 'bg-blue-50 text-blue-600',
+      color: 'bg-indigo-50 text-indigo-600',
     },
     {
       href: `${rolePrefix}/reports/pending-billing`,
@@ -61,7 +61,7 @@ export default async function ReportsPage({ rolePrefix }: Props) {
       title: 'Service-wise',
       description: 'Revenue and workload breakdown by service line.',
       icon: Layers,
-      color: 'bg-purple-50 text-purple-600',
+      color: 'bg-indigo-50 text-indigo-600',
     },
     {
       href: `${rolePrefix}/reports/group-wise`,
@@ -74,10 +74,10 @@ export default async function ReportsPage({ rolePrefix }: Props) {
   ].filter((r) => r.cap);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Reports</h1>
-        <p className="text-sm text-slate-500 mt-1">Insights and analytics across the firm.</p>
+        <h1 className="tff-page-title">Reports</h1>
+        <p className="tff-page-subtitle">Insights and analytics across the firm.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -87,17 +87,17 @@ export default async function ReportsPage({ rolePrefix }: Props) {
             <Link
               key={report.href}
               href={report.href}
-              className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all duration-200 hover:border-slate-300 cursor-pointer"
+              className="group tff-card block p-5 hover:-translate-y-0.5"
             >
               <div className="flex items-start justify-between">
-                <div className={cn('h-10 w-10 rounded-xl flex items-center justify-center', report.color)}>
-                  <Icon className="h-5 w-5" />
+                <div className={cn('tff-icon', report.color)}>
+                  <Icon />
                 </div>
                 <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center group-hover:bg-teal-50 transition-colors">
                   <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-teal-600 transition-colors" />
                 </div>
               </div>
-              <h3 className="text-base font-semibold text-slate-900 mt-4 group-hover:text-teal-700 transition-colors">
+              <h3 className="tff-section-title mt-3.5 group-hover:text-teal-700 transition-colors">
                 {report.title}
               </h3>
               <p className="text-sm text-slate-500 mt-1">{report.description}</p>

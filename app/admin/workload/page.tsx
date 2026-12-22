@@ -56,7 +56,7 @@ export default async function WorkloadPage() {
         <div className="tff-card overflow-x-auto">
           <Table className="min-w-[760px]">
             <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                 <TableHead>Team member</TableHead>
                 <TableHead className="w-[28%]">Open tasks</TableHead>
                 <TableHead className="text-right">Overdue</TableHead>
@@ -71,7 +71,7 @@ export default async function WorkloadPage() {
               {list.map((r) => {
                 const href = r.id ? `/admin/tasks?assigned=${r.id}&status=pending,in_progress` : '/admin/tasks?assigned=unassigned&status=pending,in_progress';
                 return (
-                  <TableRow key={r.id ?? 'unassigned'} className="hover:bg-slate-50/60">
+                  <TableRow key={r.id ?? 'unassigned'} className="hover:bg-[#F8FBFB]">
                     <TableCell className="text-sm font-medium text-slate-900">
                       <Link href={href} className="hover:text-teal-700">{r.name}</Link>
                     </TableCell>

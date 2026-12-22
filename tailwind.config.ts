@@ -65,6 +65,11 @@ const config: Config = {
           800: '#115E59',
           900: '#134E4A',
         },
+        // Status tints: one set for every box, note and badge (see .tff-pill-*).
+        red: { 50: '#FDECEC', 100: '#FADCDC', 200: '#F3C2C2' },
+        amber: { 50: '#FDF3DC', 100: '#F9E9C3', 200: '#EFD79B', 700: '#A16207' },
+        green: { 50: '#E7F6EC', 100: '#D2EEDC', 200: '#AEDFBF' },
+        indigo: { 50: '#EEF0FF', 100: '#DFE3FF', 200: '#C5CBFD' },
         // Warm minimal
         'warm-bg': '#F7F6F3',
         'warm-surface': '#F5F4F2',
@@ -77,8 +82,8 @@ const config: Config = {
       },
       boxShadow: {
         'xs': '0 1px 2px 0 rgb(0 0 0 / 0.03)',
-        'card': '0 1px 2px rgba(15,23,42,.04), 0 6px 20px rgba(15,23,42,.05)',
-        'card-hover': '0 2px 4px rgba(15,23,42,.05), 0 10px 28px rgba(15,23,42,.08)',
+        'card': '0 1px 2px rgba(15,42,46,.05), 0 8px 24px -10px rgba(15,42,46,.12)',
+        'card-hover': '0 2px 4px rgba(15,42,46,.05), 0 18px 36px -16px rgba(15,42,46,.24)',
         'floating': '0 10px 25px rgba(28, 25, 23, 0.08)',
         'sidebar': '0 4px 20px rgba(28, 25, 23, 0.06)',
       },

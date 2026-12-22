@@ -422,13 +422,6 @@ export async function countOverdueTasks(opts: { assignedTo?: string } = {}) {
   return count ?? 0;
 }
 
-export async function createTaskRecord(payload: Record<string, unknown>) {
-  const sb = createClient();
-  const { data, error } = await sb.from('tasks').insert(payload).select('id').single();
-  if (error) throw error;
-  return data;
-}
-
 export async function setTaskAssignees(taskId: string, assigneeIds: string[], reviewerIds: string[], assignedBy: string) {
   const sb = createClient();
   const { error: delError } = await sb.from('task_assignees').delete().eq('task_id', taskId);
@@ -474,27 +467,6 @@ export async function softDeleteTaskRecord(id: string, userId: string) {
   }).eq('id', id).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw Object.assign(new Error('Task not found or you do not have permission to delete it.'), { code: 'NOT_FOUND' });
-}
-
-/**
- * Generate the next sequential task number.
- * Format: T-YY-NNNN (e.g. T-26-0001).
- */
-export async function generateNextTaskNumber(): Promise<string> {
-  const sb = createClient();
-  const yy = new Date().getFullYear().toString().slice(-2);
-  const prefix = `T-${yy}-`;
-  const { data } = await sb
-    .from('tasks')
-    .select('task_number')
-    .eq('is_deleted', false)
-    .ilike('task_number', `${prefix}%`)
-    .order('task_number', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const lastNum = data?.task_number ? parseInt(data.task_number.slice(-4), 10) : 0;
-  const next = (lastNum + 1).toString().padStart(4, '0');
-  return `${prefix}${next}`;
 }
 
 /**
@@ -568,18 +540,6 @@ export async function getTaskSteps(taskId: string): Promise<Array<{ id: string; 
   return (data ?? []) as Array<{ id: string; is_required: boolean; completed_at: string | null }>;
 }
 
-export async function getSubServiceRequiresVerification(subServiceId: string) {
-  const sb = createClient();
-  const { data, error } = await sb
-    .from('sub_services')
-    .select('requires_client_input')
-    .eq('id', subServiceId)
-    .eq('is_deleted', false)
-    .maybeSingle();
-  if (error) throw error;
-  return data;
-}
-
 /**
  * Enrich a list of tasks with progress_pct from task_steps.
  * Efficiently batches progress lookups (single query for all tasks).
@@ -616,29 +576,6 @@ export async function enrichTasksWithLabels<T extends { id: string }>(tasks: T[]
   const taskIds = tasks.map((t) => t.id);
   const labelMap = await listLabelsForTasks(taskIds);
   return tasks.map((t) => ({ ...t, labels: labelMap.get(t.id) ?? [] }));
-}
-
-export async function getTaskClosureVelocity(days = 30): Promise<{ date: string; count: number }[]> {
-  const sb = createClient();
-  const { todayIST } = await import('@/lib/utils');
-  const today = todayIST();
-
-  const { data } = await sb.rpc('get_task_closure_velocity', { p_days: days });
-
-  const counts: Record<string, number> = {};
-  for (const row of (data ?? []) as Array<{ date: string; count: number | string }>) {
-    counts[row.date] = Number(row.count);
-  }
-
-  // Fill in missing dates with 0
-  const result: { date: string; count: number }[] = [];
-  for (let i = days; i >= 0; i--) {
-    const d = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(new Date(Date.now() - i * 86_400_000));
-    result.push({ date: d, count: counts[d] ?? 0 });
-  }
-  return result;
 }
 
 /**

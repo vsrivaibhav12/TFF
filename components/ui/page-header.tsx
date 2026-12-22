@@ -44,8 +44,8 @@ export function PageHeader({ title, subtitle, actions, showBreadcrumbs = true }:
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
-          {subtitle && <p className="text-[13px] text-slate-500 mt-0.5">{subtitle}</p>}
+          <h1 className="tff-page-title">{title}</h1>
+          {subtitle && <p className="tff-page-subtitle">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

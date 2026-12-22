@@ -26,7 +26,7 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
   const month = parsed.success ? parsed.data : lastFullMonth(today);
   const ended = month < today.slice(0, 7);
 
-  const [people, profile, settings, run, ctx] = await Promise.all([repo.listPeople(), repo.loadProfile(params.userId), repo.loadSettings(), repo.loadRun(params.userId, month), repo.loadContext(month, shiftMonth(month, -1))]);
+  const [people, profile, run, ctx] = await Promise.all([repo.listPeople(), repo.loadProfile(params.userId), repo.loadRun(params.userId, month), repo.loadContext(month, shiftMonth(month, -1))]);
   const person = people.find((p) => p.id === params.userId);
   if (!person) notFound();
   if (!profile && !run) redirect(`/admin/payroll/${person.id}/setup?month=${month}`);

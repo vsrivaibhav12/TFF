@@ -2,19 +2,19 @@
 
 import { formatPeriodColumns } from '@/lib/periods';
 import { useState, useMemo, useRef, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import { EditableCell } from '@/components/tasks/editable-cell';
-import { Badge } from '@/components/ui/badge';
-import { getStatusColour } from '@/lib/semantic-colours';
+import { Pill } from '@/components/ui/pill';
 import { Checkbox } from '@/components/ui/checkbox';
-import { TaskCellContent, type CellContext } from '@/components/tasks/task-cells';
+import { StatusPill, TaskCellContent, type CellContext } from '@/components/tasks/task-cells';
 import { formatDateIST, cn, displayTaskName } from '@/lib/utils';
 import BulkActionsBar from '@/components/sophistication/bulk-actions-bar';
 import { transitionTaskAction, updateTaskAction, bulkDeleteTasksAction } from '@/lib/actions/tasks';
 import { SwipeableRow } from '@/components/ui/swipeable-row';
 import { User, Check, ArrowUpDown, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
+import { useTaskPanel } from '@/components/tasks/use-task-panel';
 import { toast } from 'sonner';
 import { TableToolbar, useTablePrefs } from '@/components/ui/table-enhancements';
 
@@ -44,8 +44,8 @@ interface TaskRow {
 const COL_WIDTHS: Record<string, string> = {
   select: '40px',
   task_number: '90px',
-  sub_service: '2fr',
-  client: '1.4fr',
+  sub_service: 'minmax(190px, 1.4fr)',
+  client: 'minmax(170px, 1.2fr)',
   period: '100px',
   progress: '84px',
   due_date: '110px',
@@ -72,9 +72,13 @@ const HEAD: Record<string, { label: string; sort?: string }> = {
   verified: { label: '' },
 };
 
-function getGridCols(columns: { key: string; visible: boolean }[]): string {
-  const visibleWidths = columns.filter((c) => c.visible).map((c) => `minmax(0, ${COL_WIDTHS[c.key] || 'auto'})`);
-  return visibleWidths.join(' ');
+/** The columns, and the width below which the table scrolls sideways instead of squeezing the task name away. */
+function gridLayout(columns: { key: string; visible: boolean }[]): { gridTemplateColumns: string; minWidth: number } {
+  const widths = columns.filter((c) => c.visible).map((c) => COL_WIDTHS[c.key] ?? '100px');
+  return {
+    gridTemplateColumns: widths.join(' '),
+    minWidth: 32 + widths.reduce((sum, w) => sum + Number(/(\d+)px/.exec(w)?.[1] ?? 100), 0),
+  };
 }
 
 const STATUS_OPTIONS = [
@@ -111,7 +115,6 @@ const DEFAULT_COLUMNS = [
 
 export default function TasksTableClient({ tasks, todayIso, canEdit = false, canComplete = false, canDelete = false, isAdmin = false }: { tasks: TaskRow[]; todayIso?: string; canEdit?: boolean; canComplete?: boolean; canDelete?: boolean; isAdmin?: boolean }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<string>('due_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -163,6 +166,7 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
     overscan: 8,
   });
 
+  const { openId, openRow } = useTaskPanel(filtered);
   const allSelected = filtered.length > 0 && selected.size === filtered.length;
 
   function toggle(id: string) {
@@ -253,8 +257,7 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
     return sortDir === 'asc' ? <ArrowUp className="h-3 w-3 text-teal-600" /> : <ArrowDown className="h-3 w-3 text-teal-600" />;
   }
 
-  const colVisible = (key: string) => columns.find((c) => c.key === key)?.visible ?? true;
-  const gridTemplateColumns = getGridCols(columns);
+  const { gridTemplateColumns, minWidth } = gridLayout(columns);
   const visibleCols = columns.filter((c) => c.visible);
   const cellCtx: CellContext = {
     todayIso: todayIso ?? '',
@@ -262,13 +265,12 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
     canEdit,
     isAdmin,
     statusSlot: canComplete
-      ? (t) => <EditableCell value={t.status} options={STATUS_OPTIONS} onSave={(val) => handleUpdateStatus(t.id, val)} />
+      ? (t) => t.is_stuck ? <StatusPill status={t.status} stuck /> : <EditableCell value={t.status} options={STATUS_OPTIONS} onSave={(val) => handleUpdateStatus(t.id, val)} />
       : undefined,
     prioritySlot: canEdit
       ? (t) => <EditableCell value={t.priority ?? ''} options={PRIORITY_OPTIONS} onSave={(val) => handleUpdatePriority(t.id, val)} />
       : undefined,
   };
-  const rowHeight = density === 'compact' ? 36 : 48;
 
   return (
     <>
@@ -293,18 +295,14 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
               <div className={cn('tff-card p-4 space-y-2', urgencyBorder)}>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-slate-500">{t.task_number ?? '—'}</span>
-                  <Badge className={cn('text-xs whitespace-nowrap', getStatusColour(t.status).bg, getStatusColour(t.status).text, getStatusColour(t.status).border)}>
-                    {t.status.replace(/_/g, ' ')}
-                  </Badge>
+                  <StatusPill status={t.status} stuck={t.is_stuck} />
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-slate-900">{displayTaskName(t)}</p>
                   <p className="text-xs text-slate-500">{t.clients?.business_name ?? '—'}</p>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
-                    {formatPeriodColumns(t) || '—'}
-                  </span>
+                  <Pill tone="mute" icon={false}>{formatPeriodColumns(t) || 'No period'}</Pill>
                   <span className={cn('text-xs tabular-nums', overdue ? 'text-red-600 font-medium' : dueSoon ? 'text-amber-600 font-medium' : 'text-slate-500')}>
                     {formatDateIST(t.due_date)}
                   </span>
@@ -332,14 +330,14 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
               onReset={resetLayout}
             />
             <div className="text-sm text-slate-500">
-              {tasks.length} tasks
+              {tasks.length} on this page
             </div>
           </div>
         </div>
 
         <div ref={parentRef} className="tff-card overflow-auto" style={{ height: 'calc(100vh - 340px)', minHeight: 360 }}>
           {/* Sticky header */}
-          <div className="sticky top-0 z-10 grid h-10 items-center border-b border-[#E8EAEE] bg-slate-50/90 px-4 backdrop-blur-sm" style={{ gridTemplateColumns }}>
+          <div className="sticky top-0 z-10 grid h-10 items-center border-b border-[#E8EAEE] bg-slate-50/90 px-4 backdrop-blur-sm" style={{ gridTemplateColumns, minWidth }}>
             {visibleCols.map((c) => {
               if (c.key === 'select') {
                 return (
@@ -361,15 +359,19 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
           </div>
 
           {/* Virtual body */}
-          <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}>
+          <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative', minWidth }}>
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const t = filtered[virtualRow.index];
               return (
                 <div
                   key={t.id}
+                  id={`task-row-${t.id}`}
+                  role="presentation"
+                  onClick={(e) => openRow(e, t.id)}
                   className={cn(
-                    'group/row absolute left-0 grid w-full items-center border-b border-[#E8EAEE] px-4 transition-colors hover:bg-slate-50/70',
+                    'group/row absolute left-0 grid w-full cursor-pointer items-center border-b border-[#F0F2F4] px-4 transition-colors hover:bg-[#F8FBFB]',
                     selected.has(t.id) && 'bg-[#E6F6F3]/60',
+                    openId === t.id && 'tff-row-open',
                   )}
                   style={{
                     height: `${virtualRow.size}px`,

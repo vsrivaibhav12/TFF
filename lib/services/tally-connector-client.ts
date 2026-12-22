@@ -2,7 +2,7 @@
 // Runs in the browser: the connector listens only on 127.0.0.1 and is read-only, so the portal's
 // server can never reach it. The result is handed to a server action under the signed-in user's session.
 
-import { snapshotFromConnectorFile, type TallySnapshot } from '@/lib/services/tally-snapshot';
+import { makeFeeReader, snapshotFromConnectorFile, type TallySnapshot } from '@/lib/services/tally-snapshot';
 import { monthlyOutflowsFrom } from '@/lib/services/cash-flow';
 
 export const CONNECTOR_URL = 'http://127.0.0.1:4318';
@@ -77,7 +77,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
   const bills = await fetchResource('pendingBills');
 
   // Live sales invoices for the financial year, from Tally's own voucher list.
-  let invoices: Array<{ guid: string; number: string; date: string; voucherType: string; partyName: string; amount: number }> | undefined;
+  let invoices: Array<{ guid: string; number: string; date: string; voucherType: string; partyName: string; amount: number; fee: number | null }> | undefined;
   let receipts: Array<{ guid: string; date: string; partyName: string; amount: number; allocations: Array<{ reference: string; amount: number }> }> | undefined;
   let monthlyOutflows: Array<{ month: string; amount: number }> | undefined;
   let invoicesClean = true;
@@ -104,6 +104,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
       body: JSON.stringify({ resource: 'vouchers', company, from: fyStart(asOf), to: asOf, filters: {} }),
     }, 'text');
     invoices = [];
+    const feeOf = makeFeeReader(Array.isArray(groups.data) ? groups.data : [], Array.isArray(ledgers.data) ? ledgers.data : []);
     receipts = [];
     const payments: Array<{ date: string; amount: number }> = [];
     let sawComplete = false;
@@ -136,7 +137,7 @@ export async function fetchSnapshotFromConnector(opts: { fetchImpl?: typeof fetc
           continue;
         }
         if (!v || v.isCancelled || v.isOptional || !sales.has(v.voucherType) || !v.partyName || !v.date) continue;
-        invoices.push({ guid: String(v.tallyGuid), number: String(v.voucherNumber ?? ''), date: v.date, voucherType: v.voucherType, partyName: v.partyName, amount: Math.abs(Number(v.amount)) || 0 });
+        invoices.push({ guid: String(v.tallyGuid), number: String(v.voucherNumber ?? ''), date: v.date, voucherType: v.voucherType, partyName: v.partyName, amount: Math.abs(Number(v.amount)) || 0, fee: feeOf(v.ledgerEntries) });
       }
     }
     invoicesClean = sawComplete && countMatch !== false;

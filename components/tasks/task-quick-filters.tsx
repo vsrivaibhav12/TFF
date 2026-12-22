@@ -7,27 +7,16 @@ type Preset = { key: string; label: string; params: Record<string, string> };
 
 /**
  * One-click filter chips for the task list. Each chip sets URL params, so the
- * filtered view can be bookmarked and shared like any other filter.
+ * filtered view can be bookmarked and shared like any other filter. Overdue and
+ * due this week are tabs above, so they are not repeated here.
  */
-export function TaskQuickFilters({
-  meId,
-  todayIso,
-  weekEndIso,
-  yesterdayIso,
-}: {
-  meId: string;
-  todayIso: string;
-  weekEndIso: string;
-  yesterdayIso: string;
-}) {
+export function TaskQuickFilters({ meId }: { meId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
 
   const presets: Preset[] = [
     { key: 'mine', label: 'My tasks', params: { assigned: meId } },
-    { key: 'overdue', label: 'Overdue', params: { due_to: yesterdayIso } },
-    { key: 'week', label: 'Due this week', params: { due_from: todayIso, due_to: weekEndIso } },
     { key: 'stuck', label: 'Stuck', params: { is_stuck: 'true' } },
   ];
 

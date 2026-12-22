@@ -106,10 +106,3 @@ export function parseTasksBuffer(buffer: Buffer | Uint8Array, fileName?: string)
 
   return rows;
 }
-
-export function summarizeTaskRows(rows: ParsedTaskRow[]) {
-  const total = rows.length;
-  const error = rows.filter((r) => r.errors.length > 0).length;
-  const ready = total - error;
-  return { total, ready, error };
-}

@@ -196,7 +196,7 @@ export default function ClientServiceManager({ clientId, existingSubServices, ex
           <div className="tff-card tff-card-pad bg-slate-50/50 text-center py-10">
             <div className="text-sm font-bold text-slate-900">No active subscriptions</div>
             <p className="text-xs text-slate-500 mt-2 max-w-sm mx-auto leading-relaxed">
-              Main services like BizLens or vCFO must be subscribed here to enable their respective dashboards and portal access.
+              Add the main services this client has taken.
             </p>
           </div>
         ) : (

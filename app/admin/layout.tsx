@@ -23,6 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/compliance', label: 'Compliance', icon: 'file-check' as const, section: 'Work' },
     { href: '/admin/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/admin/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },
+    { href: '/admin/reports', label: 'Reports', icon: 'chart' as const, section: 'Work' },
 
     /* ── Team: who does what ── */
     { href: '/admin/team', label: 'Team', icon: 'users-round' as const, section: 'Team' },
@@ -35,8 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/approvals', label: 'Approvals', icon: 'file-check' as const, section: 'Time and pay' },
     ...(user.is_prime_admin ? [{ href: '/admin/payroll', label: 'Payroll', icon: 'wallet' as const, section: 'Time and pay' }] : []),
 
-    /* ── Firm: reports, set-up and controls ── */
-    { href: '/admin/reports', label: 'Reports', icon: 'chart' as const, section: 'Firm' },
+    /* ── Firm: set-up and controls (starts closed in the side menu) ── */
     { href: '/admin/services', label: 'Services', icon: 'layers' as const, section: 'Firm' },
     { href: '/admin/credentials', label: 'Credentials', icon: 'lock' as const, section: 'Firm' },
     ...(user.is_prime_admin ? [{ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Firm' }] : []),

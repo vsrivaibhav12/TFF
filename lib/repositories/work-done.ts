@@ -40,7 +40,7 @@ export async function listWorkDone(opts: {
   let q = sb
     .from('task_workdone')
     .select('id, task_id, user_id, client_id, work_date, duration_minutes, note, entry_method, started_at, ended_at, created_at, tasks(title), clients(business_name), users_profile!task_workdone_user_id_fkey(full_name)')
-    .order('work_date', { ascending: false })
+    .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     .limit(200);
 
   if (opts.userId) q = q.eq('user_id', opts.userId);
@@ -56,7 +56,7 @@ export async function listWorkDone(opts: {
 }
 
 /**
- * Every work-done entry in a date range, newest first, with names resolved. Paged so the
+ * Every work-done entry in a date range, newest day first and by start time within a day, with names resolved. Paged so the
  * report stays complete beyond 1,000 rows. Capped at 20,000 entries as a safety limit.
  */
 export async function listWorkDoneDetailed(opts: {
@@ -78,7 +78,7 @@ export async function listWorkDoneDetailed(opts: {
       .select('id, task_id, user_id, client_id, work_date, duration_minutes, note, entry_method, tasks(title), clients(business_name), users_profile!task_workdone_user_id_fkey(full_name)')
       .gte('work_date', opts.from)
       .lte('work_date', opts.to)
-      .order('work_date', { ascending: false });
+      .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true });
     if (opts.userId) q = q.eq('user_id', opts.userId);
     if (opts.clientId) q = q.eq('client_id', opts.clientId);
     return q;
@@ -106,7 +106,7 @@ export async function listWorkDoneForTask(taskId: string): Promise<WorkDoneRow[]
     .from('task_workdone')
     .select('id, user_id, work_date, duration_minutes, note, entry_method, started_at, ended_at, created_at, users_profile!task_workdone_user_id_fkey(full_name)')
     .eq('task_id', taskId)
-    .order('work_date', { ascending: false })
+    .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     .limit(200);
   return (data ?? []) as unknown as WorkDoneRow[];
 }
@@ -119,7 +119,7 @@ export async function listWorkDoneForUser(userId: string, fromIso: string, toIso
     .eq('user_id', userId)
     .gte('work_date', fromIso)
     .lte('work_date', toIso)
-    .order('work_date', { ascending: false })
+    .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     .limit(200);
   return (data ?? []) as unknown as WorkDoneRow[];
 }
@@ -163,13 +163,7 @@ export async function addWorkDoneRecord(payload: {
   return data as WorkDoneRow;
 }
 
-export async function deleteWorkDoneRecord(id: string) {
-  const sb = createClient();
-  const { error } = await sb.from('task_workdone').delete().eq('id', id);
-  if (error) throw error;
-}
-
-/** Every work-done entry matching the filters (no 200-row cut-off), newest first. Paged and capped at 20,000. */
+/** Every work-done entry matching the filters (no 200-row cut-off), newest day first and by start time within a day. Paged and capped at 20,000. */
 export async function listWorkDoneAll(opts: {
   userId?: string;
   startDate?: string;
@@ -183,7 +177,7 @@ export async function listWorkDoneAll(opts: {
     let q = sb
       .from('task_workdone')
       .select('id, task_id, user_id, client_id, work_date, duration_minutes, note, entry_method, started_at, ended_at, created_at, tasks(title), clients(business_name), users_profile!task_workdone_user_id_fkey(full_name)')
-      .order('work_date', { ascending: false });
+      .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true });
     if (opts.userId) q = q.eq('user_id', opts.userId);
     if (opts.startDate) q = q.gte('work_date', opts.startDate);
     if (opts.endDate) q = q.lte('work_date', opts.endDate);

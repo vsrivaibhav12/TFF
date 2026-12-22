@@ -63,11 +63,6 @@ export async function checkRateLimit(key: string, opts: Options = DEFAULTS): Pro
   }
 }
 
-/** Rate-limit by IP + path for API routes. */
-export function rateLimitByIp(ip: string, path: string, opts?: Options) {
-  return checkRateLimit(`ip:${ip}:${path}`, opts);
-}
-
 /** Rate-limit by user (or any identifier such as an email) for Server Actions. */
 export function rateLimitByUser(userId: string, action: string, opts?: Options) {
   return checkRateLimit(`user:${userId}:${action}`, opts);

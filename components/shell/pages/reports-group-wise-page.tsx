@@ -116,7 +116,7 @@ export default async function GroupWiseReportPage({ searchParams }: { searchPara
         <div className="tff-card overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                 <TableHead>Group</TableHead>
                 <TableHead className="text-right">Clients</TableHead>
                 <TableHead className="text-right">Services</TableHead>

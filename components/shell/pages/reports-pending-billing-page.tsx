@@ -98,7 +98,7 @@ export default async function PendingBillingReportPage(_props: unknown, rolePref
         <div className="tff-card overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
                 <TableHead>Task</TableHead>
                 <TableHead>Client</TableHead>
                 <TableHead>Service</TableHead>

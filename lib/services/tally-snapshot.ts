@@ -46,8 +46,10 @@ const invoiceSchema = z.object({
   voucherType: z.string().min(1).max(200),
   /** The party ledger's name. */
   partyName: z.string().min(1).max(300),
-  /** Always positive: the invoice value. */
+  /** Always positive: the invoice value, GST included. */
   amount: z.number(),
+  /** The part booked to income ledgers: no GST, no recovered expenses. Null when a line's ledger is not known. */
+  fee: z.number().nullable().optional(),
 });
 
 export const tallySnapshotSchema = z.object({
@@ -71,6 +73,31 @@ export type TallySnapshot = z.infer<typeof tallySnapshotSchema>;
 
 const ROOT = 'Sundry Debtors';
 const MAX_HOPS = 12;
+
+const INCOME_ROOTS = new Set(['Sales Accounts', 'Direct Incomes', 'Indirect Incomes', 'Income (Direct)', 'Income (Indirect)']);
+
+/** Reads the fee in a sales voucher: what its income ledgers were credited. */
+export function makeFeeReader(groups: Array<{ name: string; parent?: string | null }>, ledgers: Array<{ name: string; parent?: string | null }>) {
+  const parentOf = new Map(groups.map((g) => [g.name, g.parent ?? null]));
+  const groupOf = new Map(ledgers.map((l) => [l.name, l.parent ?? null]));
+  const isIncome = (group: string | null) => {
+    for (let cur = group, hops = 0; cur && hops < MAX_HOPS; hops += 1, cur = parentOf.get(cur) ?? null) if (INCOME_ROOTS.has(cur)) return true;
+    return false;
+  };
+  return (entries: unknown): number | null => {
+    if (!Array.isArray(entries) || entries.length === 0) return null;
+    let fee = 0;
+    let sawIncome = false;
+    for (const e of entries as Array<{ ledgerName?: string | null; debit?: unknown; credit?: unknown }>) {
+      if (!e.ledgerName || !groupOf.has(e.ledgerName)) return null;
+      if (!isIncome(groupOf.get(e.ledgerName) ?? null)) continue;
+      sawIncome = true;
+      fee += (Number(e.credit) || 0) - (Number(e.debit) || 0);
+    }
+    // No income line at all: the ledger may sit in a group this does not know, so the fee is unknown rather than nothing.
+    return sawIncome ? Math.round(fee * 100) / 100 : null;
+  };
+}
 
 function makeReachesRoot(snapshot: TallySnapshot) {
   const parentOf = new Map(snapshot.groups.map((g) => [g.name, g.parent]));

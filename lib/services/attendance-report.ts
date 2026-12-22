@@ -1,7 +1,5 @@
 import { workingDays } from '@/lib/reports/date-range';
 
-export type AttendanceStatus = 'present' | 'absent' | 'leave' | 'work_from_home';
-
 export interface AttendanceLogInput {
   user_id: string;
   attendance_date: string;

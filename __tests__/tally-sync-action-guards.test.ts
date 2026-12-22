@@ -19,7 +19,7 @@ function exportedFunctions(): Array<{ name: string; source: string }> {
 
 const EXPECTED = [
   'uploadTallySnapshotAction', 'syncTallySnapshotAction', 'acceptNameAction', 'acceptGroupAction', 'linkLedgerAction',
-  'unlinkLedgerAction', 'createClientFromLedgerAction', 'archiveClientsAction', 'setNotBilledReasonAction',
+  'unlinkLedgerAction', 'createClientFromLedgerAction', 'createSyncKeyAction', 'archiveClientsAction', 'revokeSyncKeyAction', 'setNotBilledReasonAction',
   'ignoreLedgerAction', 'previewAcceptAllNamesAction', 'acceptAllNamesAction',
   'previewLinkAllReadyAction', 'linkAllReadyAction', 'previewAcceptAllGroupsAction', 'acceptAllGroupsAction',
 ];

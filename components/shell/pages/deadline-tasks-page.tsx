@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
+import { parsePeriodKey } from '@/lib/periods';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability, requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
@@ -11,7 +12,7 @@ import { countOpenTasksByAssignee, listSchedulableSubServices } from '@/lib/repo
 
 export const dynamic = 'force-dynamic';
 
-export default async function DeadlineTasksPage(_props: unknown, rolePrefix: string) {
+export default async function DeadlineTasksPage(props: { searchParams?: { sub?: string; period?: string; client?: string } }, rolePrefix: string) {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'compliance.generate_tasks');
 
@@ -22,6 +23,10 @@ export default async function DeadlineTasksPage(_props: unknown, rolePrefix: str
     countOpenTasksByAssignee(sb),
     me.role === 'admin' ? Promise.resolve(true) : hasCapability(me, 'services.assign'),
   ]);
+
+  // From the period grid: open on that service, period and client.
+  const sp = props.searchParams ?? {};
+  const start = sp.sub && sp.period && subServices.some((s) => s.id === sp.sub) && parsePeriodKey(sp.period) ? { sub: sp.sub, period: sp.period, client: sp.client ?? null } : null;
 
   return (
     <div className="space-y-5 max-w-5xl">
@@ -45,6 +50,7 @@ export default async function DeadlineTasksPage(_props: unknown, rolePrefix: str
           loads={loads}
           canRememberDefaults={canRemember}
           basePath={rolePrefix}
+          start={start}
         />
       )}
     </div>

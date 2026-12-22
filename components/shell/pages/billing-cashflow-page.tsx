@@ -61,12 +61,12 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams }: 
           </div>
 
           {forecast.firstBelowMin && (
-            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <p role="alert" className="tff-note tff-pill-bad">
               Cash is expected to drop below {formatCurrencyINR(minCash)} in the week of {formatDateIST(forecast.firstBelowMin.start)}, reaching {formatCurrencyINR(forecast.firstBelowMin.closing)}.
             </p>
           )}
           {weeklyOutflow === null && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            <p className="tff-note tff-pill-warn">
               No full month of payments is in Tally for this financial year yet, so money going out is shown as zero and the balance below is too high. It fills in after the first month is complete and synced.
             </p>
           )}

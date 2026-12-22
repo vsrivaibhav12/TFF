@@ -4,11 +4,11 @@ import { cn } from '@/lib/utils';
 export type StatTone = 'default' | 'zinc' | 'red' | 'amber' | 'warning';
 
 const ICON_TONE: Record<StatTone, string> = {
-  default: 'bg-slate-100 text-slate-500',
-  zinc: 'bg-slate-100 text-slate-600',
-  red: 'bg-red-50 text-red-600',
-  amber: 'bg-amber-50 text-amber-600',
-  warning: 'bg-amber-50 text-amber-600',
+  default: 'bg-[#E6F6F3] text-[#0B6B62]',
+  zinc: 'bg-[#F1F3F6] text-[#475569]',
+  red: 'bg-[#FDECEC] text-[#DC2626]',
+  amber: 'bg-[#FDF3DC] text-[#A16207]',
+  warning: 'bg-[#FDF3DC] text-[#A16207]',
 };
 
 /**
@@ -28,23 +28,25 @@ export function StatCard({
   icon: React.ReactNode;
   href?: string;
   tone?: StatTone;
-  /** Short context line under the label, e.g. "of 1,184 clients". */
+  /** Short context line under the figure, e.g. "of 1,184 clients". */
   hint?: string;
 }) {
-  const isZero = value === 0 || value === '0';
-  const effective: StatTone = isZero ? 'default' : tone;
+  const isZero = value === 0 || value === '0' || value === '₹0';
+  const effective: StatTone = isZero ? 'zinc' : tone;
   const valueColor =
-    effective === 'red' ? 'text-red-600' : effective === 'amber' || effective === 'warning' ? 'text-amber-600' : 'text-slate-900';
+    effective === 'red' ? 'text-red-600' : effective === 'amber' || effective === 'warning' ? 'text-[#A16207]' : 'text-slate-900';
+  // Rupee totals can be long; they step down a size rather than wrap or spill.
+  const size = String(value).length > 7 ? 'text-xl md:text-[1.375rem]' : 'text-[1.625rem] md:text-[1.9375rem]';
   const body = (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 text-[13px] font-medium text-slate-600">
-        <span className={cn('h-6 w-6 rounded-md flex items-center justify-center shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5', ICON_TONE[effective])}>{icon}</span>
-        {label}
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <span className="pt-1 text-[13px] font-medium leading-snug text-slate-600">{label}</span>
+        <span className={cn('tff-icon', ICON_TONE[effective])}>{icon}</span>
       </div>
-      <div className={cn('text-[26px] font-semibold tabular-nums tracking-tight leading-none', valueColor)}>{value}</div>
-      {hint && <div className="text-xs text-slate-500 tabular-nums">{hint}</div>}
-    </div>
+      <div className={cn('mt-1.5 font-semibold tabular-nums leading-none tracking-[-0.035em]', size, valueColor)}>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</div>
+      {hint && <div className="mt-2.5 text-xs text-slate-500 tabular-nums">{hint}</div>}
+    </>
   );
-  const cls = 'tff-card px-4 py-3 block transition-all hover:-translate-y-0.5';
-  return href ? <Link href={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
+  const cls = 'tff-card block px-4 py-3.5 md:px-5 md:py-4';
+  return href ? <Link href={href} className={cn(cls, 'hover:-translate-y-0.5')}>{body}</Link> : <div className={cls}>{body}</div>;
 }

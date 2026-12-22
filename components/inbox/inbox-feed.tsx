@@ -68,11 +68,11 @@ function itemTypeIcon(type: string) {
 function itemTypeBadgeClass(type: string): string {
   switch (type) {
     case 'task':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'tff-pill-accent';
     case 'compliance':
-      return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'tff-pill-warn';
     default:
-      return 'bg-slate-50 text-slate-700 border-slate-200';
+      return 'tff-pill-mute';
   }
 }
 
@@ -233,12 +233,7 @@ export function InboxFeed({ items, basePath }: { items: UnifiedInboxItem[]; base
                         >
                           {item.title}
                         </span>
-                        <span
-                          className={cn(
-                            'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium uppercase tracking-wide',
-                            itemTypeBadgeClass(item.item_type)
-                          )}
-                        >
+                        <span className={cn('tff-pill capitalize', itemTypeBadgeClass(item.item_type))}>
                           {item.item_type}
                         </span>
                         <span

@@ -59,22 +59,3 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', disab
     </Popover>
   );
 }
-
-interface DateRangePickerProps {
-  from?: string;
-  to?: string;
-  onFromChange: (value: string) => void;
-  onToChange: (value: string) => void;
-  disabled?: boolean;
-  className?: string;
-}
-
-export function DateRangePicker({ from, to, onFromChange, onToChange, disabled, className }: DateRangePickerProps) {
-  return (
-    <div className={cn('flex items-center gap-2', className)}>
-      <DatePicker value={from} onChange={onFromChange} placeholder="From" disabled={disabled} />
-      <span className="text-slate-500 text-sm">to</span>
-      <DatePicker value={to} onChange={onToChange} placeholder="To" disabled={disabled} />
-    </div>
-  );
-}

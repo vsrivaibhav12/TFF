@@ -228,7 +228,6 @@ export async function loadContext(month: string, previous: string) {
   ]);
   return { settings, people, profiles, runs, prevRuns, plans: new Map(plans.map((p) => [p.id, p])), adjustments, attendance: data.attendance, leaves: data.leaves };
 }
-export type PayrollContext = Awaited<ReturnType<typeof loadContext>>;
 
 /** A person's finalised payslips between two months (inclusive), oldest first. */
 export async function loadUserRuns(userId: string, from: string, to: string): Promise<Array<{ month: string; run: RunSnapshot }>> {

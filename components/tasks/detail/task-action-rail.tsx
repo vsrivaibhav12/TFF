@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  Pencil, Play, CheckCircle2, RotateCcw, Undo2, XCircle, Ban, AlertTriangle, ShieldAlert, Trash2, ExternalLink, Link2,
+  Pencil, Play, CheckCircle2, RotateCcw, Undo2, XCircle, Ban, AlertTriangle, ShieldAlert, Trash2, ExternalLink, Link2, MoreHorizontal, Timer,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
 import { useDockActions } from '@/lib/state/dock-state';
@@ -15,54 +16,23 @@ import type { TaskDetailCtx } from './use-task-detail';
 
 type Tone = 'primary' | 'success' | 'danger' | 'default';
 
-type Action = { key: string; label: string; icon: ReactNode; onClick?: () => void; href?: string; tone?: Tone; disabled?: boolean; testId?: string; groupEnd?: boolean };
+type Action = { key: string; label: string; icon: ReactNode; onClick?: () => void; href?: string; tone?: Tone; disabled?: boolean; testId?: string };
 
-const TONE: Record<Tone, string> = {
-  primary: 'border-transparent bg-gradient-to-b from-teal-500 to-teal-600 text-white shadow-[0_4px_12px_rgba(13,148,136,0.3)] hover:from-teal-500 hover:to-teal-700',
-  success: 'border-transparent bg-gradient-to-b from-green-500 to-green-600 text-white shadow-[0_4px_12px_rgba(22,163,74,0.3)] hover:from-green-500 hover:to-green-700',
-  danger: 'border-[#E8EAEE] bg-white text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600',
-  default: 'border-[#E8EAEE] bg-white text-slate-600 hover:border-[#DCDFE5] hover:bg-slate-50 hover:text-slate-900',
-};
+const MAIN = new Set(['start', 'complete', 'reopen', 'timer', 'edit']);
 
-/** Where the rail sits: an empty element on the pane's left edge, which the dock provides. */
-export const DOCK_RAIL_ID = 'dock-rail';
-
-function RailButton({ a, floating }: { a: Action; floating: boolean }) {
-  const cls = cn(
-    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border text-[13px] font-medium transition-all disabled:pointer-events-none disabled:opacity-50',
-    floating ? 'h-9 px-3.5 shadow-[0_4px_14px_rgba(15,23,42,0.12)]' : 'h-8 px-3',
-    TONE[a.tone ?? 'default'],
-  );
-  const inner = (
-    <>
-      {a.icon}
-      <span>{a.label}</span>
-    </>
-  );
-  if (a.href) {
-    return (
-      <Link href={a.href} className={cls} data-testid={a.testId}>
-        {inner}
-      </Link>
-    );
-  }
+function ActionButton({ a }: { a: Action }) {
   return (
-    <button type="button" onClick={a.onClick} disabled={a.disabled} className={cls} data-testid={a.testId}>
-      {inner}
-    </button>
+    <Button type="button" size="sm" variant={a.tone === 'primary' || a.tone === 'success' ? 'default' : 'outline'} onClick={a.onClick} disabled={a.disabled} data-testid={a.testId}>
+      {a.icon}{a.label}
+    </Button>
   );
 }
 
-/**
- * Every task action in one place: start, complete, edit, block, stuck, cancel, delete, open full page, copy link.
- * On a wide screen it floats beside the pane's left edge, using the space the pane no longer needs, and every button
- * carries its own label so nothing needs explaining. On a phone it is a scrolling bar at the top of the pane.
- */
+/** Every task action in one place: the next steps as buttons, the rest under More. */
 export function TaskActionRail({ ctx }: { ctx: TaskDetailCtx }) {
   const prefix = useRolePrefix();
   const { clear } = useDockActions();
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  useEffect(() => setHost(document.getElementById(DOCK_RAIL_ID)), []);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const { task, editMode, editing, setEditing, canEditSteps, canDelete, isClosed, isPending, transitioning, handleTransition, handleBlockedToggle, handleUnstuck, setShowStuckPicker, confirm, router, onRefresh } = ctx;
   const busy = isPending || transitioning !== null;
@@ -98,6 +68,7 @@ export function TaskActionRail({ ctx }: { ctx: TaskDetailCtx }) {
     if (status === 'in_progress') actions.push({ key: 'complete', label: 'Mark complete', icon: <CheckCircle2 className="h-4 w-4" />, tone: 'success', onClick: () => window.dispatchEvent(new CustomEvent('tff:task-complete', { detail: { taskId: task.id } })), disabled: busy, testId: 'stepper-complete' });
     if (status === 'completed' || status === 'cancelled') actions.push({ key: 'reopen', label: 'Reopen task', icon: <RotateCcw className="h-4 w-4" />, onClick: () => void handleTransition(status === 'completed' ? 'in_progress' : 'pending'), disabled: busy, testId: 'stepper-reopen' });
   }
+  if (!isClosed) actions.push({ key: 'timer', label: 'Start timer', icon: <Timer className="h-4 w-4" />, onClick: () => window.dispatchEvent(new CustomEvent('tff:start-timer', { detail: { taskId: task.id } })) });
   if (editMode !== 'none' && !editing) actions.push({ key: 'edit', label: 'Edit details', icon: <Pencil className="h-4 w-4" />, onClick: () => setEditing(true), testId: 'task-edit-button' });
   if (canEditSteps && status === 'in_progress') actions.push({ key: 'back', label: 'Back to pending', icon: <Undo2 className="h-4 w-4" />, onClick: () => void handleTransition('pending'), disabled: busy });
   if (!isClosed) {
@@ -113,24 +84,25 @@ export function TaskActionRail({ ctx }: { ctx: TaskDetailCtx }) {
   actions.push({ key: 'open', label: 'Open full page', icon: <ExternalLink className="h-4 w-4" />, href: taskUrl });
   actions.push({ key: 'copy', label: 'Copy link', icon: <Link2 className="h-4 w-4" />, onClick: () => void copyLink() });
 
+  // The next steps are buttons; everything used now and then sits under More.
+  const main = actions.filter((a) => MAIN.has(a.key));
+  const rest = actions.filter((a) => !MAIN.has(a.key));
   return (
-    <>
-      {/* Phone: a scrolling bar inside the pane */}
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:hidden" role="toolbar" aria-label="Task actions">
-        {actions.map((a) => (
-          <RailButton key={a.key} a={a} floating={false} />
-        ))}
-      </div>
-      {/* Desktop: a column on the pane's left edge */}
-      {host &&
-        createPortal(
-          <div className="hidden flex-col items-end gap-2 md:flex" role="toolbar" aria-label="Task actions">
-            {actions.map((a) => (
-              <RailButton key={a.key} a={a} floating />
-            ))}
-          </div>,
-          host,
-        )}
-    </>
+    <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Task actions">
+      {main.map((a) => <ActionButton key={a.key} a={a} />)}
+      <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+        <PopoverTrigger asChild>
+          <Button type="button" size="sm" variant="ghost" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /> More</Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-52 p-1.5">
+          {rest.map((a) => {
+            const cls = cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors disabled:opacity-50', a.tone === 'danger' ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-[#EEF9F7] hover:text-slate-900');
+            return a.href
+              ? <Link key={a.key} href={a.href} className={cls}>{a.icon}{a.label}</Link>
+              : <button key={a.key} type="button" disabled={a.disabled} className={cls} data-testid={a.testId} onClick={() => { setMoreOpen(false); a.onClick?.(); }}>{a.icon}{a.label}</button>;
+          })}
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

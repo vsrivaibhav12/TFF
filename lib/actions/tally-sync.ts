@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth/require-role';
 import { ok, fail, ServiceError, type ActionResult } from '@/lib/actions/result';
 import { tallySync } from '@/lib/services/tally-sync-wired';
 import { tallySnapshotSchema } from '@/lib/services/tally-snapshot';
+import { createSyncKey, revokeSyncKey } from '@/lib/services/tally-key-service';
 import { NOT_BILLED_REASONS, type NameChange } from '@/lib/services/tally-sync-service';
 
 // Every action: admin role first, then the service re-checks is_prime_admin (super admin only).
@@ -120,4 +121,15 @@ export async function acceptAllGroupsAction(input: unknown): Promise<ActionResul
   const me = await requireRole(['admin']);
   const schema = z.object({ items: z.array(z.object({ clientId: uuid, ledgerGuid: guid, expectedGroupName: z.string().max(200) })).min(1).max(500) });
   return guarded(() => tallySync.acceptAllGroups(me, parse(schema, input).items), withClients);
+}
+
+/** Makes the key for the automatic sync and switches off any earlier one. The key is returned once and never stored. */
+export async function createSyncKeyAction(): Promise<ActionResult<string>> {
+  const me = await requireRole(['admin']);
+  return guarded(() => createSyncKey(me));
+}
+
+export async function revokeSyncKeyAction(): Promise<ActionResult<void>> {
+  const me = await requireRole(['admin']);
+  return guarded(() => revokeSyncKey(me));
 }

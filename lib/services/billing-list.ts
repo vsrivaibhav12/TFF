@@ -23,6 +23,8 @@ export interface ListQuery {
   /** '' for everyone, 'me', 'none' for unassigned, or a user id. */
   assignee: string;
   attention: boolean;
+  /** Only bills marked New (`new=1`). */
+  fresh: boolean;
   min: number;
   sort: string;
   dir: SortDir;
@@ -42,6 +44,7 @@ export function parseListQuery(raw: Raw): ListQuery {
     stage: STAGES.some((s) => s.value === stage) ? (stage as Stage) : '',
     assignee: one(raw.assignee).slice(0, 64),
     attention: one(raw.attention) === '1',
+    fresh: one(raw.new) === '1',
     min: Number.isFinite(min) && min > 0 ? min : 0,
     sort: one(raw.sort).slice(0, 20),
     dir: one(raw.dir) === 'asc' ? 'asc' : 'desc',
@@ -57,6 +60,7 @@ export function listQueryToParams(q: ListQuery): URLSearchParams {
   if (q.stage) p.set('stage', q.stage);
   if (q.assignee) p.set('assignee', q.assignee);
   if (q.attention) p.set('attention', '1');
+  if (q.fresh) p.set('new', '1');
   if (q.min) p.set('min', String(q.min));
   if (q.sort) p.set('sort', q.sort);
   if (q.sort && q.dir === 'asc') p.set('dir', 'asc');
@@ -73,6 +77,7 @@ export function applyFilters(items: BillItem[], q: ListQuery, meId: string): Bil
     if (q.assignee === 'none' && i.assignedTo) return false;
     if (q.assignee && q.assignee !== 'me' && q.assignee !== 'none' && i.assignedTo !== q.assignee) return false;
     if (q.attention && !(i.tag !== 'none' || i.promiseMissed || i.followUpState === 'overdue' || i.followUpState === 'today')) return false;
+    if (q.fresh && !i.isNew) return false;
     if (q.min && i.openAmount < q.min) return false;
     return true;
   });

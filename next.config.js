@@ -66,7 +66,6 @@ const nextConfig = {
       'lucide-react',
       'framer-motion',
       'recharts',
-      'echarts',
       '@tanstack/react-table',
       '@tanstack/react-virtual',
       '@dnd-kit/core',

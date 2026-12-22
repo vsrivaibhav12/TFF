@@ -90,7 +90,7 @@ function RowActions({ row }: { row: ReviewRow }) {
         <div className="space-y-2">
           {row.ledgers.map((l) => (
             <div key={l.guid} className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-zinc-500 max-w-[12rem] truncate">{l.name}</span>
+              <span className="text-xs text-slate-500 max-w-[12rem] truncate">{l.name}</span>
               {row.clients.map((c) => (
                 <Button key={c.id} size="sm" variant="outline" disabled={pending}
                   onClick={() => run(() => linkLedgerAction({ clientId: c.id, ledgerGuid: l.guid }), 'Linked')}>
@@ -148,7 +148,7 @@ function RowActions({ row }: { row: ReviewRow }) {
         </div>
       );
     case 'in_sync':
-      return <span className="text-xs text-zinc-500">Synced</span>;
+      return <span className="text-xs text-slate-500">Synced</span>;
   }
 }
 
@@ -169,13 +169,13 @@ export function ReviewTable({ tab, rows }: { tab: ReviewTab; rows: ReviewRow[] }
   const archivable = visible.filter((r) => r.tab === 'not_in_tally' && r.detail === 'no_tasks');
   const selectedNames = archivable.filter((r) => selected.has(r.clients[0].id)).map((r) => r.clients[0].name);
 
-  if (rows.length === 0) return <p className="py-10 text-center text-sm text-zinc-500">{EMPTY[tab]}</p>;
+  if (rows.length === 0) return <p className="py-10 text-center text-sm text-slate-500">{EMPTY[tab]}</p>;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Input className="h-8 w-64" placeholder="Search name or PAN" value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE); }} />
-        <span className="text-xs text-zinc-500">{visible.length} of {rows.length}</span>
+        <Input className="h-9 w-64" placeholder="Search name or PAN" value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE); }} />
+        <span className="text-xs text-slate-500">{visible.length} of {rows.length}</span>
         {tab === 'not_in_tally' && archivable.length > 0 && (
           <>
             <Button size="sm" variant="outline" onClick={() => setSelected(new Set(archivable.map((r) => r.clients[0].id)))}>Select clients with no tasks ({archivable.length})</Button>
@@ -184,9 +184,9 @@ export function ReviewTable({ tab, rows }: { tab: ReviewTab; rows: ReviewRow[] }
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-zinc-200">
+      <div className="tff-card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500">
             <tr>
               {tab === 'not_in_tally' && <th className="w-8 px-3 py-2" />}
               <th className="px-3 py-2 font-medium">TFF client</th>
@@ -199,7 +199,7 @@ export function ReviewTable({ tab, rows }: { tab: ReviewTab; rows: ReviewRow[] }
           </thead>
           <tbody>
             {visible.slice(0, shown).map((r) => (
-              <tr key={r.key} className="border-t border-zinc-100 align-top">
+              <tr key={r.key} className="border-t border-slate-100 align-top">
                 {tab === 'not_in_tally' && (
                   <td className="px-3 py-2">
                     {r.detail === 'no_tasks' && (
@@ -211,15 +211,15 @@ export function ReviewTable({ tab, rows }: { tab: ReviewTab; rows: ReviewRow[] }
                     )}
                   </td>
                 )}
-                <td className="px-3 py-2 text-zinc-900">
-                  {r.clients.length ? r.clients.map((c) => <div key={c.id}>{c.name}{tab === 'not_in_tally' && <span className="ml-2 text-xs text-zinc-500">{c.taskCount} tasks</span>}</div>) : <span className="text-zinc-400">None</span>}
+                <td className="px-3 py-2 text-slate-900">
+                  {r.clients.length ? r.clients.map((c) => <div key={c.id}>{c.name}{tab === 'not_in_tally' && <span className="ml-2 text-xs text-slate-500">{c.taskCount} tasks</span>}</div>) : <span className="text-slate-400">None</span>}
                 </td>
-                <td className="px-3 py-2 text-zinc-900">
-                  {r.ledgers.length ? r.ledgers.map((l) => <div key={l.guid}>{l.name}</div>) : <span className="text-zinc-400">None</span>}
+                <td className="px-3 py-2 text-slate-900">
+                  {r.ledgers.length ? r.ledgers.map((l) => <div key={l.guid}>{l.name}</div>) : <span className="text-slate-400">None</span>}
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-zinc-500">{r.ledgers[0]?.pan ?? r.clients[0]?.pan ?? 'None'}</td>
-                <td className="px-3 py-2 text-zinc-500">{r.clients[0]?.groupName ?? 'None'}</td>
-                <td className="px-3 py-2 text-zinc-500">{r.ledgers[0]?.groupName ?? 'None'}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-500">{r.ledgers[0]?.pan ?? r.clients[0]?.pan ?? 'None'}</td>
+                <td className="px-3 py-2 text-slate-500">{r.clients[0]?.groupName ?? 'None'}</td>
+                <td className="px-3 py-2 text-slate-500">{r.ledgers[0]?.groupName ?? 'None'}</td>
                 <td className="px-3 py-2"><RowActions row={r} /></td>
               </tr>
             ))}

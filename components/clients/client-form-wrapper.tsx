@@ -8,12 +8,11 @@ interface Props {
   groups: { id: string; name: string }[];
   owners: { id: string; full_name: string; email: string }[];
   initial?: any;
-  basePath: string;
   readOnly?: boolean;
   canDelete?: boolean;
 }
 
-export default function ClientFormWrapper({ groups, owners, initial, basePath, readOnly, canDelete }: Props) {
+export default function ClientFormWrapper({ groups, owners, initial, readOnly, canDelete }: Props) {
   const { clear } = useDockActions();
   const router = useRouter();
 

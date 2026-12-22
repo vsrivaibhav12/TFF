@@ -12,7 +12,7 @@ function walk(dir: string, acc: string[] = []): string[] {
   for (const name of readdirSync(join(ROOT, dir))) {
     const rel = `${dir}/${name}`;
     if (statSync(join(ROOT, rel)).isDirectory()) walk(rel, acc);
-    else if (/\.(ts|tsx)$/.test(name) && !name.endsWith('database.types.ts')) acc.push(rel);
+    else if (/\.(ts|tsx)$/.test(name)) acc.push(rel);
   }
   return acc;
 }

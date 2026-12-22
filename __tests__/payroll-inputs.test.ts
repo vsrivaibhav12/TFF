@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeMetrics, monthDates, type AttendanceRow, type LeaveRow } from '@/lib/services/payroll-inputs';
+import { computeMetrics, monthDates, type AttendanceRow } from '@/lib/services/payroll-inputs';
 
 const cfg = { weeklyOffs: [0], holidays: [] as string[] };
 const person = { leaveAllowance: 2, hoursPerDay: 8, hoursTarget: null as number | null };

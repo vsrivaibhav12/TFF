@@ -11,7 +11,7 @@ const plain = { id: 'u2', is_prime_admin: false };
 const snapshot = (over: Partial<TallySnapshot> = {}): TallySnapshot => ({
   company: 'SVMD & Associates', complete: true,
   groups: [{ guid: 'g1', name: 'Office Clients', parent: 'Sundry Debtors' }],
-  ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
+  ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
   ...over,
 });
 
@@ -47,7 +47,7 @@ function fake(state: { ledgers?: LedgerDbRow[]; clients?: ClientRow[]; expected?
   return { svc: makeTallySyncService(deps), calls, audits };
 }
 
-const L = (over: Partial<LedgerDbRow> = {}): LedgerDbRow => ({ guid: 'l1', name: 'Kumar K_Velan', groupName: 'Office Clients', pan: 'AAAPA1111A', aliases: [], clientId: 'c1', isPresent: true, ignored: false, ...over });
+const L = (over: Partial<LedgerDbRow> = {}): LedgerDbRow => ({ guid: 'l1', name: 'Ravi S_Sample', groupName: 'Office Clients', pan: 'AAAPA1111A', aliases: [], clientId: 'c1', isPresent: true, ignored: false, ...over });
 const C = (over: Partial<ClientRow> = {}): ClientRow => ({ id: 'c1', name: 'Kumar. K', pan: 'AAAPA1111A', groupId: null, groupName: null, notBilledReason: null, taskCount: 0, isDeleted: false, ...over });
 
 describe('ingestSnapshot', () => {
@@ -154,8 +154,8 @@ describe('bulk link and bulk group', () => {
 describe('balances and bills', () => {
   const withBills = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
     asOf: '2026-11-28',
-    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [], closingBalance: 5900 }],
-    bills: [{ ledgerName: 'Kumar K_Velan', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
+    ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [], closingBalance: 5900 }],
+    bills: [{ ledgerName: 'Ravi S_Sample', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
     ...over,
   });
   test('stores each ledger balance with its as-of date', async () => {
@@ -212,9 +212,9 @@ describe('balances and bills', () => {
 
 describe('sales invoices', () => {
   const withInvoices = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
-    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
+    ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: 'AAAPA1111A', aliases: [] }],
     invoices: [
-      { guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'Kumar K_Velan', amount: 1180 },
+      { guid: 'v1', number: 'GST001', date: '2026-05-20', voucherType: 'GST', partyName: 'Ravi S_Sample', amount: 1180 },
       { guid: 'v2', number: 'X', date: '2026-05-21', voucherType: 'GST', partyName: 'Nobody', amount: 5 },
     ],
     ...over,
@@ -245,7 +245,7 @@ describe('super admin gate', () => {
     const ops: Array<() => Promise<unknown>> = [
       () => svc.ingestSnapshot(plain, snapshot(), 'upload'),
       () => svc.loadReview(plain),
-      () => svc.acceptName(plain, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }),
+      () => svc.acceptName(plain, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Ravi S_Sample' }),
       () => svc.acceptGroup(plain, { clientId: 'c1', ledgerGuid: 'l1', expectedGroupName: 'Office Clients' }),
       () => svc.linkLedger(plain, { clientId: 'c1', ledgerGuid: 'l1' }),
       () => svc.unlinkLedger(plain, { ledgerGuid: 'l1' }),
@@ -268,18 +268,18 @@ describe('acceptName', () => {
   test('review focus: a stale Tally name is refused and nothing is renamed', async () => {
     const { svc, calls } = fake({ ledgers: [L({ name: 'Kumar K_Renamed' })], clients: [C()] });
     await assert.rejects(
-      svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }),
+      svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Ravi S_Sample' }),
       (e: any) => e.code === 'STALE',
     );
     assert.equal(calls.renameClient, undefined);
   });
   test('renames the client to the Tally name once and audits the old and new name', async () => {
     const { svc, calls, audits } = fake({ ledgers: [L()], clients: [C()] });
-    await svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' });
-    assert.deepEqual(calls.renameClient, [['c1', 'Kumar K_Velan']]);
+    await svc.acceptName(admin, { clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Ravi S_Sample' });
+    assert.deepEqual(calls.renameClient, [['c1', 'Ravi S_Sample']]);
     assert.equal(audits.length, 1);
     assert.equal(audits[0].details.old, 'Kumar. K');
-    assert.equal(audits[0].details.new, 'Kumar K_Velan');
+    assert.equal(audits[0].details.new, 'Ravi S_Sample');
   });
 });
 
@@ -306,11 +306,11 @@ describe('bulk accept', () => {
   test('preview lists old and new names for name_differs rows only', async () => {
     const { svc } = fake({ ledgers: [L(), L({ guid: 'l2', name: 'Same', clientId: 'c2' })], clients: [C(), C({ id: 'c2', name: 'Same' })] });
     const p = await svc.previewAcceptAllNames(admin);
-    assert.deepEqual(p, [{ clientId: 'c1', ledgerGuid: 'l1', oldName: 'Kumar. K', newName: 'Kumar K_Velan' }]);
+    assert.deepEqual(p, [{ clientId: 'c1', ledgerGuid: 'l1', oldName: 'Kumar. K', newName: 'Ravi S_Sample' }]);
   });
   test('acceptAllNames reports failures per client and keeps going', async () => {
     const { svc } = fake({ ledgers: [L({ name: 'Changed' })], clients: [C()] });
-    const r = await svc.acceptAllNames(admin, [{ clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Kumar K_Velan' }]);
+    const r = await svc.acceptAllNames(admin, [{ clientId: 'c1', ledgerGuid: 'l1', expectedTallyName: 'Ravi S_Sample' }]);
     assert.equal(r.done, 0);
     assert.equal(r.failed.length, 1);
     assert.equal(r.failed[0].clientId, 'c1');
@@ -320,9 +320,9 @@ describe('bulk accept', () => {
 describe('mass-removal guard for bills and invoices', () => {
   const snap = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
     asOf: '2026-11-28',
-    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 5900 }],
-    bills: [{ ledgerName: 'Kumar K_Velan', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
-    invoices: [{ guid: 'v1', number: 'G1', date: '2026-05-20', voucherType: 'GST', partyName: 'Kumar K_Velan', amount: 1180 }],
+    ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 5900 }],
+    bills: [{ ledgerName: 'Ravi S_Sample', reference: 'PRJ001', billDate: '2026-05-15', dueDate: '2026-06-14', isAdvance: false, amount: 5900 }],
+    invoices: [{ guid: 'v1', number: 'G1', date: '2026-05-20', voucherType: 'GST', partyName: 'Ravi S_Sample', amount: 1180 }],
     ...over,
   });
   test('a sync that would remove most stored bills removes none, says why, and does not close cases or write history', async () => {
@@ -357,17 +357,17 @@ describe('mass-removal guard for bills and invoices', () => {
 describe('durable bills and receipts', () => {
   const snap = (over: Partial<TallySnapshot> = {}): TallySnapshot => snapshot({
     asOf: '2026-12-01',
-    ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 0 }],
+    ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: 0 }],
     bills: [],
     receipts: [
-      { guid: 'r1', date: '2026-11-20', partyName: 'Kumar K_Velan', amount: 5000, allocations: [{ reference: 'OLD1', amount: 3000 }, { reference: 'OLD2', amount: 2000 }] },
+      { guid: 'r1', date: '2026-11-20', partyName: 'Ravi S_Sample', amount: 5000, allocations: [{ reference: 'OLD1', amount: 3000 }, { reference: 'OLD2', amount: 2000 }] },
       { guid: 'r2', date: '2026-11-25', partyName: 'Nobody', amount: 10, allocations: [] },
     ],
     ...over,
   });
   test('bills gone from Tally are marked cleared with the date of the receipt that paid them, or the sync date', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates', staleRows: [{ ledger_guid: 'l1', reference: 'OLD1' }, { ledger_guid: 'l1', reference: 'NOMATCH' }], ledgers: [] });
-    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
     assert.deepEqual(calls.markBillsCleared[0][0], [
       { ledger_guid: 'l1', reference: 'OLD1', cleared_on: '2026-11-20' },
       { ledger_guid: 'l1', reference: 'NOMATCH', cleared_on: '2026-12-01' },
@@ -376,12 +376,12 @@ describe('durable bills and receipts', () => {
   });
   test('a part payment keeps the bill open: only bills absent from Tally are cleared, and nothing is deleted', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates', staleRows: [] });
-    await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
     assert.equal(calls.markBillsCleared, undefined);
   });
   test('receipts are stored with their allocations against the matching ledger; unknown parties are skipped and counted', async () => {
     const { svc, calls } = fake({ expected: 'SVMD & Associates' });
-    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
+    const r = await svc.ingestSnapshot(admin, snap({ ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }] }), 'upload');
     assert.deepEqual(calls.upsertReceipts[0][0].map((x: any) => [x.guid, x.ledger_guid, x.receipt_date, x.amount, x.allocations.length]), [['r1', 'l1', '2026-11-20', 5000, 2]]);
     assert.equal(r.receiptsStored, 1);
     assert.equal(r.receiptsSkipped, 1);
@@ -390,11 +390,11 @@ describe('durable bills and receipts', () => {
     const bank = { guid: 'b1', name: 'HDFC', parent: 'Bank Accounts', incomeTaxNumber: null, aliases: [], closingBalance: 1500 };
     const groups = [{ guid: 'g1', name: 'Office Clients', parent: 'Sundry Debtors' }, { guid: 'g9', name: 'Bank Accounts', parent: null }];
     const full = fake({ expected: 'SVMD & Associates' });
-    await full.svc.ingestSnapshot(admin, snap({ groups, ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank], monthlyOutflows: [{ month: '2026-11', amount: 900 }] }), 'upload');
+    await full.svc.ingestSnapshot(admin, snap({ groups, ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank], monthlyOutflows: [{ month: '2026-11', amount: 900 }] }), 'upload');
     assert.deepEqual(full.calls.replaceCashAccounts[0][0].map((a: any) => [a.guid, a.kind, a.balance]), [['b1', 'bank', 1500]]);
     assert.deepEqual(full.calls.upsertMonthlyOutflows[0][0], [{ month: '2026-11', amount: 900 }]);
     const partial = fake({ expected: 'SVMD & Associates' });
-    await partial.svc.ingestSnapshot(admin, snap({ complete: false, groups, ledgers: [{ guid: 'l1', name: 'Kumar K_Velan', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank] }), 'upload');
+    await partial.svc.ingestSnapshot(admin, snap({ complete: false, groups, ledgers: [{ guid: 'l1', name: 'Ravi S_Sample', parent: 'Office Clients', incomeTaxNumber: null, aliases: [], closingBalance: null }, bank] }), 'upload');
     assert.equal(partial.calls.replaceCashAccounts, undefined);
   });
   test('an incomplete snapshot stores receipts but removes none; a snapshot without receipts keeps the stored ones', async () => {

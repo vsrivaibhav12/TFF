@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef, useMemo } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { getDockList } from '@/lib/state/dock-list';
 
 export interface DockItem {
   type: 'task' | 'client' | 'team';
@@ -32,44 +33,35 @@ function parseDockQuery(value: string | null): DockItem | null {
 
 export function DockProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<DockState>([]);
-  const router = useRouter();
+  const current = useRef<DockState>([]);
+  current.current = stack;
   const isUserAction = useRef(false);
 
-  const updateUrl = useCallback((nextStack: DockState) => {
+  // The address changes without asking the server for the page again: opening a panel changes nothing on the list behind it.
+  const apply = useCallback((next: DockState, replace = false) => {
     const params = new URLSearchParams(window.location.search);
-    const top = nextStack[nextStack.length - 1];
+    const before = params.get('dock');
+    const top = next[next.length - 1];
     if (top) params.set('dock', `${top.type}:${top.id}`);
     else params.delete('dock');
-    router.push(`${window.location.pathname}?${params.toString()}`, { scroll: false });
-  }, [router]);
+    current.current = next;
+    setStack(next);
+    if (params.get('dock') === before) return;
+    isUserAction.current = true;
+    const query = params.toString();
+    window.history[replace ? 'replaceState' : 'pushState'](null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+  }, []);
 
   const push = useCallback((item: DockItem) => {
-    isUserAction.current = true;
-    setStack((prev) => {
-      const next = [...prev, item];
-      updateUrl(next);
-      return next;
-    });
-  }, [updateUrl]);
+    const prev = current.current;
+    const top = prev[prev.length - 1];
+    // Another task from the list behind the panel takes its place, so "back" does not walk through every task looked at.
+    const swap = item.type === 'task' && top?.type === 'task' && getDockList().includes(item.id);
+    apply(swap ? [item] : [...prev, item], swap);
+  }, [apply]);
 
-  const pop = useCallback(() => {
-    isUserAction.current = true;
-    setStack((prev) => {
-      if (prev.length <= 1) {
-        updateUrl([]);
-        return [];
-      }
-      const next = prev.slice(0, -1);
-      updateUrl(next);
-      return next;
-    });
-  }, [updateUrl]);
-
-  const clear = useCallback(() => {
-    isUserAction.current = true;
-    setStack([]);
-    updateUrl([]);
-  }, [updateUrl]);
+  const pop = useCallback(() => apply(current.current.slice(0, -1)), [apply]);
+  const clear = useCallback(() => { if (current.current.length > 0) apply([]); }, [apply]);
 
   const actions = useMemo<DockActions>(() => ({ push, pop, clear }), [push, pop, clear]);
 

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Trash2, CheckCircle2, type LucideIcon } from 'lucide-react';
+import { X, CheckCircle2, type LucideIcon } from 'lucide-react';
 
 export interface BulkActionOption {
   value: string;
@@ -53,7 +53,7 @@ export default function BulkActionsBar({ ids, onClear, actions, children }: Bulk
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-3xl px-4">
+    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-3xl px-4">
       <div className="flex items-center gap-3 p-3 bg-white/95 backdrop-blur-md text-slate-900 rounded-2xl shadow-[0_12px_40px_-12px_rgba(0,0,0,0.15)] border border-slate-200/60 ring-1 ring-black/5 transition-all" data-testid="bulk-bar">
         <div className="flex items-center gap-2 px-3 border-r border-slate-200/60 mr-2">
           <CheckCircle2 className="h-4 w-4 text-teal-600" />
@@ -116,10 +116,10 @@ export default function BulkActionsBar({ ids, onClear, actions, children }: Bulk
           onClick={onClear}
           variant="ghost"
           size="icon"
-          className="text-white/60 hover:text-white hover:bg-white/10 shrink-0"
+          className="shrink-0 text-slate-500 hover:text-slate-900"
           aria-label="Clear selection"
         >
-          <Trash2 className="h-4 w-4" />
+          <X className="h-4 w-4" />
         </Button>
       </div>
     </div>

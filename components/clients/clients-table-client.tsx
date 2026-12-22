@@ -1,5 +1,6 @@
 'use client';
 
+import { Pill } from '@/components/ui/pill';
 import { useState, useMemo, useRef, useCallback } from 'react';
 import { useDebouncedCallback } from '@/lib/hooks/use-debounced-callback';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
@@ -47,9 +48,9 @@ interface EnrichedClient {
 }
 
 function CompliancePill({ open, overdue }: { open: number; overdue: number }) {
-  if (overdue > 0) return <span className="tff-pill tff-pill-bad tff-pill-dot">{overdue} overdue</span>;
-  if (open > 0) return <span className="tff-pill tff-pill-accent tff-pill-dot">{open} open</span>;
-  return <span className="tff-pill tff-pill-good tff-pill-dot">Up to date</span>;
+  if (overdue > 0) return <Pill tone="bad">{overdue} overdue</Pill>;
+  if (open > 0) return <Pill tone="accent">{open} open</Pill>;
+  return <Pill tone="good">Up to date</Pill>;
 }
 
 /** The clients list for both workspaces. `base` is '/admin' or '/team'; bulk assign is shown only when allowed. */
@@ -58,18 +59,21 @@ export default function ClientsTableClient({
   clients,
   showBulkAssign = false,
   canDelete = false,
+  tallyChecked = false,
   groups,
 }: {
   base: '/admin' | '/team';
   clients: EnrichedClient[];
   showBulkAssign?: boolean;
   canDelete?: boolean;
+  /** Tally was compared for this person, so a client that is not matched can be pointed out. */
+  tallyChecked?: boolean;
   groups?: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const search = searchParams.get('q') ?? '';
   const [sortKey, setSortKey] = useState<'name' | 'engagements' | 'group'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -247,7 +251,7 @@ export default function ClientsTableClient({
             onDensityChange={setDensity}
           />
           <div className="text-sm text-slate-500">
-            {clients.length} clients
+            {clients.length} on this page
           </div>
         </div>
       </div>
@@ -297,6 +301,7 @@ export default function ClientsTableClient({
               >
                 <DockLink
                   item={{ type: 'client', id: c.id }}
+                  label={c.business_name}
                   href={`${base}/clients/${c.id}`}
                   className="block w-full"
                 >
@@ -327,8 +332,8 @@ export default function ClientsTableClient({
                             {c.business_name}
                           </div>
                         </ClientHoverCard>
-                        {c.tally_synced && (
-                          <div className="text-[11px] font-medium text-teal-700 mt-0.5">Synced with Tally</div>
+                        {tallyChecked && !c.tally_synced && (
+                          <div className="text-[11px] font-medium text-amber-700 mt-0.5">Not matched in Tally</div>
                         )}
                         <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
                           {c.city && (

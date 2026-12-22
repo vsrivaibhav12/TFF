@@ -66,11 +66,11 @@ export default async function ImportBatchDetail({ params }: { params: { id: stri
 
       {errors.length > 0 && (
         <div>
-          <h2 className="text-lg font-semibold mb-3">Errors / skipped</h2>
+          <h2 className="tff-section-title mb-3">Errors / skipped</h2>
           <div className="tff-card overflow-hidden">
             <Table>
               <TableHeader>
-                <TableRow className="hover:bg-slate-50/50">
+                <TableRow className="hover:bg-[#F8FBFB]">
                   <TableHead>Row</TableHead>
                   <TableHead>Business</TableHead>
                   <TableHead>Reason</TableHead>

@@ -37,7 +37,7 @@ function writeState(state: TimerState) {
   } catch { /* ignore */ }
 }
 
-export function GlobalTimer({ role }: { role: string }) {
+export function GlobalTimer() {
   const [isRunning, setIsRunning] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [taskId, setTaskId] = useState<string | null>(null);
@@ -79,6 +79,23 @@ export function GlobalTimer({ role }: { role: string }) {
     setTaskId((prev) => prev ?? contextTaskId);
     setIsRunning(true);
   }, [contextTaskId]);
+  // "Start timer" on a task panel.
+  useEffect(() => {
+    function onStart(e: Event) {
+      const id = (e as CustomEvent).detail?.taskId as string | undefined;
+      if (!id) return;
+      if ((isRunning || seconds > 0) && taskId !== id) {
+        toast.error('A timer is already running. Stop it first, at the top of the screen');
+        return;
+      }
+      setTaskId(id);
+      setIsRunning(true);
+      toast.success('Timer started for this task');
+    }
+    window.addEventListener('tff:start-timer', onStart);
+    return () => window.removeEventListener('tff:start-timer', onStart);
+  }, [isRunning, seconds, taskId]);
+
   const handlePause = useCallback(() => setIsRunning(false), []);
   const handleStop = useCallback(async () => {
     setIsRunning(false);

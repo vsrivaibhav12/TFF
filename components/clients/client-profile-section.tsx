@@ -9,7 +9,6 @@ interface Props {
   client: Record<string, any>;
   groups: { id: string; name: string }[];
   owners: { id: string; full_name: string; email: string }[];
-  basePath: string;
   canEdit: boolean;
   canDelete?: boolean;
 }
@@ -18,7 +17,7 @@ function Field({ label, value, mono }: { label: string; value?: string | null; m
   return (
     <div className="min-w-0">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className={`text-sm text-slate-900 truncate ${mono ? 'font-mono' : ''}`}>{value || <span className="text-slate-500">Not set</span>}</dd>
+      <dd className={`text-sm text-slate-900 truncate ${mono ? 'tabular-nums' : ''}`}>{value || <span className="text-slate-500">Not set</span>}</dd>
     </div>
   );
 }
@@ -27,7 +26,7 @@ function Field({ label, value, mono }: { label: string; value?: string | null; m
  * Profile card for the client panel. Opens as a read-only summary; "Edit" swaps in the form.
  * This keeps Save and Delete out of reach until the user chooses to edit.
  */
-export default function ClientProfileSection({ client, groups, owners, basePath, canEdit, canDelete }: Props) {
+export default function ClientProfileSection({ client, groups, owners, canEdit, canDelete }: Props) {
   const [editing, setEditing] = useState(false);
   const group = groups.find((g) => g.id === client.group_id)?.name;
   const owner = owners.find((o) => o.id === client.primary_owner_id)?.full_name;
@@ -50,7 +49,6 @@ export default function ClientProfileSection({ client, groups, owners, basePath,
           groups={groups}
           owners={owners}
           initial={client}
-          basePath={basePath}
           readOnly={false}
           canDelete={canDelete}
         />

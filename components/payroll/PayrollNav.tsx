@@ -18,10 +18,10 @@ export function PayrollNav({ current, month, back }: { current: PayrollSection; 
   return (
     <div className="space-y-3">
       <BackButton href={back.href} label={back.label} />
-      <nav className="-mt-2 flex flex-wrap items-center gap-1 border-b border-slate-200" aria-label="Payroll areas">
+      <nav className="tff-tabs" aria-label="Payroll areas">
         {tabs.map((t) => (
           <Link key={t.id} href={t.href} aria-current={current === t.id ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${current === t.id ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{t.label}</Link>
+            className="tff-tab">{t.label}</Link>
         ))}
       </nav>
     </div>

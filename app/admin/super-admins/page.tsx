@@ -17,8 +17,8 @@ export default function SuperAdminsPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Super admin passwords</h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <h1 className="tff-page-title">Super admin passwords</h1>
+        <p className="tff-page-subtitle">
           Change the passwords for the two firm owners. They will need the new password to log in.
         </p>
       </div>
@@ -103,7 +103,7 @@ function AdminPasswordCard({ admin }: { admin: { email: string; name: string } }
     <Card>
       <CardHeader>
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+          <div className="tff-icon bg-[#E6F6F3] text-[#0B6B62]">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
@@ -161,7 +161,7 @@ function AdminPasswordCard({ admin }: { admin: { email: string; name: string } }
           </div>
 
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="tff-note tff-pill-bad">
               {error}
             </div>
           )}

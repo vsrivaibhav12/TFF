@@ -9,13 +9,13 @@ export function QuickActionsDropdown({ role }: { role: string }) {
   const adminLinks = [
     { label: 'New task', href: '/admin/tasks' },
     { label: 'New client', href: '/admin/clients' },
-    { label: 'Log work done', href: '/admin/work-done' },
+    { label: 'Log work done', href: '/admin/work-done?log=1' },
     { label: 'Bulk create tasks', href: '/admin/tasks/bulk-create' },
   ];
 
   const teamLinks = [
     { label: 'Go to tasks', href: '/team/tasks' },
-    { label: 'Log work done', href: '/team/work-done' },
+    { label: 'Log work done', href: '/team/work-done?log=1' },
     { label: 'Request leave', href: '/team/leave' },
     { label: 'Mark attendance', href: '/team/attendance' },
   ];
@@ -28,7 +28,7 @@ export function QuickActionsDropdown({ role }: { role: string }) {
     <div className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-center h-8 w-8 rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition-colors"
+        className="flex items-center justify-center h-9 w-9 rounded-[10px] bg-gradient-to-b from-[#14A89B] to-[#0D8A7F] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_0_0_1px_#0B7C72] hover:to-[#0F766E] transition-colors"
         title="Quick actions"
         aria-label="Quick actions"
         aria-expanded={open}

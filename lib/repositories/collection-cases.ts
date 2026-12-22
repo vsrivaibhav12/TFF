@@ -17,20 +17,6 @@ function toCase(r: any): CaseRow {
   };
 }
 
-export interface AttemptRow {
-  id: string;
-  caseId: string;
-  performedBy: string;
-  performedByName: string | null;
-  performedAt: string;
-  channel: string;
-  outcome: string;
-  note: string | null;
-  promiseDate: string | null;
-  promiseAmount: number | null;
-  nextFollowUpDate: string | null;
-}
-
 export async function createCase(input: { clientId: string; assignedTo: string | null; nextFollowUpDate: string | null; amountAtOpen: number; createdBy: string }): Promise<string> {
   const sb = createClient();
   const { data, error } = await sb.from('collection_cases').insert({
@@ -45,13 +31,6 @@ export async function createCase(input: { clientId: string; assignedTo: string |
 export async function getCase(id: string): Promise<CaseRow | null> {
   const sb = createClient();
   const { data, error } = await sb.from('collection_cases').select(CASE_COLUMNS).eq('id', id).maybeSingle();
-  if (error) throw error;
-  return data ? toCase(data) : null;
-}
-
-export async function getOpenCaseForClient(clientId: string): Promise<CaseRow | null> {
-  const sb = createClient();
-  const { data, error } = await sb.from('collection_cases').select(CASE_COLUMNS).eq('client_id', clientId).neq('status', 'closed').maybeSingle();
   if (error) throw error;
   return data ? toCase(data) : null;
 }
@@ -93,26 +72,4 @@ export async function insertAttempt(input: { caseId: string; performedBy: string
   }).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('log attempt: no row returned');
-}
-
-export async function listAttempts(caseId: string): Promise<AttemptRow[]> {
-  const sb = createClient();
-  const { data, error } = await sb.from('collection_attempts')
-    .select('id, case_id, performed_by, performed_at, channel, outcome, note, promise_date, promise_amount, next_follow_up_date, users_profile!collection_attempts_performed_by_fkey(full_name)')
-    .eq('case_id', caseId).order('performed_at', { ascending: false }).limit(200);
-  if (error) throw error;
-  return (data ?? []).map((r: any) => ({
-    id: r.id, caseId: r.case_id, performedBy: r.performed_by, performedByName: r.users_profile?.full_name ?? null, performedAt: r.performed_at,
-    channel: r.channel, outcome: r.outcome, note: r.note, promiseDate: r.promise_date,
-    promiseAmount: r.promise_amount === null ? null : Number(r.promise_amount), nextFollowUpDate: r.next_follow_up_date,
-  }));
-}
-
-/** Open cases with the client name and assignee name, for the follow-ups list. */
-export async function listOpenCasesWithNames(): Promise<Array<CaseRow & { clientName: string; assigneeName: string | null }>> {
-  const sb = createClient();
-  const rows = await fetchAll<any>(() => sb.from('collection_cases')
-    .select(`${CASE_COLUMNS}, clients!collection_cases_client_id_fkey(business_name), users_profile!collection_cases_assigned_to_fkey(full_name)`)
-    .neq('status', 'closed'));
-  return rows.map((r) => ({ ...toCase(r), clientName: r.clients?.business_name ?? 'Unknown client', assigneeName: r.users_profile?.full_name ?? null }));
 }

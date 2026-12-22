@@ -15,7 +15,7 @@ const short = (v: number) => (v >= 100000 ? `${(v / 100000).toFixed(1)}L` : v >=
 /** Owed, overdue and over-90-day amounts over time, one point per sync. Plain SVG, no chart library. */
 export function TrendChart({ points }: { points: TrendPoint[] }) {
   if (points.length < 2) {
-    return <p className="py-8 text-center text-sm text-zinc-500">The trend appears after syncs on two or more different days.</p>;
+    return <p className="py-8 text-center text-sm text-slate-500">The trend appears after syncs on two or more different days.</p>;
   }
   const max = Math.max(1, ...points.map((p) => p.owed));
   const x = (i: number) => PAD.left + (i / (points.length - 1)) * (W - PAD.left - PAD.right);
@@ -45,7 +45,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           />
         ))}
       </svg>
-      <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-500">
+      <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
         {SERIES.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}</span>
         ))}

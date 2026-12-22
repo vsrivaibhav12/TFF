@@ -98,7 +98,9 @@ describe('billing screens', () => {
     const src = read('components/shell/pages/billing-hub-page.tsx');
     assert.match(src, /function SortHead/);
     assert.match(src, /aria-sort/);
-    for (const name of ['bucket', 'stage', 'assignee', 'min', 'attention', 'group', 'q']) assert.match(src, new RegExp(`name="${name}"`), `${name} filter is missing`);
+    assert.match(src, /<BillingFilters/);
+    const filters = read('components/billing/BillingFilters.tsx');
+    for (const name of ['bucket', 'stage', 'assignee', 'min', 'attention', 'group', 'q']) assert.match(filters, new RegExp(`name="${name}"`), `${name} filter is missing`);
   });
 });
 

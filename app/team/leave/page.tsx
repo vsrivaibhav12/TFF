@@ -53,7 +53,7 @@ export default async function LeavePage() {
                 <TableBody>{pendingAll.map((r: any) => (
                   <TableRow key={r.id}>
                     <TableCell>{r.users_profile?.full_name}</TableCell>
-                    <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
                     <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
                     <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
                     <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
@@ -80,10 +80,10 @@ export default async function LeavePage() {
               <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Range</TableHead><TableHead>Days</TableHead><TableHead>Status</TableHead><TableHead>Remarks</TableHead></TableRow></TableHeader>
               <TableBody>{mine.map((r: any) => (
                 <TableRow key={r.id}>
-                  <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
+                  <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
                   <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
                   <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
-                  <TableCell><Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'destructive' : 'warning'}>{r.status}</Badge></TableCell>
+                  <TableCell><Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'destructive' : 'warning'} className="capitalize">{r.status}</Badge></TableCell>
                   <TableCell className="text-xs text-slate-500">{r.review_remarks ?? '—'}</TableCell>
                 </TableRow>
               ))}</TableBody>

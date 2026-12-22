@@ -76,7 +76,6 @@ export async function reviewLeaveAction(input: { id: string; approve: boolean; r
   try {
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'leave.approve');
-    const sb = createClient();
     // H-2: Use repository layer for DB access
     const row = await leaveRepo.getLeaveRequestById(input.id);
     if (!row) return fail('Not found', 'NOT_FOUND');
