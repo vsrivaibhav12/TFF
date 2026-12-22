@@ -14,7 +14,8 @@ import { Pagination } from '@/components/ui/pagination';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AuditPage({ searchParams }: { searchParams: { actor?: string; action?: string; entity?: string; from?: string; to?: string; page?: string } }) {
+export default async function AuditPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ actor?: string; action?: string; entity?: string; from?: string; to?: string; page?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   await requireCapabilityOrRedirect(me, 'audit.view');
   const sb = createClient();

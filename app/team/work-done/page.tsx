@@ -16,7 +16,8 @@ import ExportButton from '@/components/sophistication/export-button';
 
 export const dynamic = 'force-dynamic';
 
-export default async function WorkDonePage({ searchParams }: { searchParams?: { from?: string; to?: string; q?: string; client?: string; task?: string; user?: string; log?: string } }) {
+export default async function WorkDonePage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ from?: string; to?: string; q?: string; client?: string; task?: string; user?: string; log?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   const canViewAll = await hasCapability(me, 'view_workdone_reports');
   const canManageWorkDone = await hasCapability(me, 'workdone.manage');

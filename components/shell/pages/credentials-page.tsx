@@ -18,10 +18,11 @@ import FilterBar from '@/components/sophistication/filter-bar';
 export const dynamic = 'force-dynamic';
 
 interface Props {
-  searchParams: { query?: string };
+  searchParams: Promise<{ query?: string }>;
 }
 
-export default async function CredentialsPage({ searchParams }: Props) {
+export default async function CredentialsPage({ searchParams: searchParamsPromise }: Props) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'credentials.view');
   const [items, clients] = await Promise.all([listCredentials(), listAccessibleClients()]);

@@ -21,7 +21,8 @@ const STATUS: Record<SheetRow['status'], { label: string; variant: 'default' | '
   not_set_up: { label: 'Not set up', variant: 'warning' }, draft: { label: 'Draft', variant: 'default' }, final: { label: 'Final', variant: 'success' },
 };
 
-export default async function PayrollPage({ searchParams }: { searchParams: { month?: string } }) {
+export default async function PayrollPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ month?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   // Pay is for the super admin only. Anyone else sees a plain 404.
   if (me.is_prime_admin !== true) notFound();

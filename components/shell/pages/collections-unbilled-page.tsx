@@ -23,7 +23,8 @@ const intParam = (v: string | undefined, fallback: number, max: number) => {
   return Number.isFinite(n) && n >= 0 && n <= max ? n : fallback;
 };
 
-export default async function CollectionsUnbilledPage({ rolePrefix, searchParams }: { rolePrefix: string; searchParams: { gap?: string; min?: string } }) {
+export default async function CollectionsUnbilledPage({ rolePrefix, searchParams: searchParamsPromise }: { rolePrefix: string; searchParams: Promise<{ gap?: string; min?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   // Firm-wide money: super admin only, and a plain 404 for anyone else.
   if (me.is_prime_admin !== true) notFound();

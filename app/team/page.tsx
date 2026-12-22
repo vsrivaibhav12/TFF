@@ -35,7 +35,8 @@ import { WeekStrip, WaitingList, WorkloadBars } from '@/components/dashboard/hom
 import { CAPABILITY_DETAILS, denialMessage } from '@/lib/auth/capabilities';
 import { getManagerHome, getMemberHome } from '@/lib/services/home-service';
 
-export default async function TeamWorkspace({ searchParams }: { searchParams?: { access?: string } }) {
+export default async function TeamWorkspace({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ access?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['team', 'admin']);
   // A page that needs access the person lacks sends them here with the name of the access, so they are told why.
   const missing = searchParams?.access ? denialMessage(searchParams.access.split(',').filter((c) => c in CAPABILITY_DETAILS)) : null;

@@ -24,7 +24,8 @@ interface LeaveRow {
   users_profile: { full_name: string } | null;
 }
 
-export default async function AdminLeavePage({ searchParams }: { searchParams: { page?: string } }) {
+export default async function AdminLeavePage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ page?: string }> }) {
+  const searchParams = await searchParamsPromise;
   await requireRole('admin');
   const sb = createClient();
   const page = parseInt(searchParams.page || '1', 10);

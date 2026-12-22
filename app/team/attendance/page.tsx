@@ -76,7 +76,8 @@ interface UserProfile {
   full_name?: string | null;
 }
 
-export default async function AttendancePage({ searchParams }: { searchParams?: { date?: string } }) {
+export default async function AttendancePage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ date?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   const now = new Date();
   const yearStart = `${now.getFullYear()}-01-01`;

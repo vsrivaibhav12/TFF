@@ -24,7 +24,7 @@ export const viewport = { themeColor: '#0D9488', width: 'device-width', initialS
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} scroll-smooth`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${inter.variable} scroll-smooth`}>
       <body className="min-h-screen antialiased">
         <SWRProvider>
           <Suspense>

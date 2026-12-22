@@ -17,7 +17,8 @@ import { PullToRefreshWrapper } from '@/components/ui/pull-to-refresh-wrapper';
 
 const PAGE_SIZE = 50;
 
-export default async function TeamClientsList({ searchParams }: { searchParams: { group?: string; city?: string; q?: string; page?: string } }) {
+export default async function TeamClientsList({ searchParams: searchParamsPromise }: { searchParams: Promise<{ group?: string; city?: string; q?: string; page?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
 
   const currentPage = Math.max(1, parseInt(searchParams.page ?? '1', 10) || 1);

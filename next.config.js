@@ -13,9 +13,10 @@ const nextConfig = {
       { protocol: 'https', hostname: '*.supabase.co' },
     ],
   },
-  eslint: {
-    ignoreDuringBuilds: false,
-  },
+  // This folder is the root even when a parent folder also has a lockfile (a git worktree).
+  turbopack: { root: __dirname },
+  // AGENTS.md is written by hand: next dev must not add its own blocks to it.
+  agentRules: false,
   // R-7: Security headers for the financial portal
   async headers() {
     return [
@@ -62,6 +63,7 @@ const nextConfig = {
     ];
   },
   experimental: {
+    agentUpgrade: false,
     optimizePackageImports: [
       'lucide-react',
       'framer-motion',
@@ -76,13 +78,6 @@ const nextConfig = {
       bodySizeLimit: '10mb',
       // Allow the preview domain (request goes through K8s ingress + FastAPI proxy on 8001 -> 3000)
       allowedOrigins: [
-        'localhost:3000',
-        '127.0.0.1:3000',
-        '127.0.0.1:8001',
-        'portal.fiscalfulcrum.in',
-        'fiscalfulcrum.in',
-      ],
-      allowedForwardedHosts: [
         'localhost:3000',
         '127.0.0.1:3000',
         '127.0.0.1:8001',

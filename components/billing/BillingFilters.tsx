@@ -25,7 +25,7 @@ export function BillingFilters({ keep, values, groups, buckets, stages, people }
   const router = useRouter();
   const pathname = usePathname();
   const form = React.useRef<HTMLFormElement>(null);
-  const timer = React.useRef<ReturnType<typeof setTimeout>>();
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pending, start] = React.useTransition();
   const moreCount = [values.group, values.bucket, values.min].filter(Boolean).length;
   const [more, setMore] = React.useState(moreCount > 0);

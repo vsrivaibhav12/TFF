@@ -18,10 +18,11 @@ import { ViewTabs } from '@/components/ui/view-tabs';
 export const dynamic = 'force-dynamic';
 
 interface Props {
-  searchParams: { query?: string; v?: string };
+  searchParams: Promise<{ query?: string; v?: string }>;
 }
 
-export default async function DscPage({ searchParams }: Props) {
+export default async function DscPage({ searchParams: searchParamsPromise }: Props) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'dsc.view');
   const [items, clients] = await Promise.all([listDscRecords(), listAccessibleClients()]);

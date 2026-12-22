@@ -19,7 +19,8 @@ import { syncedClientIds, formatSyncSummary } from '@/lib/services/tally-match';
 
 const PAGE_SIZE = 50;
 
-export default async function AdminClientsList({ searchParams }: { searchParams: { group?: string; city?: string; q?: string; page?: string } }) {
+export default async function AdminClientsList({ searchParams: searchParamsPromise }: { searchParams: Promise<{ group?: string; city?: string; q?: string; page?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   await requireCapabilityOrRedirect(me, 'clients.read.all');
 

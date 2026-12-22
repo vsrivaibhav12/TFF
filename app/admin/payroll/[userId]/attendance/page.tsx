@@ -16,7 +16,9 @@ export const dynamic = 'force-dynamic';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const hhmm = (ts: string | null) => (ts ? new Date(ts).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
-export default async function PayrollAttendancePage({ params, searchParams }: { params: { userId: string }; searchParams: { month?: string } }) {
+export default async function PayrollAttendancePage({ params: paramsPromise, searchParams: searchParamsPromise }: { params: Promise<{ userId: string }>; searchParams: Promise<{ month?: string }> }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   if (me.is_prime_admin !== true) notFound();
 

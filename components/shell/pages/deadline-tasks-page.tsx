@@ -12,7 +12,7 @@ import { countOpenTasksByAssignee, listSchedulableSubServices } from '@/lib/repo
 
 export const dynamic = 'force-dynamic';
 
-export default async function DeadlineTasksPage(props: { searchParams?: { sub?: string; period?: string; client?: string } }, rolePrefix: string) {
+export default async function DeadlineTasksPage(props: { searchParams?: Promise<{ sub?: string; period?: string; client?: string }> }, rolePrefix: string) {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'compliance.generate_tasks');
 
@@ -25,7 +25,7 @@ export default async function DeadlineTasksPage(props: { searchParams?: { sub?: 
   ]);
 
   // From the period grid: open on that service, period and client.
-  const sp = props.searchParams ?? {};
+  const sp = (await props.searchParams) ?? {};
   const start = sp.sub && sp.period && subServices.some((s) => s.id === sp.sub) && parsePeriodKey(sp.period) ? { sub: sp.sub, period: sp.period, client: sp.client ?? null } : null;
 
   return (

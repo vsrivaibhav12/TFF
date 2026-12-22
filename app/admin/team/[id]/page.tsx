@@ -4,7 +4,8 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminTeamMemberPage({ params }: { params: { id: string } }) {
+export default async function AdminTeamMemberPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const { id } = parseParams(params, IdParamSchema);
   const sb = createClient();
   const { data: user } = await sb

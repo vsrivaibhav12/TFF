@@ -43,7 +43,8 @@ function Cell({ cell, client, period, createHref }: { cell: GridCell; client: st
   return <Link href={createHref} prefetch={false} className={cls} title={`Create the task for ${client}`}><Icon className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{words}. Create it</span></Link>;
 }
 
-export default async function PeriodGridPage({ searchParams }: { searchParams?: Params }) {
+export default async function PeriodGridPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Params> }) {
+  const searchParams = await searchParamsPromise;
   await requireRole('admin');
   const sp = searchParams ?? {};
   const today = todayIST();

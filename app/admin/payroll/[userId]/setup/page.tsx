@@ -10,7 +10,9 @@ import { ProfileForm } from '@/components/payroll/PayrollForms';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PayrollSetupPage({ params, searchParams }: { params: { userId: string }; searchParams: { month?: string } }) {
+export default async function PayrollSetupPage({ params: paramsPromise, searchParams: searchParamsPromise }: { params: Promise<{ userId: string }>; searchParams: Promise<{ month?: string }> }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   if (me.is_prime_admin !== true) notFound();
   const parsed = monthSchema.safeParse(searchParams.month);

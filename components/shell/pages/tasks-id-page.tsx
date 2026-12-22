@@ -4,7 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import { getTask } from '@/lib/repositories/tasks';
 
 
-export default async function TaskDetail({ params }: { params: { id: string } }, rolePrefix: string) {
+export default async function TaskDetail({ params: paramsPromise }: { params: Promise<{ id: string }> }, rolePrefix: string) {
+  const params = await paramsPromise;
   const { id } = parseParams(params, IdParamSchema);
   await requireRole(['admin', 'team']);
   const task = await getTask(id);

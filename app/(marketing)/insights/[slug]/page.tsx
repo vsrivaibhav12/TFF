@@ -7,7 +7,8 @@ export function generateStaticParams() {
   return insightArticles.map((a) => ({ slug: a.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
+export async function generateMetadata({ params: paramsPromise }: { params: Promise<{ slug: string }> }) {
+  const params = await paramsPromise;
   const a = insightArticles.find((x) => x.slug === params.slug)
   if (!a) return { title: 'Article — The Fiscal Fulcrum' }
   return {
@@ -16,7 +17,8 @@ export function generateMetadata({ params }: { params: { slug: string } }) {
   }
 }
 
-export default function ArticlePage({ params }: { params: { slug: string } }) {
+export default async function ArticlePage({ params: paramsPromise }: { params: Promise<{ slug: string }> }) {
+  const params = await paramsPromise;
   const a = insightArticles.find((x) => x.slug === params.slug)
   if (!a) return notFound()
   return (

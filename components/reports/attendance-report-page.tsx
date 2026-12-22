@@ -40,7 +40,8 @@ const STATUS_VARIANT: Record<string, 'success' | 'teal' | 'warning' | 'danger'> 
 const fmtHours = (h: number) => (h > 0 ? `${h.toFixed(1)} h` : '—');
 
 /** Attendance report for admins and for team members who hold the "view all attendance" permission. */
-export default async function AttendanceReportPage({ searchParams }: { searchParams: SearchParams }, rolePrefix: string) {
+export default async function AttendanceReportPage({ searchParams: searchParamsPromise }: { searchParams: Promise<SearchParams> }, rolePrefix: string) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'attendance.view_all');
 

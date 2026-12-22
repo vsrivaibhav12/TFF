@@ -30,7 +30,8 @@ function ProfitCell({ r }: { r: ProfitRow }) {
   );
 }
 
-export default async function ClientProfitPage({ searchParams }: { searchParams: { q?: string; sort?: string } }) {
+export default async function ClientProfitPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   // Fees and pay together: super admin only, and a plain 404 for anyone else.
   if (me.is_prime_admin !== true) notFound();

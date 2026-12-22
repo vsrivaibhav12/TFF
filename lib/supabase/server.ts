@@ -6,6 +6,7 @@ import { scopedClient } from '@/lib/supabase/service-scope';
  * Server-side Supabase client tied to the user's session cookies.
  * Use in: Server Components, Server Actions, Route Handlers.
  * Respects RLS as the authenticated user.
+ * Stays synchronous: the request's cookies are awaited inside the callbacks, when the client first needs them.
  * The one exception is the automatic Tally sync, which has no session (see service-scope.ts).
  */
 export function createClient(): ReturnType<typeof sessionClient> {
@@ -13,17 +14,17 @@ export function createClient(): ReturnType<typeof sessionClient> {
 }
 
 function sessionClient() {
-  const cookieStore = cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        getAll() {
-          return cookieStore.getAll();
+        async getAll() {
+          return (await cookies()).getAll();
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+        async setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
           try {
+            const cookieStore = await cookies();
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)
             );

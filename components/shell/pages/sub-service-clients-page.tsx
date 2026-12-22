@@ -17,11 +17,12 @@ import LinkClientForm from '@/components/services/sub-services/[id]/clients/link
 export const dynamic = 'force-dynamic';
 
 interface Props {
-  params: { id: string };
+  params: Promise<{ id: string }>;
   rolePrefix: string;
 }
 
-export default async function SubServiceClientsPage({ params, rolePrefix }: Props) {
+export default async function SubServiceClientsPage({ params: paramsPromise, rolePrefix }: Props) {
+  const params = await paramsPromise;
   const { id } = parseParams(params, IdParamSchema);
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'services.manage');

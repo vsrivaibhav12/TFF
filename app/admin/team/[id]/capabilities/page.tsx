@@ -13,7 +13,8 @@ import { ChevronLeft } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CapabilitiesPage({ params }: { params: { id: string } }) {
+export default async function CapabilitiesPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const me = await requireRole('admin');
   const { id } = parseParams(params, IdParamSchema);
   const sb = createClient();

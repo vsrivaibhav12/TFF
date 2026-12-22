@@ -11,7 +11,8 @@ import ExportButton from '@/components/sophistication/export-button';
 import BackButton from '@/components/sophistication/back-button';
 
 
-export default async function GroupWiseReportPage({ searchParams }: { searchParams: { fy?: string } }, rolePrefix: string) {
+export default async function GroupWiseReportPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ fy?: string }> }, rolePrefix: string) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'view_workdone_reports');
   const sb = createClient();

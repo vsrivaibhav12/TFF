@@ -3,6 +3,9 @@ import { getCachedCapabilities } from '@/lib/auth/capabilities-cache';
 import { filterNavByCapabilities } from '@/lib/auth/nav-capabilities';
 import AppShell from '@/components/shell/app-shell';
 
+// Every page here needs the signed-in person, so none is prerendered at build time.
+export const dynamic = 'force-dynamic';
+
 
 export default async function TeamLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole(['team', 'admin']);

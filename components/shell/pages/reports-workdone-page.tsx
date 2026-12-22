@@ -25,7 +25,8 @@ interface SearchParams {
 
 const PAGE_SIZE = 50;
 
-export default async function WorkDoneReportsPage({ searchParams }: { searchParams: SearchParams }, _rolePrefix: string) {
+export default async function WorkDoneReportsPage({ searchParams: searchParamsPromise }: { searchParams: Promise<SearchParams> }, _rolePrefix: string) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'view_workdone_reports');
 

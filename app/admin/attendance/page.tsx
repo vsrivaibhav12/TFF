@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminAttendancePage({ searchParams }: { searchParams?: { date?: string } }) {
+export default async function AdminAttendancePage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ date?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
 
   const dateParam = searchParams?.date;

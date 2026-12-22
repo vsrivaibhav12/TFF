@@ -25,13 +25,13 @@ Production target: `https://www.fiscalfulcrum.in` (the address without `www` red
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 14 (App Router), TypeScript |
+| Framework | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
 | Styling | Tailwind CSS 3 |
 | UI Components | shadcn/ui (Radix UI primitives) |
 | Icons | Lucide React |
 | Font | Inter (via `next/font/google`) |
 | Backend / Auth / DB | Supabase (Postgres + Auth + Storage + RLS) |
-| Validation | Zod |
+| Validation | Zod 4 |
 | Forms | React Hook Form + `@hookform/resolvers` |
 | Email | Resend |
 | Charts | Recharts |
@@ -40,7 +40,7 @@ Production target: `https://www.fiscalfulcrum.in` (the address without `www` red
 | Toast | Sonner |
 | Test Runner | Node.js native test runner (`node:test`) with `tsx` |
 
-ESLint is configured via `.eslintrc.json` extending `next/core-web-vitals`. No Prettier configuration is present.
+ESLint 9 is configured via `eslint.config.mjs` extending `eslint-config-next/core-web-vitals`. `next build` no longer lints, so run `npm run lint` yourself. No Prettier configuration is present.
 
 ---
 
@@ -228,6 +228,9 @@ Use `ok(data)` and `fail(message, code)` from `lib/actions/result.ts`.
 - **Server Components** are the default. Use them for read-only page data.
 - **Client Components** (`'use client'`) only when interactivity (state, effects, hooks) is needed.
 - **Server Actions** (`'use server'`) for all writes triggered by UI.
+- **Request data is async** (Next.js 16): `params`, `searchParams`, `cookies()` and `headers()` are promises. Type page props as `Promise<...>` and await them. `createClient()` in `lib/supabase/server.ts` stays synchronous.
+- **Zod 4**: read problems from `error.issues` (there is no `.errors`), use `z.guid()` for ids and `z.record(z.string(), value)`.
+- **Spreadsheets**: `xlsx` is installed from the vendor (cdn.sheetjs.com), because the npm copy is unmaintained. Do not go back to the npm one.
 
 ### UI Conventions
 
@@ -271,7 +274,7 @@ Two roles: `admin` and `team` (the `client` role was removed).
 - `team` holds **no capabilities by default**; admin grants explicitly via role templates or per-user deviations.
 - `client` has no workspace (sign-in disabled).
 
-### Middleware (`middleware.ts`)
+### Proxy (`proxy.ts`, called middleware before Next.js 16)
 
 - Redirects logged-out users from `/team`, `/admin` to `/login`.
 - Redirects logged-in users hitting `/login` to `/` (role-routed).
@@ -293,7 +296,7 @@ Two roles: `admin` and `team` (the `client` role was removed).
 
 - **Server client** (`lib/supabase/server.ts`) — cookie-aware, respects RLS. Use in Server Components, Server Actions, Route Handlers.
 - **Service-role client** (`lib/supabase/service-role.ts`) — **bypasses RLS**. Use ONLY in cron endpoints, webhooks, and one-off scripts. Never in browser. Never in user-initiated request paths.
-- **Middleware client** (`lib/supabase/middleware.ts`) — session refresh in Next.js middleware.
+- **Middleware client** (`lib/supabase/middleware.ts`) — session refresh, called from `proxy.ts`.
 
 ### Row Level Security (RLS)
 

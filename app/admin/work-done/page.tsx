@@ -16,7 +16,8 @@ import WorkDoneTable from '@/components/operations/work-done-table';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminWorkDonePage({ searchParams }: { searchParams?: { from?: string; to?: string; q?: string; client?: string; task?: string; user?: string; log?: string } }) {
+export default async function AdminWorkDonePage({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ from?: string; to?: string; q?: string; client?: string; task?: string; user?: string; log?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   const canManageWorkDone = await hasCapability(me, 'workdone.manage');
 

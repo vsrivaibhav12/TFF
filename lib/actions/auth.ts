@@ -14,7 +14,7 @@ export async function sendPasswordResetAction(email: string): Promise<ActionResu
     if (!address || !address.includes('@')) return fail('Enter a valid email address', 'VALIDATION');
 
     // Limit per address and per caller IP so the form cannot be used to spam inboxes.
-    const ip = headers().get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     const byEmail = await rateLimitByUser(address, 'auth:password-reset', { maxRequests: 3, windowMs: 300_000 });
     const byIp = await rateLimitByUser(ip, 'auth:password-reset-ip', { maxRequests: 10, windowMs: 300_000 });
     if (!byEmail.allowed || !byIp.allowed) return fail('Too many requests. Please try again later.', 'RATE_LIMITED');

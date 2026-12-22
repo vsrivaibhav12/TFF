@@ -13,7 +13,8 @@ import { PrintButton } from '@/components/payroll/PrintButton';
 export const dynamic = 'force-dynamic';
 
 // A person's own finalised payslip. The query is for the signed-in person only, and row level security allows nothing else.
-export default async function MyPayslipPage({ params }: { params: { month: string } }) {
+export default async function MyPayslipPage({ params: paramsPromise }: { params: Promise<{ month: string }> }) {
+  const params = await paramsPromise;
   const me = await requireRole(['admin', 'team']);
   const parsed = monthSchema.safeParse(params.month);
   if (!parsed.success) notFound();

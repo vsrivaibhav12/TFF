@@ -24,7 +24,7 @@ import { QuickBillActions } from '@/components/billing/QuickBillActions';
 export const dynamic = 'force-dynamic';
 
 export type BillingSearchParams = Record<string, string | undefined>;
-interface Props { rolePrefix: string; searchParams: BillingSearchParams }
+interface Props { rolePrefix: string; searchParams: Promise<BillingSearchParams> }
 
 type State = ListQuery & { tab: string; view: string; client: string; bill: string };
 type Href = (over: Partial<State>) => string;
@@ -35,7 +35,8 @@ const VIEWS = [{ id: 'client', label: 'By client' }, { id: 'group', label: 'By g
 const RISK_VARIANT: Record<RiskClass, 'default' | 'warning' | 'danger' | 'success'> = { current: 'success', watch: 'default', overdue: 'warning', critical: 'danger' };
 const BUCKET_TONE: Record<string, string> = { not_due: 'bg-slate-300', d1_30: 'bg-yellow-400', d31_60: 'bg-amber-500', d61_90: 'bg-orange-500', d90_plus: 'bg-red-600' };
 
-export default async function BillingHubPage({ rolePrefix, searchParams }: Props) {
+export default async function BillingHubPage({ rolePrefix, searchParams: searchParamsPromise }: Props) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, ['collections.view', 'collections.manage']);
   const canManage = await hasCapability(me, 'collections.manage');

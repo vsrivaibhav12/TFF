@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 
-export default function SubServiceIndexPage({ params }: { params: { id: string } }) {
+export default async function SubServiceIndexPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   redirect(`/team/services/sub-services/${params.id}/clients`);
 }

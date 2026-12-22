@@ -10,7 +10,8 @@ import ClientPage from '@/components/clients/client-page';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ClientDetailPage({ params, rolePrefix }: { params: { id: string }; rolePrefix: string }) {
+export default async function ClientDetailPage({ params: paramsPromise, rolePrefix }: { params: Promise<{ id: string }>; rolePrefix: string }) {
+  const params = await paramsPromise;
   const { id } = parseParams(params, IdParamSchema);
   const me = await requireRole(['admin', 'team']);
   if (!(await canOpenClients(me))) await requireCapabilityOrRedirect(me, 'clients.read.all');

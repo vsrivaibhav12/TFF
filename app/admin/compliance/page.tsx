@@ -48,7 +48,8 @@ function matches(status: StatusKey, filter: string) {
   return status === filter;
 }
 
-export default async function AdminCompliancePage({ searchParams }: { searchParams?: Params }) {
+export default async function AdminCompliancePage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Params> }) {
+  const searchParams = await searchParamsPromise;
   await requireRole('admin');
   const todayIso = todayIST();
   const currentMonth = monthKeyOf(todayIso);

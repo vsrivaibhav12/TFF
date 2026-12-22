@@ -61,11 +61,12 @@ const addDaysIso = (n: number) =>
  */
 export default async function TasksListPage({
   variant,
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
   variant: 'admin' | 'team';
-  searchParams: TasksSearchParams;
+  searchParams: Promise<TasksSearchParams>;
 }) {
+  const searchParams = await searchParamsPromise;
   const isAdminView = variant === 'admin';
   const me = isAdminView ? await requireRole('admin') : await requireRole(['admin', 'team']);
   if (isAdminView) await requireCapabilityOrRedirect(me, 'tasks.view');

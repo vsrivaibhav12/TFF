@@ -18,7 +18,8 @@ interface TaskPreviewRow {
   task_notes: Array<{ content: string }> | null;
 }
 
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(_request: Request, { params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const me = await getCurrentUser();
   if (!me) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

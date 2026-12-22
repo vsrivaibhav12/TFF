@@ -12,7 +12,8 @@ import ClientServicesReportClient from '@/app/admin/reports/client-services/clie
 import BackButton from '@/components/sophistication/back-button';
 
 
-export default async function ClientServicesReportPage({ searchParams }: { searchParams: { client_id?: string; group_id?: string; fy?: string } }, rolePrefix: string) {
+export default async function ClientServicesReportPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ client_id?: string; group_id?: string; fy?: string }> }, rolePrefix: string) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'view_workdone_reports');
   const sb = createClient();

@@ -14,7 +14,9 @@ import { Wallet, TrendingDown, CalendarOff, Plus } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PayrollYearPage({ params, searchParams }: { params: { userId: string }; searchParams: { fy?: string } }) {
+export default async function PayrollYearPage({ params: paramsPromise, searchParams: searchParamsPromise }: { params: Promise<{ userId: string }>; searchParams: Promise<{ fy?: string }> }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
   if (me.is_prime_admin !== true) notFound();
 

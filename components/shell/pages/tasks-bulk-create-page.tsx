@@ -8,7 +8,8 @@ import BackButton from '@/components/sophistication/back-button';
 import { listAccessibleClients } from '@/lib/repositories/clients';
 
 
-export default async function BulkTaskCreatePage({ searchParams }: { searchParams: { sub_service_id?: string } }, rolePrefix: string) {
+export default async function BulkTaskCreatePage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ sub_service_id?: string }> }, rolePrefix: string) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'tasks.create');
   const sb = createClient();

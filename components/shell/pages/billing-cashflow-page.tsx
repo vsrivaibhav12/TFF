@@ -13,7 +13,8 @@ export const dynamic = 'force-dynamic';
 
 const DOUBTFUL_DAYS = 180;
 
-export default async function BillingCashFlowPage({ rolePrefix, searchParams }: { rolePrefix: string; searchParams: { min?: string } }) {
+export default async function BillingCashFlowPage({ rolePrefix, searchParams: searchParamsPromise }: { rolePrefix: string; searchParams: Promise<{ min?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   // Firm-wide money: super admin only, and a plain 404 for anyone else.
   if (me.is_prime_admin !== true) notFound();

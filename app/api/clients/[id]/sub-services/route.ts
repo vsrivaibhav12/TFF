@@ -6,7 +6,8 @@ import { getClientGstFrequency } from '@/lib/repositories/periods';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, { params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const me = await getCurrentUser();
   if (!me) return NextResponse.json({ items: [], client: null }, { status: 401 });
   const [items, client, gstFrequency] = await Promise.all([

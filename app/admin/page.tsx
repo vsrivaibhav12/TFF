@@ -27,7 +27,8 @@ import { NeedsAttentionHub, type AttentionItem } from '@/components/dashboard/ne
 import { ComplianceProgress } from '@/components/dashboard/compliance-progress';
 import { isMonthKey, monthKeyOf, periodBounds, summariseProgress, tasksToProgressEvents, upcomingFilings, type ProgressView } from '@/lib/services/compliance-progress';
 
-export default async function AdminDashboard({ searchParams }: { searchParams?: { cview?: string; cmonth?: string } }) {
+export default async function AdminDashboard({ searchParams: searchParamsPromise }: { searchParams?: Promise<{ cview?: string; cmonth?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const me = await requireRole('admin');
 
   return (

@@ -4,6 +4,9 @@ import { filterNavByCapabilities } from '@/lib/auth/nav-capabilities';
 import AppShell from '@/components/shell/app-shell';
 import type { NavItem } from '@/components/shell/nav-icons';
 
+// Every page here needs the signed-in person, so none is prerendered at build time.
+export const dynamic = 'force-dynamic';
+
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole('admin');

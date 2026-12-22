@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { ChevronLeft } from 'lucide-react';
 
 
-export default async function ClientEdit({ params }: { params: { id: string } }, rolePrefix: string) {
+export default async function ClientEdit({ params: paramsPromise }: { params: Promise<{ id: string }> }, rolePrefix: string) {
+  const params = await paramsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'clients.edit');
 

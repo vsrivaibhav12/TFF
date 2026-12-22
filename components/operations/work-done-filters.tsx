@@ -23,7 +23,7 @@ export default function WorkDoneFilters({ clients, tasks, showStaffFilter, staff
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, start] = useTransition();
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const searchBox = useRef<HTMLInputElement>(null);
 
   const q = params.get('q') ?? '';
