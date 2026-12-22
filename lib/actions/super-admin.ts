@@ -30,7 +30,7 @@ export async function updateSuperAdminPassword(
 
     const parsed = updateSuperAdminPasswordSchema.safeParse(input);
     if (!parsed.success) {
-      return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+      return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     }
 
     const { email, password } = parsed.data;

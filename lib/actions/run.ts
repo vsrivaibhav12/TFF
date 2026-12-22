@@ -18,9 +18,9 @@ export async function guarded<T>(fn: () => Promise<T>, paths: string[] = []): Pr
 /** Validate input with Zod, throwing a ServiceError with the first problem. */
 export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input);
-  if (!r.success) throw new ServiceError(r.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+  if (!r.success) throw new ServiceError(r.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
   return r.data;
 }
 
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a valid date');
-export const uuid = z.string().uuid();
+export const uuid = z.guid();

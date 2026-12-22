@@ -37,7 +37,7 @@ export async function createTaskAction(input: CreateTaskInput): Promise<ActionRe
     await requireCapability(me, 'tasks.create');
     
     const parsed = createTaskSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     // The period must fit what the sub-service declares (none, monthly, quarterly, ...).
     const periodCtx = await getTaskPeriodContext(parsed.data.sub_service_id, parsed.data.client_id);
@@ -127,7 +127,7 @@ export async function transitionTaskAction(input: { task_id: string; to_status: 
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.complete');
     const parsed = transitionTaskSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     const task = await taskRepo.getTask(parsed.data.task_id);
     if (!task) return fail('Task not found', 'NOT_FOUND');
@@ -350,7 +350,7 @@ export async function updateTaskBillingAction(input: { task_id: string; is_billa
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = updateTaskBillingSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     const task = await taskRepo.getTask(parsed.data.task_id);
     if (!task) return fail('Task not found', 'NOT_FOUND');
@@ -425,7 +425,7 @@ export async function updateTaskArnAction(input: { task_id: string; arn_referenc
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = updateTaskArnSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     const task = await taskRepo.getTask(parsed.data.task_id);
     if (!task) return fail('Task not found', 'NOT_FOUND');
@@ -469,7 +469,7 @@ export async function reopenTaskAction(input: { task_id: string; reason: string 
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = reopenTaskSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     const task = await taskRepo.getTask(parsed.data.task_id);
     if (!task) return fail('Task not found', 'NOT_FOUND');
@@ -511,10 +511,10 @@ export async function reopenTaskAction(input: { task_id: string; reason: string 
 
 
 const bulkUpdateTasksSchema = z.object({
-  task_ids: z.array(z.string().uuid()).min(1),
+  task_ids: z.array(z.guid()).min(1),
   updates: z.object({
-    assigned_to: z.string().uuid().optional().nullable(),
-    reviewer_id: z.string().uuid().optional().nullable(),
+    assigned_to: z.guid().optional().nullable(),
+    reviewer_id: z.guid().optional().nullable(),
     priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
     due_date: z.string().date().optional(),
     is_billable: z.boolean().optional(),
@@ -526,7 +526,7 @@ export async function bulkUpdateTasksAction(input: z.infer<typeof bulkUpdateTask
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = bulkUpdateTasksSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     // Changing who owns or reviews a task needs the assign capability, same as the single-task action.
     if ('assigned_to' in parsed.data.updates || 'reviewer_id' in parsed.data.updates) {
       await requireCapability(me, 'tasks.assign');
@@ -594,7 +594,7 @@ const reassignByFilterSchema = z.object({
     is_billable: z.string().optional(), is_stuck: z.string().optional(), is_verified: z.string().optional(),
     label: z.union([z.string(), z.array(z.string())]).optional(), q: z.string().optional(),
   }),
-  assigned_to: z.string().uuid().nullable(),
+  assigned_to: z.guid().nullable(),
   /** The count the user saw on screen. The action refuses if the matching set has changed. */
   expected_count: z.number().int().min(1).max(REASSIGN_CAP),
 });
@@ -611,7 +611,7 @@ export async function reassignTasksByFilterAction(
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.assign');
     const parsed = reassignByFilterSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     // Same scoping as the list page: without tasks.view a team member only sees their own tasks.
     const caps = await hasCapabilities(me, ['tasks.view']);
@@ -646,7 +646,7 @@ export async function reassignTasksByFilterAction(
 }
 
 const updateTaskSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   title: z.string().min(2).max(200).optional(),
   description: z.string().max(2000).optional().nullable(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
@@ -655,8 +655,8 @@ const updateTaskSchema = z.object({
   period_month: z.number().int().min(1).max(12).optional().nullable(),
   period_quarter: z.number().int().min(1).max(4).optional().nullable(),
   period_key: z.string().max(20).optional().nullable(),
-  sub_service_id: z.string().uuid().optional().nullable(),
-  task_template_id: z.string().uuid().optional().nullable(),
+  sub_service_id: z.guid().optional().nullable(),
+  task_template_id: z.guid().optional().nullable(),
   arn_reference: z.string().max(100).optional().nullable(),
   bill_reference: z.string().max(100).optional().nullable(),
   bill_amount: z.number().optional().nullable(),
@@ -669,7 +669,7 @@ export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>):
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = updateTaskSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const { task_id, ...updates } = parsed.data;
     const task = await taskRepo.getTask(task_id);

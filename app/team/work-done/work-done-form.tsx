@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { addWorkDoneAction } from '@/lib/actions/work-done';
-import { formTimes, minutesBetween, workDoneFormSchema, type WorkDoneForm as WorkDoneFormValues } from '@/lib/validation/work-done-form';
+import { formTimes, minutesBetween, workDoneFormSchema, type WorkDoneForm as WorkDoneFormValues, type WorkDoneFormInput } from '@/lib/validation/work-done-form';
 import { nextStart } from '@/lib/services/work-done-days';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn, displayTaskName, todayIST } from '@/lib/utils';
@@ -26,7 +26,7 @@ export default function WorkDoneForm({ clients, tasks, start = '09:00' }: { clie
   const [selectedClientId, setSelectedClientId] = useState<string | undefined>();
   const [selectedTaskId, setSelectedTaskId] = useState<string | undefined>();
 
-  const form = useForm<WorkDoneFormValues>({
+  const form = useForm<WorkDoneFormInput, unknown, WorkDoneFormValues>({
     resolver: zodResolver(workDoneFormSchema),
     defaultValues: blank(start),
   });

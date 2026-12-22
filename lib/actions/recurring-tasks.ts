@@ -7,7 +7,7 @@ import { fail, ok, type ActionResult } from '@/lib/actions/result';
 import { setAutoCreate } from '@/lib/repositories/recurring-tasks';
 import { writeAudit } from '@/lib/services/audit-service';
 
-const schema = z.object({ sub_service_id: z.string().uuid(), on: z.boolean() });
+const schema = z.object({ sub_service_id: z.guid(), on: z.boolean() });
 
 /** Admins only: decide whether a service creates its own tasks when a period ends. */
 export async function setAutoCreateAction(input: z.infer<typeof schema>): Promise<ActionResult<void>> {

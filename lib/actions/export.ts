@@ -5,7 +5,7 @@ import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { z } from 'zod';
 
 const ExportInputSchema = z.object({
-  rows: z.array(z.record(z.any())),
+  rows: z.array(z.record(z.string(), z.any())),
   headers: z.array(z.string()).optional(),
 });
 

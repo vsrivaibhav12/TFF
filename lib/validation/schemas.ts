@@ -18,8 +18,8 @@ export const createClientSchema = z.object({
   city: nullableStr(80),
   state: nullableStr(80),
   pincode: nullableStr(10),
-  group_id: z.string().uuid().optional().nullable(),
-  primary_owner_id: z.string().uuid().optional().nullable(),
+  group_id: z.guid().optional().nullable(),
+  primary_owner_id: z.guid().optional().nullable(),
   notes: nullableStr(2000),
 });
 
@@ -34,13 +34,13 @@ export const stuckReasonEnum = z.enum([
 ]);
 
 export const createTaskSchema = z.object({
-  client_id: z.string().uuid(),
-  sub_service_id: z.string().uuid().optional().nullable(),
-  task_template_id: z.string().uuid().optional().nullable(),
+  client_id: z.guid(),
+  sub_service_id: z.guid().optional().nullable(),
+  task_template_id: z.guid().optional().nullable(),
   title: z.string().min(2).max(200),
   description: z.string().max(2000).optional().nullable(),
-  assigned_to: z.string().uuid().optional().nullable(),
-  reviewer_id: z.string().uuid().optional().nullable(),
+  assigned_to: z.guid().optional().nullable(),
+  reviewer_id: z.guid().optional().nullable(),
   due_date: z.string().date(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
   period_year: z.number().int().min(2000).max(2100).optional().nullable(),
@@ -54,25 +54,25 @@ export const createTaskSchema = z.object({
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
 export const updateTaskBillingSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   is_billable: z.boolean(),
   bill_reference: z.string().max(80).optional().nullable(),
   bill_amount: z.number().nonnegative().optional().nullable(),
 });
 
 export const updateTaskArnSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   arn_reference: z.string().max(120).optional().nullable(),
   is_arn_client_visible: z.boolean().optional(),
 });
 
 export const reopenTaskSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   reason: z.string().min(1).max(500),
 });
 
 export const transitionTaskSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   to_status: taskStatusEnum,
   note: z.string().max(2000).optional(),
   arn_reference: z.string().max(120).optional().nullable(),
@@ -82,14 +82,14 @@ export const transitionTaskSchema = z.object({
 });
 
 export const createQuerySchema = z.object({
-  client_id: z.string().uuid(),
-  task_id: z.string().uuid().optional().nullable(),
+  client_id: z.guid(),
+  task_id: z.guid().optional().nullable(),
   subject: z.string().min(2).max(200),
   description: z.string().min(1).max(5000),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
 });
 
 export const replyQuerySchema = z.object({
-  query_id: z.string().uuid(),
+  query_id: z.guid(),
   message: z.string().min(1).max(5000),
 });

@@ -17,7 +17,7 @@ export async function requestPermissionAction(input: z.infer<typeof requestSchem
   try {
     const me = await requireRole(['admin', 'team']);
     const parsed = requestSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
 
     const { data, error } = await sb.from('permission_requests').insert({

@@ -11,8 +11,8 @@ import { auditClosedTaskEdit } from '@/lib/services/task-edit-audit';
 
 // ---------- Value upsert (team) ----------
 const valueSchema = z.object({
-  task_id: z.string().uuid(),
-  definition_id: z.string().uuid(),
+  task_id: z.guid(),
+  definition_id: z.guid(),
   value_text: z.string().optional().nullable(),
   value_number: z.number().optional().nullable(),
   value_date: z.string().optional().nullable(),
@@ -24,7 +24,7 @@ export async function upsertCustomFieldValueAction(input: any): Promise<ActionRe
     const me = await requireRole(['admin', 'team']);
     if (me.role === 'team') await requireCapability(me, 'tasks.edit');
     const parsed = valueSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const task = await getTask(parsed.data.task_id);
     if (!task) return fail('Task not found', 'NOT_FOUND');
     const check = canEditTaskFields(task, ['custom_fields'], { isAdmin: me.role === 'admin' });
@@ -63,7 +63,7 @@ export async function createLabelAction(input: any): Promise<ActionResult<void>>
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_labels');
     const parsed = labelSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { error } = await sb.from('task_labels').insert(parsed.data);
     if (error) return fail(error.message, 'DB');
@@ -86,7 +86,7 @@ export async function updateLabelAction(input: z.infer<typeof updateLabelSchema>
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_labels');
     const parsed = updateLabelSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { data, error } = await sb
       .from('task_labels')
@@ -118,7 +118,7 @@ export async function deactivateLabelAction(code: string): Promise<ActionResult<
 
 // ---------- Label assignment to task ----------
 const toggleLabelSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   label_code: z.string().min(1),
   assigned: z.boolean(),
 });

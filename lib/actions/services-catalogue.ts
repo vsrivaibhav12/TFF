@@ -8,7 +8,7 @@ import { ok, fail, type ActionResult } from '@/lib/actions/result';
 
 // ---------- Service Category ----------
 const categorySchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().min(1).max(60),
   description: z.string().max(255).optional(),
   display_order: z.number().int().optional().nullable(),
@@ -18,7 +18,7 @@ export async function upsertServiceCategoryAction(input: z.infer<typeof category
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
     const parsed = categorySchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { id, ...rest } = parsed.data;
     if (id) {
@@ -54,8 +54,8 @@ export async function deleteServiceCategoryAction(id: string): Promise<ActionRes
 
 // ---------- Service ----------
 const serviceSchema = z.object({
-  id: z.string().uuid().optional(),
-  category_id: z.string().uuid().optional().nullable(),
+  id: z.guid().optional(),
+  category_id: z.guid().optional().nullable(),
   name: z.string().min(1),
   code: z.string().min(1).max(40).regex(/^[A-Z0-9_]+$/, 'Code must be uppercase letters, digits, underscore'),
   description: z.string().optional(),
@@ -66,7 +66,7 @@ export async function upsertServiceAction(input: z.infer<typeof serviceSchema>):
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
     const parsed = serviceSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { id, ...rest } = parsed.data;
     if (id) {
@@ -100,8 +100,8 @@ export async function deleteServiceAction(id: string): Promise<ActionResult<void
 
 // ---------- Sub-service ----------
 const subServiceSchema = z.object({
-  id: z.string().uuid().optional(),
-  service_id: z.string().uuid(),
+  id: z.guid().optional(),
+  service_id: z.guid(),
   name: z.string().min(1),
   code: z.string().min(1).max(40),
   description: z.string().optional(),
@@ -120,7 +120,7 @@ export async function upsertSubServiceAction(input: z.infer<typeof subServiceSch
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
     const parsed = subServiceSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { id, ...rest } = parsed.data;
     if (id) {

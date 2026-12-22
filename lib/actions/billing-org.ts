@@ -20,7 +20,7 @@ export async function upsertProfitCentreAction(input: z.infer<typeof centreSchem
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const parsed = centreSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { error } = await sb
       .from('profit_centres')
@@ -38,7 +38,7 @@ export async function upsertCostCentreAction(input: z.infer<typeof centreSchema>
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const parsed = centreSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { error } = await sb
       .from('cost_centres')
@@ -67,7 +67,7 @@ export async function deleteCentreAction(input: { table: 'profit_centres' | 'cos
 }
 
 const billingEntitySchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().min(1).max(120),
   legal_name: z.string().max(160).optional().nullable(),
   gstin: z.string().max(15).optional().nullable(),
@@ -93,7 +93,7 @@ export async function upsertBillingEntityAction(input: z.infer<typeof billingEnt
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'manage_billing_entities');
     const parsed = billingEntitySchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const payload = { ...parsed.data, updated_at: new Date().toISOString() };
     if (parsed.data.id) {

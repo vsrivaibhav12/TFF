@@ -24,13 +24,13 @@ async function guarded<T>(fn: () => Promise<T>, paths: string[] = [SCREEN]): Pro
 }
 
 const withClients = [SCREEN, '/admin/clients'];
-const uuid = z.string().uuid();
+const uuid = z.guid();
 const guid = z.string().min(1).max(100);
 const nameChangeItem = z.object({ clientId: uuid, ledgerGuid: guid, expectedTallyName: z.string().min(1).max(300) });
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input);
-  if (!r.success) throw new ServiceError(r.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+  if (!r.success) throw new ServiceError(r.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
   return r.data;
 }
 

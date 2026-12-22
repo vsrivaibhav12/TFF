@@ -46,7 +46,7 @@ export function ClientCreateForm({ groups, onSuccess, onCancel }: { groups: { id
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showMore, setShowMore] = useState(false);
 
-  const form = useForm<z.infer<typeof formSchema>>({
+  const form = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       business_name: '',
@@ -157,7 +157,7 @@ export function ClientCreateForm({ groups, onSuccess, onCancel }: { groups: { id
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Group</Label>
-                  <Select value={form.watch('group_id') || ''} onValueChange={(val) => form.setValue('group_id', val)}>
+                  <Select value={String(form.watch('group_id') ?? '')} onValueChange={(val) => form.setValue('group_id', val)}>
                     <SelectTrigger><SelectValue placeholder="No group" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__unassigned__">No group</SelectItem>

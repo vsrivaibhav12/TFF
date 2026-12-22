@@ -97,7 +97,7 @@ export async function checkOutAction(): Promise<ActionResult<void>> {
 }
 
 const overrideSchema = z.object({
-  user_id: z.string().uuid(),
+  user_id: z.guid(),
   attendance_date: z.string(),
   status: z.enum(['present', 'leave']),
   leave_type: z.enum(['paid', 'unpaid', 'sick', 'casual', 'comp']).optional(),
@@ -114,7 +114,7 @@ export async function upsertAttendanceAction(input: z.infer<typeof upsertSchema>
   try {
     const me = await requireRole(['admin']);
     const parsed = upsertSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { error } = await sb.from('attendance_logs').upsert(
       {
@@ -141,7 +141,7 @@ export async function overrideAttendanceAction(
   try {
     const me = await requireRole(['admin']);
     const parsed = overrideSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { error } = await sb.from('attendance_logs').upsert(
       {

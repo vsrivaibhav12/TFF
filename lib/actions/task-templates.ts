@@ -20,15 +20,15 @@ async function listOpenTaskIds(sb: ReturnType<typeof createClient>, column: 'sub
 }
 
 const taskTemplateSchema = z.object({
-  id: z.string().uuid().optional(),
-  sub_service_id: z.string().uuid(),
+  id: z.guid().optional(),
+  sub_service_id: z.guid(),
   title: z.string().min(1),
   description: z.string().optional(),
   frequency: z.enum(['monthly', 'quarterly', 'annually', 'on_demand']),
   due_day_of_month: z.number().int().min(1).max(31).optional().nullable(),
   estimated_days: z.number().int().min(1).optional().nullable(),
-  default_assignee_id: z.string().uuid().optional().nullable(),
-  default_reviewer_id: z.string().uuid().optional().nullable(),
+  default_assignee_id: z.guid().optional().nullable(),
+  default_reviewer_id: z.guid().optional().nullable(),
   is_active: z.boolean().default(true),
 });
 
@@ -37,7 +37,7 @@ export async function upsertTaskTemplateAction(input: z.infer<typeof taskTemplat
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
     const parsed = taskTemplateSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const sb = createClient();
     const payload: any = { ...parsed.data, updated_at: new Date().toISOString() };
@@ -69,8 +69,8 @@ export async function deleteTaskTemplateAction(id: string): Promise<ActionResult
 }
 
 const stepSchema = z.object({
-  id: z.string().uuid().optional(),
-  task_template_id: z.string().uuid(),
+  id: z.guid().optional(),
+  task_template_id: z.guid(),
   step_order: z.number().int().min(1),
   title: z.string().min(1),
   description: z.string().optional(),
@@ -83,7 +83,7 @@ export async function upsertTaskTemplateStepAction(input: z.infer<typeof stepSch
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
     const parsed = stepSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const sb = createClient();
     const payload: any = { ...parsed.data, updated_at: new Date().toISOString() };

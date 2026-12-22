@@ -10,8 +10,8 @@ import { rateLimitByUser } from '@/lib/rate-limit';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 
 const credSchema = z.object({
-  id: z.string().uuid().optional(),
-  client_id: z.string().uuid(),
+  id: z.guid().optional(),
+  client_id: z.guid(),
   portal_name: z.string().min(1),
   portal_url: z.string().optional(),
   username: z.string().optional(),
@@ -27,7 +27,7 @@ export async function upsertCredentialAction(input: CredentialInput): Promise<Ac
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'credentials.manage');
     const parsed = credSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const { id, password, security_answer, ...rest } = parsed.data;
     const sb = createClient();
     const encFields: any = {};

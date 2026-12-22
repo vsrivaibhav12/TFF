@@ -11,6 +11,8 @@ export const workDoneFormSchema = z.object({
   note: z.string().min(3, 'Please describe what you did'),
 });
 export type WorkDoneForm = z.infer<typeof workDoneFormSchema>;
+/** Before validation: the minutes arrive as whatever the input holds. */
+export type WorkDoneFormInput = z.input<typeof workDoneFormSchema>;
 
 export const minutesBetween = (start?: string, end?: string): number => {
   if (!start || !end) return 0;

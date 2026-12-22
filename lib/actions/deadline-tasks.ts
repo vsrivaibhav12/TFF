@@ -56,7 +56,7 @@ export type DeadlinePlanDTO = {
 };
 
 const planSchema = z.object({
-  sub_service_id: z.string().uuid(),
+  sub_service_id: z.guid(),
   period_key: z.string().min(4).max(20),
 });
 
@@ -66,7 +66,7 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'compliance.generate_tasks');
     const parsed = planSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const sb = createClient();
     const [subService, rules, override] = await Promise.all([
@@ -116,11 +116,11 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
 }
 
 const createSchema = z.object({
-  sub_service_id: z.string().uuid(),
+  sub_service_id: z.guid(),
   period_key: z.string().min(4).max(20),
   due_date: z.string().date().nullable(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
-  rows: z.array(z.object({ client_id: z.string().uuid(), assigned_to: z.string().uuid().nullable() })).min(1).max(2000),
+  rows: z.array(z.object({ client_id: z.guid(), assigned_to: z.guid().nullable() })).min(1).max(2000),
   remember_defaults: z.boolean().optional(),
 });
 
@@ -137,7 +137,7 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'compliance.generate_tasks');
     const parsed = createSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const sb = createClient();
     const [subService, rules, override] = await Promise.all([
@@ -189,7 +189,7 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
 }
 
 const extensionSchema = z.object({
-  sub_service_id: z.string().uuid(),
+  sub_service_id: z.guid(),
   period_key: z.string().min(4).max(20),
   due_date: z.string().date(),
   note: z.string().max(300).optional().nullable(),
@@ -204,7 +204,7 @@ export async function changeDeadlineDueDateAction(
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'compliance.generate_tasks');
     const parsed = extensionSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const period = parsePeriodKey(parsed.data.period_key);
     if (!period) return fail('That period is not valid', 'VALIDATION');
 
@@ -276,9 +276,9 @@ export async function changeDeadlineDueDateAction(
 }
 
 const defaultAssigneeSchema = z.object({
-  client_id: z.string().uuid(),
-  sub_service_id: z.string().uuid(),
-  user_id: z.string().uuid().nullable(),
+  client_id: z.guid(),
+  sub_service_id: z.guid(),
+  user_id: z.guid().nullable(),
 });
 
 /** Set who gets this client's tasks for a service by default. */
@@ -287,7 +287,7 @@ export async function setDefaultAssigneeAction(input: z.infer<typeof defaultAssi
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.assign');
     const parsed = defaultAssigneeSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const changed = await setDefaultAssignee(sb, parsed.data.client_id, parsed.data.sub_service_id, parsed.data.user_id);
     if (changed === 0) return fail('That service is not linked to this client, or you do not have access', 'NOT_FOUND');

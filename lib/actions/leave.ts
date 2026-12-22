@@ -26,7 +26,7 @@ export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Pr
     const rl = await checkRateLimit(`leave:${me.id}`, { maxRequests: 10, windowMs: 60_000 });
     if (!rl.allowed) return fail('Too many requests. Please wait a moment and try again.', 'RATE_LIMITED');
     const parsed = leaveSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     if (parsed.data.to_date < parsed.data.from_date) {
       return fail('End date cannot be before start date', 'VALIDATION');
     }

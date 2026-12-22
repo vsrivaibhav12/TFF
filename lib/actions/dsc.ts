@@ -9,8 +9,8 @@ import { writeAudit } from '@/lib/services/audit-service';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 
 const dscSchema = z.object({
-  id: z.string().uuid().optional(),
-  client_id: z.string().uuid(),
+  id: z.guid().optional(),
+  client_id: z.guid(),
   holder_name: z.string().min(1),
   holder_contact_email: z.string().email().or(z.literal('')).optional(),
   holder_phone: z.string().optional(),
@@ -35,7 +35,7 @@ export async function upsertDscAction(input: DscInput): Promise<ActionResult<{ i
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'dsc.manage');
     const parsed = dscSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const { id, pin, password, ...rest } = parsed.data;
     const sb = createClient();
     // Prevent client_id mutation on update — vault records must stay bound to their client.

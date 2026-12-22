@@ -30,7 +30,7 @@ export async function saveSavedViewAction(input: z.input<typeof inputSchema>): P
 export async function deleteSavedViewAction(id: string): Promise<ActionResult<void>> {
   try {
     await requireRole(['admin', 'team']);
-    if (!z.string().uuid().safeParse(id).success) return fail('That view could not be found', 'VALIDATION');
+    if (!z.guid().safeParse(id).success) return fail('That view could not be found', 'VALIDATION');
     await removeView(id);
     return ok(undefined);
   } catch (e) {

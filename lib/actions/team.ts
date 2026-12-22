@@ -15,7 +15,7 @@ const createSchema = z.object({
   job_title: z.string().trim().optional().nullable(),
   department: z.string().trim().optional().nullable(),
   phone_number: z.string().trim().optional().nullable(),
-  manager_id: z.union([z.string().uuid(), z.literal(''), z.null()]).optional().transform(v => v && v !== '' ? v : null),
+  manager_id: z.union([z.guid(), z.literal(''), z.null()]).optional().transform(v => v && v !== '' ? v : null),
 });
 
 /**
@@ -36,7 +36,7 @@ export async function createTeamMemberAction(
     const me = await requireRole('admin');
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) {
-      return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+      return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     }
     const v = parsed.data;
     // Admins pass every capability check, so only a super admin may create an admin account.
@@ -84,12 +84,12 @@ export async function createTeamMemberAction(
 }
 
 const updateManagerSchema = z.object({
-  user_id: z.string().uuid(),
-  manager_id: z.union([z.string().uuid(), z.literal(''), z.null()]).optional().transform(v => v && v !== '' ? v : null),
+  user_id: z.guid(),
+  manager_id: z.union([z.guid(), z.literal(''), z.null()]).optional().transform(v => v && v !== '' ? v : null),
 });
 
 const updateProfileSchema = z.object({
-  user_id: z.string().uuid(),
+  user_id: z.guid(),
   job_title: z.string().trim().optional().nullable(),
   department: z.string().trim().optional().nullable(),
   phone_number: z.string().trim().optional().nullable(),
@@ -144,7 +144,7 @@ export async function updateTeamMemberManagerAction(
 }
 
 const removeSchema = z.object({
-  user_id: z.string().uuid(),
+  user_id: z.guid(),
 });
 
 /**

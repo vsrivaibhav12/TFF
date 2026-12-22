@@ -168,7 +168,7 @@ const connectorFileSchema = z.object({
 /** Convert a file made from the connector's group and ledger records into a TallySnapshot. */
 export function snapshotFromConnectorFile(raw: unknown): { ok: true; snapshot: TallySnapshot } | { ok: false; error: string } {
   const parsed = connectorFileSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: parsed.error.errors[0]?.message ?? 'Not a valid snapshot file' };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Not a valid snapshot file' };
   const f = parsed.data;
   return {
     ok: true,

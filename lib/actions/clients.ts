@@ -31,8 +31,8 @@ const ClientBaseSchema = z.object({
   state: optionalStr(z.string()),
   pincode: optionalStr(z.string()),
 
-  group_id: optionalStr(z.string().uuid('Invalid group ID')),
-  primary_owner_id: optionalStr(z.string().uuid('Invalid owner ID')),
+  group_id: optionalStr(z.guid('Invalid group ID')),
+  primary_owner_id: optionalStr(z.guid('Invalid owner ID')),
   business_registration_number: optionalStr(z.string().max(80)),
   notes: optionalStr(z.string()),
 });
@@ -40,7 +40,7 @@ const ClientBaseSchema = z.object({
 const CreateClientSchema = ClientBaseSchema;
 
 const UpdateClientSchema = ClientBaseSchema.partial().extend({
-  id: z.string().uuid()
+  id: z.guid()
 });
 
 export type CreateClientInput = z.infer<typeof CreateClientSchema>;
@@ -54,7 +54,7 @@ export async function createClient(input: CreateClientInput): Promise<ActionResu
     // 2. Validation
     const parsedData = CreateClientSchema.safeParse(input);
     if (!parsedData.success) {
-      return fail(parsedData.error.errors[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
+      return fail(parsedData.error.issues[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
     }
 
     // 3. Execute Business Logic via Service
@@ -80,7 +80,7 @@ export async function updateClient(input: UpdateClientInput): Promise<ActionResu
 
     const parsedData = UpdateClientSchema.safeParse(input);
     if (!parsedData.success) {
-      return fail(parsedData.error.errors[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
+      return fail(parsedData.error.issues[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
     }
 
     const { id, ...data } = parsedData.data;
@@ -116,7 +116,7 @@ export async function softDeleteClient(id: string): Promise<ActionResult<void>> 
 }
 
 const BulkDeleteClientsSchema = z.object({
-  clientIds: z.array(z.string().uuid()).min(1, 'No clients selected'),
+  clientIds: z.array(z.guid()).min(1, 'No clients selected'),
 });
 
 export async function bulkDeleteClients(input: z.infer<typeof BulkDeleteClientsSchema>): Promise<ActionResult<void>> {
@@ -126,7 +126,7 @@ export async function bulkDeleteClients(input: z.infer<typeof BulkDeleteClientsS
     
     const parsedData = BulkDeleteClientsSchema.safeParse(input);
     if (!parsedData.success) {
-      return fail(parsedData.error.errors[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
+      return fail(parsedData.error.issues[0]?.message ?? 'Validation failed', 'VALIDATION_ERROR');
     }
 
     const { clientIds } = parsedData.data;
@@ -186,7 +186,7 @@ export async function createClientGroup(input: z.infer<typeof GroupSchema>): Pro
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'clients.edit');
     const parsed = GroupSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const data = await clientService.createClientGroupRecord({
       name: parsed.data.name,
       description: parsed.data.description || null,
@@ -204,7 +204,7 @@ export async function updateClientGroup(id: string, input: z.infer<typeof GroupS
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'clients.edit');
     const parsed = GroupSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     await clientService.updateClientGroupRecord(id, {
       name: parsed.data.name,
       description: parsed.data.description || null,
@@ -233,7 +233,7 @@ export async function deleteClientGroup(id: string): Promise<ActionResult<void>>
 const SearchClientsSchema = z.object({
   q: z.string().max(100).default(''),
   limit: z.number().int().min(1).max(100).default(25),
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
 });
 
 export type ClientSearchResult = { id: string; business_name: string; pan: string | null };
@@ -248,7 +248,7 @@ export async function searchClients(input: z.infer<typeof SearchClientsSchema>):
     await requireRole(['admin', 'team']);
 
     const parsed = SearchClientsSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const { q, limit, id } = parsed.data;
 

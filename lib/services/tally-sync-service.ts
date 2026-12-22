@@ -67,7 +67,7 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
   async function ingestSnapshot(actor: Actor, input: TallySnapshot, source: 'upload' | 'live' | 'scheduled', opts: { confirmedCompany?: string } = {}) {
     assertSuperAdmin(actor);
     const parsed = tallySnapshotSchema.safeParse(input);
-    if (!parsed.success) throw new ServiceError(parsed.error.errors[0]?.message ?? 'Invalid snapshot', 'VALIDATION');
+    if (!parsed.success) throw new ServiceError(parsed.error.issues[0]?.message ?? 'Invalid snapshot', 'VALIDATION');
     const snapshot = parsed.data;
 
     // A snapshot for another company is rejected before anything is stored.

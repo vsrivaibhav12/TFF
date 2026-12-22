@@ -7,8 +7,8 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 
 const toggleSchema = z.object({
-  step_id: z.string().uuid(),
-  task_id: z.string().uuid(),
+  step_id: z.guid(),
+  task_id: z.guid(),
   completed: z.boolean(),
   completion_note: z.string().optional(),
 });
@@ -18,7 +18,7 @@ export async function toggleTaskStepAction(input: z.infer<typeof toggleSchema>):
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.complete');
     const parsed = toggleSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
 
     // 24-hour stage-uncomplete guardrail (v3 #9):

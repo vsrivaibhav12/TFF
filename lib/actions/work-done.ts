@@ -10,8 +10,8 @@ import * as workDoneRepo from '@/lib/repositories/work-done';
 import { canModifyTask } from '@/lib/services/task-modify-guard';
 
 const workDoneSchema = z.object({
-  task_id: z.string().uuid().optional().nullable(),
-  client_id: z.string().uuid().optional().nullable(),
+  task_id: z.guid().optional().nullable(),
+  client_id: z.guid().optional().nullable(),
   work_date: z.string(),
   duration_minutes: z.number().int().positive().max(1440),
   note: z.string().min(1),
@@ -24,7 +24,7 @@ export async function addWorkDoneAction(input: z.infer<typeof workDoneSchema>): 
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'workdone.manage');
     const parsed = workDoneSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const record = await workDoneRepo.addWorkDoneRecord({
       ...parsed.data,
@@ -41,7 +41,7 @@ export async function addWorkDoneAction(input: z.infer<typeof workDoneSchema>): 
 }
 
 const manualSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   work_date: z.string(),
   duration_minutes: z.number().int().positive().max(1440),
   note: z.string().max(500).optional().nullable(),
@@ -54,7 +54,7 @@ export async function addManualWorkDoneAction(input: Record<string, unknown>): P
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'workdone.manage');
     const parsed = manualSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const sb = createClient();
     const { data: task } = await sb.from('tasks').select('client_id, status, is_deleted').eq('id', parsed.data.task_id).maybeSingle();
     if (!task) return fail('Task not found', 'NOT_FOUND');
@@ -85,7 +85,7 @@ export async function addManualWorkDoneAction(input: Record<string, unknown>): P
 }
 
 const timerSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   started_at: z.string(),
   ended_at: z.string(),
   note: z.string().max(500).optional().nullable(),
@@ -96,7 +96,7 @@ export async function logTimerWorkDoneAction(input: Record<string, unknown>): Pr
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'workdone.manage');
     const parsed = timerSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const start = new Date(parsed.data.started_at);
     const end = new Date(parsed.data.ended_at);
     const minutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60000));
@@ -160,9 +160,9 @@ export async function deleteWorkDoneAction(id: string): Promise<ActionResult<voi
 }
 
 const updateWorkDoneSchema = z.object({
-  id: z.string().uuid(),
-  client_id: z.string().uuid().optional().nullable(),
-  task_id: z.string().uuid().optional().nullable(),
+  id: z.guid(),
+  client_id: z.guid().optional().nullable(),
+  task_id: z.guid().optional().nullable(),
   work_date: z.string(),
   duration_minutes: z.number().int().positive().max(1440),
   note: z.string().min(1),
@@ -175,7 +175,7 @@ export async function updateWorkDoneAction(input: z.infer<typeof updateWorkDoneS
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'workdone.manage');
     const parsed = updateWorkDoneSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const sb = createClient();
     const { data: row } = await sb.from('task_workdone').select('user_id, task_id').eq('id', parsed.data.id).maybeSingle();

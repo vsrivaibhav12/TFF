@@ -30,9 +30,9 @@ async function guarded<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   }
 }
 
-function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { errors: Array<{ message: string }> } } }, input: unknown): T {
+function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ message: string }> } } }, input: unknown): T {
   const r = schema.safeParse(input);
-  if (!r.success) throw new ServiceError(r.error.errors[0]?.message ?? 'Check the values and try again', 'VALIDATION');
+  if (!r.success) throw new ServiceError(r.error.issues[0]?.message ?? 'Check the values and try again', 'VALIDATION');
   return r.data;
 }
 

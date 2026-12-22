@@ -7,7 +7,7 @@ import { ok, fail, type ActionResult } from './result';
 
 const resolveItemSchema = z.object({
   item_type: z.enum(['task', 'compliance']),
-  item_id: z.string().uuid(),
+  item_id: z.guid(),
 });
 
 export async function resolveInboxItemAction(

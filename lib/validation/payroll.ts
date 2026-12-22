@@ -51,17 +51,17 @@ export const calendarSchema = z.object({
 export const defaultRulesSchema = z.object({ defaultRules: rulesSchema });
 
 export const leavePlanSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().trim().min(1, 'Name the leave plan').max(80),
   monthlyAllowance: z.number().finite().min(0).max(31),
   carryForward: z.boolean(),
   carryCap: z.number().finite().min(0).max(366).nullable(),
   yearStartMonth: z.number().int().min(1).max(12),
 });
-export const leavePlanRemoveSchema = z.object({ id: z.string().uuid() });
+export const leavePlanRemoveSchema = z.object({ id: z.guid() });
 
 export const attendanceFixSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   date: isoDate,
   status: z.enum(['present', 'absent', 'leave', 'work_from_home', 'half_day']),
   checkIn: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:30').nullable(),
@@ -71,13 +71,13 @@ export const attendanceFixSchema = z.object({
   .refine((v) => !v.checkIn || !v.checkOut || v.checkOut > v.checkIn, { message: 'Check-out must be after check-in', path: ['checkOut'] });
 
 export const profileSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   monthlyPay: z.number().finite().min(0).max(100_000_000),
   dayBasis: z.enum(['calendar', 'working', 'fixed30']),
   hoursPerDay: z.number().finite().gt(0).max(24),
   monthlyHoursTarget: z.number().finite().min(0).max(744).nullable(),
   monthlyLeaveAllowance: z.number().finite().min(0).max(31),
-  leavePlanId: z.string().uuid().nullable(),
+  leavePlanId: z.guid().nullable(),
   deductionsApply: z.boolean(),
   useDefaultRules: z.boolean(),
   rules: rulesSchema,
@@ -85,15 +85,15 @@ export const profileSchema = z.object({
 
 export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month');
 export const adjustmentSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   month: monthSchema,
   label: z.string().trim().min(1, 'Give the adjustment a name').max(120),
   kind: z.enum(['addition', 'deduction']),
   amount: z.number().finite().gt(0, 'Enter an amount above zero').max(10_000_000),
   note: z.string().trim().max(300).default(''),
 });
-export const adjustmentRemoveSchema = z.object({ id: z.string().uuid() });
-export const finaliseSchema =z.object({ userId: z.string().uuid(), month: monthSchema });
+export const adjustmentRemoveSchema = z.object({ id: z.guid() });
+export const finaliseSchema =z.object({ userId: z.guid(), month: monthSchema });
 
 /** Parse rules from the database, dropping anything that no longer fits the schema rather than failing the page. */
 export function parseStoredRules(raw: unknown): PayrollRule[] {

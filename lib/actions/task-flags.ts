@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireCapability } from '@/lib/auth/require-capability';
 
 const stuckSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   is_stuck: z.boolean(),
   reason_code: stuckReasonEnum.optional().nullable(),
   reason_note: z.string().max(500).optional().nullable(),
@@ -21,7 +21,7 @@ export async function setTaskStuckAction(input: z.infer<typeof stuckSchema>): Pr
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = stuckSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     if (parsed.data.is_stuck && !parsed.data.reason_code) {
       return fail('A reason is required when marking a task stuck', 'VALIDATION');
     }
@@ -49,7 +49,7 @@ export async function setTaskStuckAction(input: z.infer<typeof stuckSchema>): Pr
 }
 
 const blockSchema = z.object({
-  task_id: z.string().uuid(),
+  task_id: z.guid(),
   is_blocked_on_client: z.boolean(),
 });
 
@@ -59,7 +59,7 @@ export async function setTaskBlockedOnClientAction(input: z.infer<typeof blockSc
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.edit');
     const parsed = blockSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     await setTaskBlockedOnClient(parsed.data.task_id, parsed.data.is_blocked_on_client, me.id);
     revalidatePath(`/team/tasks/${parsed.data.task_id}`);
     revalidatePath('/team/tasks');

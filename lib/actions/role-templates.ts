@@ -9,7 +9,7 @@ import { writeAudit } from '@/lib/services/audit-service';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 
 const upsertSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().min(1).max(80),
   description: z.string().max(500).optional(),
   capabilities: z.array(z.string()).default([]),
@@ -24,7 +24,7 @@ export async function upsertRoleTemplateAction(
   try {
     const me = await requireRole(['admin']);
     const parsed = upsertSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
 
     const valid = new Set<string>(ALL_CAPABILITIES);
     for (const c of parsed.data.capabilities) {
