@@ -4345,7 +4345,7 @@ var HERE = dirname(fileURLToPath(import.meta.url));
 var SETTINGS = join(HERE, "settings.json");
 var LOG = join(HERE, "sync-log.txt");
 var TASK = "Fiscal Fulcrum Tally sync";
-var PORTAL = "https://fiscalfulcrum.in";
+var PORTAL = "https://www.fiscalfulcrum.in";
 function log(line) {
   const text = `${(/* @__PURE__ */ new Date()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}  ${line}
 `;

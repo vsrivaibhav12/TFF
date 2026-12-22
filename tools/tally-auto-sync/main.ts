@@ -12,7 +12,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = join(HERE, 'settings.json');
 const LOG = join(HERE, 'sync-log.txt');
 const TASK = 'Fiscal Fulcrum Tally sync';
-const PORTAL = 'https://fiscalfulcrum.in';
+const PORTAL = 'https://www.fiscalfulcrum.in';
 
 interface Settings { portal: string; key: string }
 
