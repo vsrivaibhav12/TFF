@@ -1,5 +1,5 @@
 import 'server-only';
-import * as XLSX from 'xlsx';
+import { readSheetRows } from '@/lib/services/spreadsheet-rows';
 
 export interface ParsedClientRow {
   row_index: number; // 1-based, matches spreadsheet row in user terms
@@ -124,12 +124,7 @@ function normalizeCategory(v: string): string | undefined {
  * - Returns an array even if rows have validation errors (per-row errors recorded).
  */
 export function parseClientsBuffer(buffer: Buffer | Uint8Array, fileName?: string): ParsedClientRow[] {
-  const isCsv = (fileName ?? '').toLowerCase().endsWith('.csv');
-  const wb = XLSX.read(buffer, { type: isCsv ? 'string' : 'buffer', raw: false });
-  const sheetName = wb.SheetNames[0];
-  if (!sheetName) return [];
-  const ws = wb.Sheets[sheetName];
-  const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false });
+  const aoa: any[][] = readSheetRows(buffer, fileName);
   if (aoa.length === 0) return [];
 
   const headerRow = aoa[0];

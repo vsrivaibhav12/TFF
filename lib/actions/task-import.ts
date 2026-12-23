@@ -144,19 +144,6 @@ export async function commitTaskImportAction(input: {
         }
       }
 
-      // Dynamic Linking: Link client to sub-service if not already linked
-      const { data: existingLink } = await sb.from('client_sub_services').select('id')
-        .eq('client_id', clientId).eq('sub_service_id', subServiceId).single();
-      
-      if (!existingLink) {
-        await sb.from('client_sub_services').insert({
-          client_id: clientId,
-          sub_service_id: subServiceId,
-          access_level: 'full',
-          is_active: true
-        });
-      }
-
       // Automatically assign the first active task template
       const taskTemplateId = templateMap.get(subServiceId);
 
