@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isAuthorizedCron } from '@/lib/auth/cron-auth';
 import { withOlderTasks } from '@/lib/services/older-tasks';
+import { insertNotifications } from '@/lib/services/notification-service';
 import { createServiceClient } from '@/lib/supabase/service-role';
 import { currentPeriodKey, defaultPeriodKey, formatPeriod, parsePeriodKey, periodEndIso, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
 import { buildDeadlinePlan } from '@/lib/services/deadline-plan';
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
           email_sent: false,
         }));
         if (rows.length > 0) {
-          const { error } = await sb.from('notifications').insert(rows);
+          const { error } = await insertNotifications(sb, rows);
           if (error) errors.push(`${sub.code} ${key}: ${error.message}`);
           else nudges += rows.length;
         }

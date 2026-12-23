@@ -8,6 +8,7 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { writeAudit } from '@/lib/services/audit-service';
 import { notify } from '@/lib/services/notification-service';
+import { noticeTasksAssigned, peopleToTell } from '@/lib/services/task-notices';
 import { formatPeriod, parsePeriodKey } from '@/lib/periods';
 import { todayIST } from '@/lib/utils';
 import { buildDeadlinePlan, type PlanClientStatus } from '@/lib/services/deadline-plan';
@@ -178,6 +179,14 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
         }
       }
     }
+
+    const people = new Map(parsed.data.rows.map((x) => [x.client_id, x.assigned_to]));
+    const counts = new Map<string, number>();
+    for (const c of r.result.created) {
+      for (const id of peopleToTell([people.get(c.client_id)], me.id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const period = parsePeriodKey(parsed.data.period_key);
+    await noticeTasksAssigned({ counts, by: me, label: period ? `${subService.name}, ${formatPeriod(period)}` : subService.name });
 
     revalidatePath('/admin/tasks');
     revalidatePath('/team/tasks');

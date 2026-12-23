@@ -43,3 +43,13 @@ export async function getNotificationPreferences(userId: string) {
     .maybeSingle();
   return data ?? { email_frequency: 'daily', in_app_enabled: true };
 }
+
+export async function getOwnNotification(userId: string, id: string): Promise<Pick<NotificationRow, 'related_entity_type' | 'related_entity_id'> | null> {
+  const { data } = await createClient()
+    .from('notifications')
+    .select('related_entity_type, related_entity_id')
+    .eq('user_id', userId)
+    .eq('id', id)
+    .maybeSingle();
+  return data;
+}

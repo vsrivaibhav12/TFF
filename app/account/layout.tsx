@@ -2,6 +2,8 @@ import { requireRole } from '@/lib/auth/require-role';
 import AppShell from '@/components/shell/app-shell';
 
 export const dynamic = 'force-dynamic';
+// Here and not in the root layout, so the public website does not offer to install itself.
+export const metadata = { manifest: '/portal.webmanifest' };
 
 /**
  * /account/* is reachable from any role.

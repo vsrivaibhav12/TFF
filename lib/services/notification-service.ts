@@ -1,7 +1,11 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
+import { after } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { Resend } from 'resend';
 import { escapeHtml } from '@/lib/utils';
+import { pushNotifications } from '@/lib/services/push-service';
 
 export type NotificationType =
   | 'task_assigned' | 'task_due_soon' | 'task_completed' | 'task_overdue'
@@ -19,18 +23,49 @@ export interface NotifyInput {
   immediate?: boolean;
 }
 
+export interface NewNotification {
+  user_id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  related_entity_type?: string | null;
+  related_entity_id?: string | null;
+  send_via_email?: boolean;
+  email_sent?: boolean;
+}
+
 /**
- * Central notification entry-point. Always writes the in-app row (if user prefs allow),
- * and optionally sends email immediately when the user prefers 'immediate' OR when
- * caller passes immediate=true (e.g. cron-emitted DSC alert).
+ * Save notifications and show them on the desktops of the people they are for.
  *
- * Uses the regular server client. RLS policies allow admin/team to insert/update
- * notifications for other users.
+ * The ids are made here and never read back: people may only read their own notifications, so asking the database to
+ * return a row written for somebody else makes it refuse the whole insert.
+ */
+export async function insertNotifications(sb: SupabaseClient, rows: NewNotification[]): Promise<{ error: { message: string } | null }> {
+  if (rows.length === 0) return { error: null };
+  const withIds = rows.map((r) => ({ id: randomUUID(), ...r }));
+  const { error } = await sb.from('notifications').insert(withIds);
+  if (error) return { error };
+  const push = () => pushNotifications(sb, withIds);
+  try {
+    // After the response, so nobody waits for the browser's push service.
+    after(push);
+  } catch {
+    // Not inside a request (a script or a test).
+    await push();
+  }
+  return { error: null };
+}
+
+/**
+ * Central notification entry-point. Writes the in-app row (if user prefs allow), shows it on the person's desktop,
+ * and sends email immediately when the user prefers 'immediate' OR when the caller passes immediate=true.
+ *
+ * Uses the signed-in person's client. A scheduled job has nobody signed in, so it must pass its service client.
  *
  * Idempotency: callers should de-dupe at the source (we do not de-dupe here).
  */
-export async function notify(input: NotifyInput) {
-  const sb = createClient();
+export async function notify(input: NotifyInput, client?: SupabaseClient) {
+  const sb = client ?? (createClient() as unknown as SupabaseClient);
 
   // Read user's prefs (creating defaults if absent)
   const { data: prefRow } = await sb
@@ -40,11 +75,18 @@ export async function notify(input: NotifyInput) {
     .maybeSingle();
   const prefs = prefRow ?? { email_frequency: 'daily', in_app_enabled: true };
 
-  let notificationId: string | null = null;
+  // Email first, so the row can record whether it went: it cannot be changed afterwards for somebody else.
+  let emailSent = false;
+  if ((input.immediate || prefs.email_frequency === 'immediate') && prefs.email_frequency !== 'off') {
+    try {
+      emailSent = await sendOneOffEmail(sb, input);
+    } catch (e: unknown) {
+      console.error('[notify] email not sent', e instanceof Error ? e.message : e);
+    }
+  }
 
-  // 1. Write in-app row (unless explicitly off)
   if (prefs.in_app_enabled !== false) {
-    const { data } = await sb.from('notifications').insert({
+    const { error } = await insertNotifications(sb, [{
       user_id: input.user_id,
       notification_type: input.type,
       title: input.title,
@@ -52,45 +94,33 @@ export async function notify(input: NotifyInput) {
       related_entity_type: input.related_entity_type ?? null,
       related_entity_id: input.related_entity_id ?? null,
       send_via_email: prefs.email_frequency !== 'off',
-      email_sent: false,
-    }).select('id').single();
-    notificationId = data?.id ?? null;
-  }
-
-  // 2. Send email immediately if pref or caller demands it
-  const sendNow = input.immediate || prefs.email_frequency === 'immediate';
-  if (sendNow && prefs.email_frequency !== 'off') {
-    await sendOneOffEmail(sb, input, notificationId);
+      email_sent: emailSent,
+    }]);
+    // The action that caused it has already happened, so it must not look like it failed.
+    if (error) console.error('[notify] not saved:', error.message);
   }
 }
 
-async function sendOneOffEmail(sb: ReturnType<typeof createClient>, input: NotifyInput, notificationId: string | null) {
+async function sendOneOffEmail(sb: SupabaseClient, input: NotifyInput): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL || 'noreply@thefiscalfulcrum.com';
-  if (!apiKey) return;
+  if (!apiKey) return false;
 
   const { data: profile } = await sb
     .from('users_profile')
     .select('email, full_name')
     .eq('id', input.user_id)
     .maybeSingle();
-  if (!profile?.email) return;
+  if (!profile?.email) return false;
 
-  const resend = new Resend(apiKey);
-  await resend.emails.send({
+  const { error } = await new Resend(apiKey).emails.send({
     from,
     to: profile.email,
     subject: `[TFF] ${input.title}`,
     html: emailHtml(profile.full_name ?? '', input),
   });
-
-  // Only mark the exact notification row as sent
-  if (notificationId) {
-    await sb
-      .from('notifications')
-      .update({ email_sent: true })
-      .eq('id', notificationId);
-  }
+  if (error) console.error('[notify] email not sent', error.message);
+  return !error;
 }
 
 function emailHtml(name: string, n: NotifyInput) {

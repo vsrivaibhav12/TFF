@@ -48,6 +48,7 @@ const MIGRATIONS = [
   '2026-12-24-tally-auto-sync.sql',
   '2026-12-25-task-verification.sql',
   '2026-12-26-faster-access-rules.sql',
+  '2026-12-27-desktop-notifications.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -406,6 +407,40 @@ function extraChecks(): string {
   BEGIN PERFORM public.previous_task_assignees(ss, 'monthly', '2099-01', ARRAY[c2]); res := res || 'previous_signed_out=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || 'previous_signed_out=blocked;'; END;
   ${back}
 
+  -- W. notifications for somebody else, and desktop addresses
+  ${asUser('tm')}
+  ${attempt('notify_other', "INSERT INTO public.notifications (user_id, notification_type, title, message) VALUES (adm, 'other', 'ZZ', 'ZZ')")}
+  ${back}
+  IF to_regclass('public.push_subscriptions') IS NULL THEN
+    res := res || 'push_save=not_applied;push_own_seen=not_applied;push_direct_write=not_applied;push_moves_to_next_person=not_applied;push_other_seen=not_applied;push_targets_new=not_applied;push_targets_old=not_applied;push_targets_server=not_applied;push_signed_out=not_applied;';
+  ELSE
+    DECLARE nid uuid := gen_random_uuid(); oldn uuid := gen_random_uuid(); BEGIN
+      ${asUser('tm')}
+      ${attempt('push_save', "PERFORM public.save_push_subscription('https://fcm.googleapis.com/zz', 'k', 'a')")}
+      ${count('push_own_seen', 'push_subscriptions', "endpoint LIKE '%/zz'")}
+      ${attempt('push_direct_write', "INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (adm, 'https://fcm.googleapis.com/zz2', 'k', 'a')")}
+      ${back}
+      ${asUser('adm')}
+      PERFORM public.save_push_subscription('https://fcm.googleapis.com/zz', 'k', 'a');
+      ${count('push_moves_to_next_person', 'push_subscriptions', "endpoint LIKE '%/zz'")}
+      ${back}
+      INSERT INTO public.notifications (id, user_id, notification_type, title, message) VALUES (nid, adm, 'other', 'ZZ', 'ZZ');
+      INSERT INTO public.notifications (id, user_id, notification_type, title, message, created_at) VALUES (oldn, adm, 'other', 'ZZ', 'ZZ', now() - interval '1 day');
+      ${asUser('tm')}
+      ${count('push_other_seen', 'push_subscriptions', "endpoint LIKE '%/zz'")}
+      SELECT count(*) INTO n FROM public.push_targets(ARRAY[nid]) t WHERE t.endpoint LIKE '%/zz'; res := res || 'push_targets_new=' || n || ';';
+      SELECT count(*) INTO n FROM public.push_targets(ARRAY[oldn]); res := res || 'push_targets_old=' || n || ';';
+      ${back}
+      PERFORM set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+      SET LOCAL ROLE service_role;
+      SELECT count(*) INTO n FROM public.push_targets(ARRAY[nid]) t WHERE t.endpoint LIKE '%/zz'; res := res || 'push_targets_server=' || n || ';';
+      ${back}
+      SET LOCAL ROLE anon;
+      ${attempt('push_signed_out', 'PERFORM * FROM public.push_targets(ARRAY[nid])')}
+      ${back}
+    END;
+  END IF;
+
   -- V. checking finished tasks: needs the access, and never on your own work
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'guard_task_verification') THEN
     res := res || 'check_no_access=not_applied;check_own=not_applied;check_skip=not_applied;check_other=not_applied;check_send_back=not_applied;check_old_closed=not_applied;';
@@ -628,6 +663,16 @@ async function run(): Promise<void> {
 
 /** Expected results for checks that later migrations add through extraChecks(). */
 const EXTRA_EXPECTED: Record<string, string> = {
+  notify_other: 'allowed',
+  push_save: 'allowed',
+  push_own_seen: '1',
+  push_direct_write: 'blocked',
+  push_moves_to_next_person: '1',
+  push_other_seen: '0',
+  push_targets_new: '1',
+  push_targets_old: '0',
+  push_targets_server: '1',
+  push_signed_out: 'blocked',
   bill_original_kept: '100',
   quick_tracking: 'allowed',
   quick_tracking_saved: '1',

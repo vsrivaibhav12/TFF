@@ -6,6 +6,8 @@ import type { NavItem } from '@/components/shell/nav-icons';
 
 // Every page here needs the signed-in person, so none is prerendered at build time.
 export const dynamic = 'force-dynamic';
+// Here and not in the root layout, so the public website does not offer to install itself.
+export const metadata = { manifest: '/portal.webmanifest' };
 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

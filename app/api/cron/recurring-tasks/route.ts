@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isAuthorizedCron } from '@/lib/auth/cron-auth';
 import { chunkArray } from '@/lib/supabase/fetch-all';
+import { insertNotifications } from '@/lib/services/notification-service';
 import { createServiceClient } from '@/lib/supabase/service-role';
 import { listSchedulableSubServices } from '@/lib/repositories/deadlines';
 import { autoCreateRows, listActiveStaffIds, listAutoCreateIds } from '@/lib/repositories/recurring-tasks';
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
             for (const user_id of staff.admins) notices.push({ user_id, type: 'compliance_due', title: `${sub.name}, ${p.periodLabel}: ${n} ${n === 1 ? 'client needs' : 'clients need'} someone assigned`, message: `No task was created for ${p.noPerson.slice(0, 5).join(', ')}${n > 5 ? ` and ${n - 5} more` : ''}, because nobody did it last time and there is no default person.` });
           }
           if (notices.length > 0) {
-            const { error } = await sb.from('notifications').insert(notices.map((x) => ({
+            const { error } = await insertNotifications(sb, notices.map((x) => ({
               user_id: x.user_id, notification_type: x.type, title: x.title, message: x.message, related_entity_type: 'sub_service', related_entity_id: sub.id, send_via_email: true, email_sent: false,
             })));
             if (error) errors.push(`${sub.name} notices: ${error.message}`);

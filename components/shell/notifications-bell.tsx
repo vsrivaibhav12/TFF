@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { markAllNotificationsReadAction } from '@/lib/actions/notifications';
 import { toast } from 'sonner';
 import useSWR from 'swr';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 type Item = {
@@ -33,6 +33,12 @@ export default function NotificationsBell() {
 
   const count = data?.count ?? 0;
   const items = data?.items ?? [];
+
+  // The installed app shows the same number on its taskbar icon.
+  useEffect(() => {
+    if (!data || !('setAppBadge' in navigator)) return;
+    (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {});
+  }, [data, count]);
 
   function markAll() {
     startTransition(async () => {

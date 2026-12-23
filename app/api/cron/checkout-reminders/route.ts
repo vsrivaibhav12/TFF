@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
           title: 'Check out for today',
           message: 'You checked in today and have not checked out. Please check out so your hours are recorded correctly.',
           related_entity_type: 'attendance',
-        });
+        }, sb);
       } catch (e) {
         console.error('[checkout-reminders] could not notify', id, e instanceof Error ? e.message : e);
       }

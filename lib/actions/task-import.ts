@@ -8,6 +8,7 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { parseTasksBuffer, type ParsedTaskRow } from '@/lib/services/task-import-service';
 import { createTaskAction } from '@/lib/actions/tasks';
+import { noticeTasksAssigned, peopleToTell } from '@/lib/services/task-notices';
 import { buildTaskTitle } from '@/lib/utils';
 import { validateImportFile } from '@/lib/validation/file-import';
 
@@ -101,6 +102,7 @@ export async function commitTaskImportAction(input: {
     });
 
     let inserted = 0;
+    const told = new Map<string, number>();
     let skipped = 0;
     let failed = 0;
     const errors: TaskImportErrorEntry[] = [];
@@ -198,15 +200,17 @@ export async function commitTaskImportAction(input: {
         payload.due_date = d.toISOString().split('T')[0];
       }
 
-      const rAction = await createTaskAction(payload);
+      const rAction = await createTaskAction(payload, { quiet: true });
       if (rAction.success) {
         inserted++;
+        for (const id of peopleToTell([assigneeId], me.id)) told.set(id, (told.get(id) ?? 0) + 1);
       } else {
         failed++;
         errors.push({ row_index: r.row_index, task_info: taskInfo, error: rAction.error || 'Task creation failed' });
       }
     }
 
+    await noticeTasksAssigned({ counts: told, by: me, label: null });
     revalidatePath('/admin/tasks');
     revalidatePath('/team/tasks');
     return ok({ inserted, skipped, failed, errors });

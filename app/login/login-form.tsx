@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Loader2, Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
+import '@/lib/pwa/install'; // catches the browser's install offer if it comes before sign-in
 
 export default function LoginForm() {
   const router = useRouter();
@@ -33,6 +34,11 @@ export default function LoginForm() {
     // If a redirect target was provided (e.g. user hit a protected page while logged out), use it.
     // Otherwise route to the role-appropriate dashboard.
     const redirectTarget = safeRedirectPath(params.get('redirect'));
+    if (redirectTarget?.startsWith('/account/open')) {
+      // Not a page but an address that forwards to one, so the browser itself must follow it.
+      window.location.assign(redirectTarget);
+      return;
+    }
     if (redirectTarget) {
       router.replace(redirectTarget);
       router.refresh();

@@ -15,6 +15,6 @@ export const config = {
      * - public assets
      * - bizlens static (handled separately)
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|css|js)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|css|js|webmanifest)$).*)',
   ],
 };

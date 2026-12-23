@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service-role';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { followUpsDueByAssignee } from '@/lib/services/billing-followup';
+import { insertNotifications } from '@/lib/services/notification-service';
 import { todayIST } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -45,10 +46,10 @@ export async function GET(request: NextRequest) {
     for (const [userId, message] of targets) {
       const { data: already } = await sb.from('notifications').select('id').eq('user_id', userId).eq('title', title).gte('created_at', `${today}T00:00:00+05:30`).limit(1);
       if (already && already.length > 0) continue;
-      const { error } = await sb.from('notifications').insert({
+      const { error } = await insertNotifications(sb, [{
         user_id: userId, notification_type: 'payment_reminder', title, message,
         related_entity_type: 'billing', related_entity_id: null, send_via_email: true, email_sent: false,
-      });
+      }]);
       if (error) throw error;
       sent += 1;
     }

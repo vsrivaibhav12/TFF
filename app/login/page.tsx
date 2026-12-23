@@ -3,6 +3,7 @@ import Image from 'next/image';
 import LoginForm from './login-form';
 
 export const metadata = {
+  manifest: '/portal.webmanifest',
   title: 'Sign in — The Fiscal Fulcrum',
 };
 

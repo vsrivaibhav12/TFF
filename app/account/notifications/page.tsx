@@ -2,6 +2,7 @@ import { listNotifications, getNotificationPreferences } from '@/lib/repositorie
 import { requireUser } from '@/lib/auth/require-role';
 import NotificationPrefsForm from './prefs-form';
 import NotificationList from './notification-list';
+import { DesktopSettings } from '@/components/shell/desktop-setup';
 import BackButton from '@/components/sophistication/back-button';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,11 @@ export default async function NotificationsPage() {
       <section className="tff-card tff-card-pad space-y-4">
         <h2 className="text-base font-semibold">Email digest</h2>
         <NotificationPrefsForm initial={prefs as any} />
+      </section>
+
+      <section className="tff-card tff-card-pad space-y-4">
+        <h2 className="text-base font-semibold">This computer</h2>
+        <DesktopSettings userId={me.id} />
       </section>
 
       <section>

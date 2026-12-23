@@ -1,0 +1,23 @@
+{
+  "id": "/portal",
+  "name": "The Fiscal Fulcrum Portal",
+  "short_name": "TFF Portal",
+  "description": "Tasks, clients, compliance, billing and attendance for the firm's staff.",
+  "start_url": "/account/open?to=home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#0D9488",
+  "lang": "en-IN",
+  "icons": [
+    { "src": "/icons/portal-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/portal-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/portal-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tasks", "url": "/account/open?to=tasks", "icons": [{ "src": "/icons/portal-192.png", "sizes": "192x192" }] },
+    { "name": "Work done", "url": "/account/open?to=work-done", "icons": [{ "src": "/icons/portal-192.png", "sizes": "192x192" }] },
+    { "name": "Attendance", "url": "/account/open?to=attendance", "icons": [{ "src": "/icons/portal-192.png", "sizes": "192x192" }] },
+    { "name": "Clients", "url": "/account/open?to=clients", "icons": [{ "src": "/icons/portal-192.png", "sizes": "192x192" }] }
+  ]
+}

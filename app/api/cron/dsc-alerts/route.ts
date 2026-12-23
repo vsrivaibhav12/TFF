@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
         message: `${d.holder_name} (${businessName}) DSC expires on ${d.expiry_date}.`,
         related_entity_type: 'dsc_record',
         related_entity_id: d.id,
-      });
+      }, sb);
     }
 
     await sb.from('dsc_records').update({ expiry_alert_sent: true, expiry_alert_sent_date: today.toISOString().slice(0, 10) }).eq('id', d.id);

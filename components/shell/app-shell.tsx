@@ -18,6 +18,8 @@ import NotificationsBell from './notifications-bell';
 import { QuickActionsDropdown } from './quick-actions';
 import { GlobalTimer } from './global-timer';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { DesktopSetupStrip } from './desktop-setup';
+import { forgetThisDesktop, restoreDesktopNotifications } from '@/lib/pwa/push-client';
 import MobileBottomNavTeam from './mobile-bottom-nav-team';
 import { PersistentSidebar, isNavActive } from './persistent-sidebar';
 import { ICONS, type NavItem } from './nav-icons';
@@ -63,7 +65,7 @@ export default function AppShell({
   nav,
   children,
 }: {
-  user: { email: string; full_name: string | null; role: string };
+  user: { id: string; email: string; full_name: string | null; role: string };
   userRole: 'admin' | 'team';
   nav: NavItem[];
   children: React.ReactNode;
@@ -117,6 +119,8 @@ export default function AppShell({
   useGlobalShortcuts(shortcuts);
 
   async function logout() {
+    // Before signing out, while the server still knows who this is: the next person here must not get these notifications.
+    await forgetThisDesktop();
     const sb = createClient();
     await sb.auth.signOut();
     router.replace('/login');
@@ -124,6 +128,8 @@ export default function AppShell({
   }
 
   const roleBadge = getRoleBadge(userRole);
+
+  useEffect(() => { void restoreDesktopNotifications(user.id); }, [user.id]);
 
   useEffect(() => {
     const bump = () => setRecentTick((n) => n + 1);
@@ -320,7 +326,10 @@ export default function AppShell({
 
           {/* Content area */}
           <div id="main-content" className="px-4 md:px-7 pt-20 md:pt-6 pb-24 md:pb-10 bg-[#F6F7F9] min-h-screen">
-            <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+            <div className="mx-auto w-full max-w-[1600px]">
+              <DesktopSetupStrip userId={user.id} />
+              {children}
+            </div>
           </div>
         </main>
 

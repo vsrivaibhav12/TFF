@@ -18,6 +18,7 @@ import { createClient } from '@/lib/supabase/server';
 import { seedTaskStepsFromSop, seedTaskStepsFromTemplate } from '@/lib/services/task-steps-service';
 import { templateLinkPlan } from '@/lib/services/task-template-link';
 import { writeAudit } from '@/lib/services/audit-service';
+import { noticeTasksAssigned, peopleToTell } from '@/lib/services/task-notices';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { parseTaskFilterParams } from '@/lib/tasks/filter-params';
@@ -27,11 +28,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : 'unknown';
 }
+const countEach = (ids: string[], n = 1) => new Map(ids.map((id) => [id, n]));
 function errorCode(e: unknown): string {
   return (e as { code?: string })?.code ?? 'UNKNOWN';
 }
 
-export async function createTaskAction(input: CreateTaskInput): Promise<ActionResult<{ id: string }>> {
+/** `quiet` leaves telling the assignee to the caller, for an import that creates many tasks at once. */
+export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: boolean } = {}): Promise<ActionResult<{ id: string }>> {
   try {
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.create');
@@ -112,6 +115,9 @@ export async function createTaskAction(input: CreateTaskInput): Promise<ActionRe
     }
     
     await writeAudit({ action: 'task.create', entity_type: 'task', entity_id: data.id, performed_by: me.id, details: { client_id: parsed.data.client_id, title: parsed.data.title } });
+    if (!opts.quiet) {
+      await noticeTasksAssigned({ counts: countEach(peopleToTell([parsed.data.assigned_to], me.id)), by: me, label: resolvedPeriod.title ?? parsed.data.title, taskId: data.id });
+    }
     revalidatePath('/team/tasks');
     revalidatePath('/admin/tasks');
     revalidatePath(`/team/clients/${parsed.data.client_id}`);
@@ -210,6 +216,8 @@ export async function assignTaskAction(input: { task_id: string; assigned_to?: s
       changed_by: me.id,
     });
     await writeAudit({ action: 'task.assign', entity_type: 'task', entity_id: input.task_id, performed_by: me.id, details: { assigned_to: assigneeIds, reviewer_id: reviewerIds } });
+    const had = [task.assigned_to, ...(task.assignees ?? []).map((a: { id: string }) => a.id)];
+    await noticeTasksAssigned({ counts: countEach(peopleToTell(assigneeIds, me.id, had)), by: me, label: task.title, taskId: input.task_id });
     revalidatePath(`/team/tasks/${input.task_id}`);
     revalidatePath(`/admin/tasks/${input.task_id}`);
     return ok(undefined);
@@ -534,6 +542,7 @@ export async function bulkUpdateTasksAction(input: z.infer<typeof bulkUpdateTask
 
     let successCount = 0;
     let failedCount = 0;
+    const newlyAssigned: Array<{ id: string; title: string }> = [];
     
     // We update one by one to ensure we don't bypass any logic checks, though we could do a direct SQL UPDATE if performance requires.
     // For a few dozen tasks, this loop is fine.
@@ -562,6 +571,7 @@ export async function bulkUpdateTasksAction(input: z.infer<typeof bulkUpdateTask
           await taskRepo.setTaskRoleUser(taskId, 'reviewer', parsed.data.updates.reviewer_id ?? null, me.id);
         }
         successCount++;
+        if (parsed.data.updates.assigned_to && parsed.data.updates.assigned_to !== task.assigned_to) newlyAssigned.push({ id: taskId, title: task.title });
 
         await taskRepo.addTaskActivity({
           task_id: taskId,
@@ -576,6 +586,10 @@ export async function bulkUpdateTasksAction(input: z.infer<typeof bulkUpdateTask
     }
 
     await writeAudit({ action: 'task.bulk_update', entity_type: 'task', performed_by: me.id, details: { count: successCount, fields: Object.keys(parsed.data.updates) } });
+    if (newlyAssigned.length > 0) {
+      const one = newlyAssigned.length === 1 ? newlyAssigned[0] : null;
+      await noticeTasksAssigned({ counts: countEach(peopleToTell([parsed.data.updates.assigned_to], me.id), newlyAssigned.length), by: me, label: one?.title ?? null, taskId: one?.id });
+    }
     revalidatePath('/team/tasks');
     revalidatePath('/admin/tasks');
     return ok({ success: successCount, failed: failedCount });
@@ -637,6 +651,9 @@ export async function reassignTasksByFilterAction(
       performed_by: me.id,
       details: { assigned_to: parsed.data.assigned_to, matched: ids.length, updated: updatedIds.length, filters: parsed.data.filters },
     });
+    if (updatedIds.length > 0) {
+      await noticeTasksAssigned({ counts: countEach(peopleToTell([parsed.data.assigned_to], me.id), updatedIds.length), by: me, label: null });
+    }
     revalidatePath('/team/tasks');
     revalidatePath('/admin/tasks');
     return ok({ updated: updatedIds.length, skipped: ids.length - updatedIds.length });
