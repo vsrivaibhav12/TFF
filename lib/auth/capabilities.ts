@@ -176,7 +176,7 @@ export const CAPABILITY_DETAILS: Record<Capability, CapabilityMeta> = {
     label: 'Verify finished tasks',
     description: 'Check and sign off tasks that other people completed.',
     category: 'Tasks',
-    allows: ['Mark a completed task as verified', 'See the verification count on Home'],
+    allows: ['Sign off a finished task, or send it back with a reason (not their own work)', 'See finished tasks to check on Home and in Tasks'],
     without: 'Completed tasks stay unverified from their side.',
     needs: ['tasks.view'],
   },

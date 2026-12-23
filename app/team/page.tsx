@@ -33,7 +33,7 @@ import { TeamAttendancePrompt } from '@/components/dashboard/smart-prompts';
 import { TeamQuickActions } from '@/components/dashboard/team-quick-actions';
 import { WeekStrip, WaitingList, WorkloadBars } from '@/components/dashboard/home-widgets';
 import { CAPABILITY_DETAILS, denialMessage } from '@/lib/auth/capabilities';
-import { getManagerHome, getMemberHome } from '@/lib/services/home-service';
+import { getManagerHome, getMemberHome, countTasksToCheck } from '@/lib/services/home-service';
 
 export default async function TeamWorkspace({ searchParams }: { searchParams?: { access?: string } }) {
   const me = await requireRole(['team', 'admin']);
@@ -69,7 +69,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const canSeeApprovals = canApproveLeave || canApprovePermission || canApproveAttendance || isManager;
 
   const reportIdsForHome = directReports.map((r) => r.id);
-  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome] = await Promise.all([
+  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck] = await Promise.all([
     countTasksByStatus({ assignedTo: me.id }),
     countOverdueTasks({ assignedTo: me.id }),
     listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
@@ -78,7 +78,8 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     canSeeApprovals ? listPermissionRequests({ status: 'pending' }) : Promise.resolve([]),
     getTodayAttendance(me.id),
     getMemberHome(me.id),
-    isManager ? getManagerHome(reportIdsForHome, canVerify) : Promise.resolve(null),
+    isManager ? getManagerHome(reportIdsForHome) : Promise.resolve(null),
+    canVerify ? countTasksToCheck() : Promise.resolve(0),
   ]);
 
   const reportIds = directReports.map((r) => r.id);
@@ -93,7 +94,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     }
   }
 
-  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount });
+  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount, toCheck });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';
@@ -152,7 +153,6 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
               <h2 className="tff-section-title">Your team</h2>
               <p className="text-sm text-slate-500 mt-1">
                 <span className="tabular-nums">{managerHome.overdue}</span> overdue · <span className="tabular-nums">{managerHome.dueThisWeek}</span> due this week
-                {canVerify ? <> · <span className="tabular-nums">{managerHome.toVerify}</span> awaiting verification</> : null}
               </p>
             </div>
             <WorkloadBars rows={managerHome.workload} title="Workload of your reports" tasksHref="/team/tasks" />

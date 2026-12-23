@@ -17,6 +17,8 @@ import TaskStepsPanel from '@/components/tasks/task-steps-panel';
 import CustomFieldsPanel from '@/components/tasks/custom-fields-panel';
 import { ReadField } from './helpers';
 import { WorkLogList } from './work-log-list';
+import { TaskVerification } from './task-verification';
+import { isOwnTask } from '@/lib/services/task-modify-guard';
 import { TaskActionRail } from './task-action-rail';
 import { DuePill } from '@/components/tasks/task-cells';
 import { TaskEditForm } from './task-edit-form';
@@ -99,6 +101,9 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
           </div>
 
           <TaskActionRail ctx={ctx} />
+          {task.status === 'completed' && task.verification_status === 'pending' && (
+            <TaskVerification taskId={task.id} canVerify={ctx.canVerify} isOwn={isOwnTask(task, currentUserId)} onRefresh={ctx.onRefresh} />
+          )}
           {showStuckPicker && !isClosed && (
                 <div className="space-y-2 rounded-xl border border-[#E8EAEE] bg-slate-50/60 p-3">
                   <Select value={stuckReason} onValueChange={setStuckReason}>

@@ -23,6 +23,7 @@ export type CellTask = {
   due_date: string | null;
   is_stuck?: boolean | null;
   is_verified?: boolean;
+  verification_status?: string | null;
   clients?: { business_name: string } | null;
   users_profile?: { full_name: string } | null;
   sub_services?: { name: string } | null;
@@ -59,8 +60,9 @@ const STATUS: Record<string, { label: string; tone: PillTone }> = {
   cancelled: { label: 'Cancelled', tone: 'mute' },
 };
 
-/** Status with its icon. A stuck task shows "Stuck" instead, since that is what needs attention. */
-export function StatusPill({ status, stuck }: { status: string; stuck?: boolean | null }) {
+/** Status with its icon. What needs attention shows instead: a stuck task, or a finished one that waits for a check. */
+export function StatusPill({ status, stuck, toCheck }: { status: string; stuck?: boolean | null; toCheck?: boolean }) {
+  if (toCheck && status === 'completed') return <Pill tone="warn">To check</Pill>;
   if (stuck && status !== 'completed') return <Pill tone="info">Stuck</Pill>;
   const s = STATUS[status] ?? { label: status.replace(/_/g, ' '), tone: 'mute' as const };
   return <Pill tone={s.tone}>{s.label}</Pill>;
@@ -129,7 +131,7 @@ export function TaskCellContent({ col, t, ctx }: { col: string; t: CellTask; ctx
     case 'due_date':
       return <DuePill due={t.due_date} status={t.status} todayIso={ctx.todayIso} />;
     case 'status':
-      return ctx.statusSlot ? <>{ctx.statusSlot(t)}</> : <StatusPill status={t.status} stuck={t.is_stuck} />;
+      return ctx.statusSlot ? <>{ctx.statusSlot(t)}</> : <StatusPill status={t.status} stuck={t.is_stuck} toCheck={t.verification_status === 'pending'} />;
     case 'time_spent':
       return <span className="text-xs tabular-nums text-slate-600">{t.minutes_logged ? fmtHM(t.minutes_logged) : '—'}</span>;
     case 'owner':

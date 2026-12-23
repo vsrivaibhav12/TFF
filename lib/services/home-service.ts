@@ -65,19 +65,17 @@ export async function getMemberHome(userId: string) {
   return { todayIso, strip: weekStrip(tasks, todayIso, 6), waiting, minutesToday: minutes };
 }
 
+/** Finished tasks that wait for a check. */
+export const countTasksToCheck = () => countTasks({ status: ['completed'], verificationStatus: 'pending' });
+
 /** What a manager sees about the people who report to them. */
-export async function getManagerHome(reportIds: string[], canVerify: boolean) {
+export async function getManagerHome(reportIds: string[]) {
   const todayIso = todayIST();
   const tasks = await listOpenSlimTasks({ assignedToAny: reportIds });
   const weekEnd = addDaysIso(todayIso, 7);
-  const [workload, toVerify] = await Promise.all([
-    namedWorkload(tasks, todayIso, reportIds),
-    canVerify ? countTasks({ status: ['completed'], verificationStatus: 'pending' }) : Promise.resolve(0),
-  ]);
   return {
     overdue: tasks.filter((t) => t.due_date && t.due_date < todayIso).length,
     dueThisWeek: tasks.filter((t) => t.due_date && t.due_date >= todayIso && t.due_date <= weekEnd).length,
-    workload,
-    toVerify,
+    workload: await namedWorkload(tasks, todayIso, reportIds),
   };
 }

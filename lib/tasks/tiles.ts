@@ -3,7 +3,7 @@
 import { parseTaskFilterParams, type TaskFilterParams } from '@/lib/tasks/filter-params';
 import type { TaskFilterOpts } from '@/lib/repositories/tasks';
 
-export type TileKey = 'open' | 'overdue' | 'today' | 'week' | 'waiting' | 'unassigned';
+export type TileKey = 'open' | 'overdue' | 'today' | 'week' | 'waiting' | 'unassigned' | 'check';
 
 export type Tile = {
   key: TileKey;
@@ -19,7 +19,7 @@ type Params = Record<string, string | undefined>;
 
 const SCOPE = ['status', 'due_from', 'due_to', 'verification'];
 
-export function taskTiles(args: { todayIso: string; weekEndIso: string; yesterdayIso: string; isAdmin: boolean }): Tile[] {
+export function taskTiles(args: { todayIso: string; weekEndIso: string; yesterdayIso: string; isAdmin: boolean; canVerify?: boolean }): Tile[] {
   const tiles: Tile[] = [
     { key: 'open', label: 'Open', set: {}, reset: SCOPE },
     { key: 'overdue', label: 'Overdue', set: { due_to: args.yesterdayIso }, reset: SCOPE, tone: 'danger' },
@@ -28,6 +28,7 @@ export function taskTiles(args: { todayIso: string; weekEndIso: string; yesterda
     { key: 'waiting', label: 'Waiting on client', set: { status: 'blocked' }, reset: SCOPE, tone: 'warning' },
   ];
   if (args.isAdmin) tiles.push({ key: 'unassigned', label: 'Unassigned', set: { assigned: 'unassigned' }, reset: [...SCOPE, 'assigned'] });
+  if (args.canVerify) tiles.push({ key: 'check', label: 'To check', set: { status: 'completed', verification: 'pending' }, reset: SCOPE, tone: 'warning' });
   return tiles;
 }
 

@@ -14,8 +14,8 @@ import { displayTaskName, formatCurrencyINR } from '@/lib/utils';
 
 /** One list of what this person should act on today, each with its next step as a button. */
 export function MyDay({ day, base, canManageBills }: { day: Day; base: '/admin' | '/team'; canManageBills: boolean }) {
-  const { bills, tasks, approvals, unheld } = day;
-  const total = day.billCount + day.taskCount + approvals + unheld;
+  const { bills, tasks, approvals, toCheck, unheld } = day;
+  const total = day.billCount + day.taskCount + approvals + toCheck + unheld;
   return (
     <section aria-label="My day" className="tff-card">
       <div className="tff-card-head">
@@ -27,6 +27,11 @@ export function MyDay({ day, base, canManageBills }: { day: Day; base: '/admin' 
       {approvals > 0 && (
         <Link href={`${base}/approvals`} className="mb-1 flex items-center justify-between gap-3 rounded-xl tff-pill-warn px-3.5 py-2.5 text-sm font-medium">
           {approvals} {approvals === 1 ? 'approval' : 'approvals'} waiting for you <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      )}
+      {toCheck > 0 && (
+        <Link href={`${base}/tasks?status=completed&verification=pending`} className="mb-1 flex items-center justify-between gap-3 rounded-xl tff-pill-warn px-3.5 py-2.5 text-sm font-medium">
+          {toCheck} finished {toCheck === 1 ? 'task' : 'tasks'} to check <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       )}
       {tasks.length > 0 && (

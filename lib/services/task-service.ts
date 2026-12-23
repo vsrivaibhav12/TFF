@@ -3,11 +3,15 @@ import { ServiceError } from '@/lib/actions/result';
 import type { TaskStatus } from '@/lib/validation/schemas';
 import * as taskRepo from '@/lib/repositories/tasks';
 import { canTransition } from '@/lib/services/task-transitions';
-import { canModifyTask, canCompleteTask } from '@/lib/services/task-modify-guard';
-import { todayIST } from '@/lib/utils';
+import { canModifyTask, canCheckTask, canCompleteTask } from '@/lib/services/task-modify-guard';
+import { notify } from '@/lib/services/notification-service';
+import { displayTaskName, todayIST } from '@/lib/utils';
 
 export { canTransition, nextStatuses } from '@/lib/services/task-transitions';
 export { canModifyTask, canCompleteTask } from '@/lib/services/task-modify-guard';
+
+/** A task that has not been checked, and does not wait for a check. */
+const NOT_VERIFIED = { verification_status: 'not_required', is_verified: false, verified_by_user_id: null, verified_at: null };
 
 export interface TransitionInput {
   taskId: string;
@@ -58,13 +62,12 @@ export async function transitionTaskStatus(input: TransitionInput) {
     updated_at: new Date().toISOString(),
   };
   if (input.toStatus === 'in_progress' && !task.started_date) updates.started_date = today;
+  if (task.status === 'completed') Object.assign(updates, NOT_VERIFIED, { completed_date: null });
   if (input.toStatus === 'completed') {
     updates.completed_date = today;
-    // Reset verification so re-completed tasks require verification again.
-    updates.is_verified = false;
-    updates.verified_by_user_id = null;
-    updates.verified_at = null;
-    updates.verification_status = 'pending';
+    // A task finished again needs its check again, but only if its service asks for one.
+    Object.assign(updates, NOT_VERIFIED);
+    if (task.sub_service_id && (await taskRepo.subServiceNeedsCheck(task.sub_service_id))) updates.verification_status = 'pending';
     if (input.arnReference !== undefined) updates.arn_reference = input.arnReference || null;
     if (input.isArnClientVisible !== undefined) updates.is_arn_client_visible = input.isArnClientVisible;
     if (input.billReference !== undefined) updates.bill_reference = input.billReference || null;
@@ -151,30 +154,31 @@ export async function setTaskStuck(
   });
 }
 
-export async function verifyTask(taskId: string, performedBy: string, note?: string | null) {
+type Checker = { id: string; isAdmin: boolean; canVerify: boolean };
+
+async function taskToCheck(taskId: string, by: Checker) {
   const task = await taskRepo.getTask(taskId);
   if (!task) throw new ServiceError('Task not found', 'NOT_FOUND');
-  if (task.status !== 'completed') {
-    throw new ServiceError('Cannot verify: task is not completed yet', 'NOT_COMPLETED');
-  }
-  if (task.verification_status === 'verified') {
-    throw new ServiceError('Already verified', 'ALREADY_VERIFIED');
-  }
-  
-  await taskRepo.updateTaskRecord(taskId, {
-    verification_status: 'verified',
-    is_verified: true,
-    verified_by_user_id: performedBy,
-    verified_at: new Date().toISOString(),
-    verification_note: note ?? null,
-    updated_at: new Date().toISOString(),
-  });
-  
-  await taskRepo.addTaskActivity({
-    task_id: taskId,
-    action: 'task_verified',
-    field_name: 'verification_status',
-    new_value: 'verified',
-    changed_by: performedBy,
-  });
+  const check = canCheckTask(task, by);
+  if (!check.ok) throw new ServiceError(check.reason, 'NOT_ALLOWED');
+  return task;
+}
+
+/** Sign off a finished task. */
+export async function verifyTask(taskId: string, by: Checker) {
+  await taskToCheck(taskId, by);
+  const now = new Date().toISOString();
+  await taskRepo.updateTaskRecord(taskId, { verification_status: 'verified', is_verified: true, verified_by_user_id: by.id, verified_at: now, updated_at: now });
+  await taskRepo.addTaskActivity({ task_id: taskId, action: 'task_verified', field_name: 'verification_status', new_value: 'verified', changed_by: by.id });
+}
+
+/** Return a finished task to in progress, with what needs fixing as a note, and tell whoever did it. */
+export async function sendBackTask(taskId: string, by: Checker, reason: string) {
+  const task = await taskToCheck(taskId, by);
+  await taskRepo.updateTaskRecord(taskId, { ...NOT_VERIFIED, status: 'in_progress', completed_date: null, updated_at: new Date().toISOString() });
+  await taskRepo.addTaskActivity({ task_id: taskId, action: 'task_verified', field_name: 'verification_status', new_value: 'rejected', changed_by: by.id });
+  await taskRepo.addTaskNoteRecord({ task_id: taskId, note_text: `Sent back: ${reason}`, created_by: by.id });
+  const people = new Set([task.assigned_to, ...(task.assignees ?? []).map((a: { id: string }) => a.id)].filter((id): id is string => !!id && id !== by.id));
+  // The task is already back; a failed notice must not look like a failed send-back.
+  await Promise.allSettled([...people].map((user_id) => notify({ user_id, type: 'team_alert', title: `Sent back: ${displayTaskName(task)}`, message: reason, related_entity_type: 'task', related_entity_id: taskId })));
 }

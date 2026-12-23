@@ -39,6 +39,8 @@ export interface TaskRow {
 }
 
 export interface TaskDetail extends TaskRow {
+  /** Everyone the task is assigned to. */
+  assignees?: { id: string; full_name: string }[];
   assignee: { id: string; full_name: string; email: string } | null;
   reviewer: { id: string; full_name: string; email: string } | null;
   sub_services: { id: string; code: string; name: string; services: { name: string } | null } | null;
@@ -448,6 +450,13 @@ export async function setTaskRoleUser(taskId: string, role: 'assignee' | 'review
     const { error } = await sb.from('task_assignees').insert({ task_id: taskId, user_id: userId, role, assigned_by: assignedBy });
     if (error) throw error;
   }
+}
+
+/** Whether the service asks for its finished tasks to be checked. */
+export async function subServiceNeedsCheck(id: string): Promise<boolean> {
+  const { data, error } = await createClient().from('sub_services').select('requires_verification').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data?.requires_verification === true;
 }
 
 export async function updateTaskRecord(id: string, payload: Record<string, unknown>) {
