@@ -1,5 +1,5 @@
 import 'server-only';
-import * as XLSX from 'xlsx';
+import { readSheetRows } from '@/lib/services/spreadsheet-rows';
 
 export interface ParsedTaskRow {
   row_index: number;
@@ -54,12 +54,7 @@ function normalizePan(v: string): string {
 }
 
 export function parseTasksBuffer(buffer: Buffer | Uint8Array, fileName?: string): ParsedTaskRow[] {
-  const isCsv = (fileName ?? '').toLowerCase().endsWith('.csv');
-  const wb = XLSX.read(buffer, { type: isCsv ? 'string' : 'buffer', raw: false });
-  const sheetName = wb.SheetNames[0];
-  if (!sheetName) return [];
-  const ws = wb.Sheets[sheetName];
-  const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false });
+  const aoa: any[][] = readSheetRows(buffer, fileName);
   if (aoa.length === 0) return [];
 
   const headerRow = aoa[0];
