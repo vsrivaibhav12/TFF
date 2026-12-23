@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
+import { forPerson, isPerson, MINE } from '@/lib/repositories/task-people';
 import type { SlimTask } from '@/lib/services/home-metrics';
 
 /** Every open task with just the columns the dashboards need. Paged, so it is complete beyond 1,000 rows. */
@@ -8,10 +9,10 @@ export async function listOpenSlimTasks(opts: { assignedTo?: string; assignedToA
   return fetchAll<SlimTask>(() => {
     let q = sb
       .from('tasks')
-      .select('id, assigned_to, due_date, is_blocked_on_client, updated_at')
+      .select(`id, assigned_to, due_date, is_blocked_on_client, updated_at${isPerson(opts.assignedTo) ? `, ${MINE}` : ''}`)
       .eq('is_deleted', false)
       .in('status', ['pending', 'in_progress']);
-    if (opts.assignedTo) q = q.eq('assigned_to', opts.assignedTo);
+    if (opts.assignedTo) q = forPerson(q, opts.assignedTo);
     if (opts.assignedToAny && opts.assignedToAny.length > 0) q = q.in('assigned_to', opts.assignedToAny);
     return q;
   });
@@ -39,10 +40,9 @@ export type WaitingTask = { id: string; title: string; updated_at: string | null
 /** This person's tasks that are waiting on a client, longest waiting first. */
 export async function listWaitingTasks(userId: string, limit = 5): Promise<WaitingTask[]> {
   const sb = createClient();
-  const { data, error } = await sb
+  const { data, error } = await forPerson(sb
     .from('tasks')
-    .select('id, title, updated_at, clients!tasks_client_id_fkey(business_name)')
-    .eq('assigned_to', userId)
+    .select(`id, title, updated_at, clients!tasks_client_id_fkey(business_name), ${MINE}`), userId)
     .eq('is_deleted', false)
     .eq('is_blocked_on_client', true)
     .in('status', ['pending', 'in_progress'])

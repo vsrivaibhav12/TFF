@@ -160,7 +160,7 @@ describe('Runtime safety', () => {
     it('countTasks exists and mirrors listTasks filters', () => {
       const content = readFile('lib', 'repositories', 'tasks.ts');
       assert(content.includes('export async function countTasks'), 'countTasks must be exported');
-      assert(content.includes("select('id', { count: 'exact', head: true })"), 'countTasks must use head count');
+      assert(content.includes("select(withPerson('id', opts), { count: 'exact', head: true })"), 'countTasks must use head count');
     });
   });
 

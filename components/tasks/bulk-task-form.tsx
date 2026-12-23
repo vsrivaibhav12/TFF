@@ -11,6 +11,7 @@ import { previousFor, suggestAssignee } from '@/lib/services/previous-assignee';
 import { defaultPeriodKey, resolveTaskPeriodType, type SubServicePeriodType } from '@/lib/periods';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
@@ -85,9 +86,9 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
   }, [periodType]);
 
   // 3. Assignees
-  const [assigneeMap, setAssigneeMap] = useState<Record<string, { assignee?: string; reviewer?: string }>>({});
+  const [assigneeMap, setAssigneeMap] = useState<Record<string, { assignees?: string[]; reviewer?: string }>>({});
   const [selectedForAssign, setSelectedForAssign] = useState<Set<string>>(new Set());
-  const [bulkAssignee, setBulkAssignee] = useState<string>('');
+  const [bulkAssignees, setBulkAssignees] = useState<string[]>([]);
   const [bulkReviewer, setBulkReviewer] = useState<string>('');
 
   const filteredClients = clients.filter((c) => {
@@ -131,9 +132,9 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
   const previous = usePreviousAssignees(step === 'assignees' || step === 'preview' ? f.sub_service_id : '', f.period_key, selectedClientsList.map((c) => clientOfKey(c.id)));
   const activeIds = useMemo(() => new Set(team.map((t) => t.id)), [team]);
   const suggestionFor = (clientId: string) => suggestAssignee({ previous: previousFor(previous, clientId), defaultId: null, activeIds });
-  const assigneeOf = (clientId: string): string | undefined => {
-    const chosen = assigneeMap[clientId];
-    return chosen && 'assignee' in chosen ? chosen.assignee : suggestionFor(clientId)?.userId;
+  const assigneesOf = (clientId: string): string[] => {
+    const suggested = suggestionFor(clientId)?.userId;
+    return assigneeMap[clientId]?.assignees ?? (suggested ? [suggested] : []);
   };
 
   const allSelectedForAssign = selectedClientsList.length > 0 && selectedForAssign.size === selectedClientsList.length;
@@ -156,7 +157,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
       selectedForAssign.forEach((id) => {
         next[id] = {
           ...next[id],
-          ...(bulkAssignee ? { assignee: bulkAssignee } : {}),
+          ...(bulkAssignees.length > 0 ? { assignees: bulkAssignees } : {}),
           reviewer: bulkReviewer || next[id]?.reviewer,
         };
       });
@@ -164,16 +165,14 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
     });
     toast.success(`Applied to ${selectedForAssign.size} clients`);
     setSelectedForAssign(new Set()); // clear selection after apply
-    setBulkAssignee('');
+    setBulkAssignees([]);
     setBulkReviewer('');
   }
 
-  function setSingleAssignee(clientId: string, field: 'assignee' | 'reviewer', val: string) {
-    setAssigneeMap((prev) => ({
-      ...prev,
-      [clientId]: { ...prev[clientId], [field]: val === 'unassigned' ? undefined : val }
-    }));
+  function setFor(clientId: string, change: { assignees?: string[]; reviewer?: string }) {
+    setAssigneeMap((prev) => ({ ...prev, [clientId]: { ...prev[clientId], ...change } }));
   }
+  const teamOptions = team.map((t) => ({ value: t.id, label: t.full_name }));
 
   const [progress, setProgress] = useState({ done: 0, total: 0 });
 
@@ -195,7 +194,8 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
           title: autoTitle.trim(),
           description: f.description || undefined,
           priority: f.priority,
-          assigned_to: assigneeOf(clientId),
+          assigned_to: assigneesOf(clientId)[0],
+          assignee_ids: assigneesOf(clientId).length > 1 ? assigneesOf(clientId) : undefined,
           reviewer_id: mapping.reviewer || undefined,
           due_date: f.due_date,
           sub_service_id: f.sub_service_id || undefined,
@@ -369,12 +369,9 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
               <h3 className="text-sm font-semibold">Bulk apply assignees</h3>
             </div>
             <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1.5 w-48">
-                <Label className="text-xs text-slate-500">Assignee</Label>
-                <Select value={bulkAssignee} onValueChange={setBulkAssignee}>
-                  <SelectTrigger className="h-8 text-sm bg-white"><SelectValue placeholder="Select..." /></SelectTrigger>
-                  <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
-                </Select>
+              <div className="space-y-1.5 w-64">
+                <Label className="text-xs text-slate-500">Assignees</Label>
+                <MultiSelect options={teamOptions} value={bulkAssignees} onChange={setBulkAssignees} placeholder="Select..." searchPlaceholder="Search team..." className="min-h-8 bg-white" />
               </div>
               <div className="space-y-1.5 w-48">
                 <Label className="text-xs text-slate-500">Reviewer</Label>
@@ -383,7 +380,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
                   <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              <Button size="sm" className="h-8" disabled={selectedForAssign.size === 0 || (!bulkAssignee && !bulkReviewer)} onClick={applyBulkAssignees}>
+              <Button size="sm" className="h-8" disabled={selectedForAssign.size === 0 || (bulkAssignees.length === 0 && !bulkReviewer)} onClick={applyBulkAssignees}>
                 Apply to {selectedForAssign.size} selected
               </Button>
             </div>
@@ -396,7 +393,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
                   <tr>
                     <th className="px-4 py-2 w-10 text-center"><Checkbox checked={allSelectedForAssign} onCheckedChange={toggleAllAssignRows} /></th>
                     <th className="px-4 py-2">Client Task</th>
-                    <th className="px-4 py-2 w-48">Assignee</th>
+                    <th className="px-4 py-2 w-64">Assignees</th>
                     <th className="px-4 py-2 w-48">Reviewer</th>
                   </tr>
                 </thead>
@@ -410,19 +407,11 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
                         </td>
                         <td className="px-4 py-2 font-medium text-slate-900">{c.business_name}</td>
                         <td className="px-4 py-2">
-                          <Select value={assigneeOf(c.id) ?? 'unassigned'} onValueChange={(v) => setSingleAssignee(c.id, 'assignee', v)}>
-                            <SelectTrigger className="h-8 text-xs border-transparent hover:border-slate-200 bg-transparent hover:bg-white shadow-none">
-                              <SelectValue placeholder="Unassigned" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="unassigned" className="text-slate-500">Unassigned</SelectItem>
-                              {team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                          {suggestionFor(c.id) && assigneeOf(c.id) === suggestionFor(c.id)?.userId && <p className="px-3 text-xs text-slate-500">{suggestionFor(c.id)?.reason}</p>}
+                          <MultiSelect options={teamOptions} value={assigneesOf(c.id)} onChange={(v) => setFor(c.id, { assignees: v })} placeholder="Unassigned" searchPlaceholder="Search team..." className="min-h-8 border-transparent bg-transparent text-xs shadow-none hover:border-slate-200 hover:bg-white" />
+                          {suggestionFor(c.id) && assigneesOf(c.id).join() === suggestionFor(c.id)?.userId && <p className="px-3 text-xs text-slate-500">{suggestionFor(c.id)?.reason}</p>}
                         </td>
                         <td className="px-4 py-2">
-                          <Select value={currentMap.reviewer || 'unassigned'} onValueChange={(v) => setSingleAssignee(c.id, 'reviewer', v)}>
+                          <Select value={currentMap.reviewer || 'unassigned'} onValueChange={(v) => setFor(c.id, { reviewer: v === 'unassigned' ? undefined : v })}>
                             <SelectTrigger className="h-8 text-xs border-transparent hover:border-slate-200 bg-transparent hover:bg-white shadow-none">
                               <SelectValue placeholder="None" />
                             </SelectTrigger>
@@ -464,7 +453,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
               <h4 className="text-xs font-semibold text-slate-900 mb-2">Assignment Overview</h4>
               <div className="max-h-32 overflow-y-auto text-xs text-slate-500 space-y-1">
                 {selectedClientsList.slice(0, 5).map(c => {
-                  const aName = assigneeOf(c.id) ? team.find(t => t.id === assigneeOf(c.id))?.full_name : 'Unassigned';
+                  const aName = assigneesOf(c.id).map((id) => team.find((t) => t.id === id)?.full_name).join(', ') || 'Unassigned';
                   return <div key={c.id} className="flex justify-between border-b border-slate-50 pb-1"><span className="truncate pr-2">{c.business_name}</span><span className="font-medium shrink-0">{aName}</span></div>;
                 })}
                 {selectedClientsList.length > 5 && <div className="pt-1 italic">...and {selectedClientsList.length - 5} more</div>}

@@ -1,3 +1,4 @@
+import { peopleOf } from '@/lib/repositories/task-people';
 import { isAuthorizedCron } from '@/lib/auth/cron-auth';
 import { type NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service-role';
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
   try {
     tasks = await fetchAll<any>(() => 
       sb.from('tasks')
-        .select('id, title, due_date, assigned_to, client_id, status, clients(business_name), users_profile!tasks_assigned_to_fkey(email, full_name)')
+        .select('id, title, due_date, assigned_to, client_id, status, clients(business_name), users_profile!tasks_assigned_to_fkey(id, email), people:task_assignees(role, users_profile!task_assignees_user_id_fkey(id, email, is_active))')
         .eq('is_deleted', false)
         .in('status', ['pending', 'in_progress'])
         .gte('due_date', today.toISOString().slice(0, 10))
@@ -35,13 +36,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Group by assignee email
+  // Group by email: everyone on the task, not only its main person
   const byEmail = new Map<string, any[]>();
   for (const t of tasks ?? []) {
-    const email = (t as any).users_profile?.email;
-    if (!email) continue;
-    if (!byEmail.has(email)) byEmail.set(email, []);
-    byEmail.get(email)!.push(t);
+    const others = (t.people ?? []).filter((p: any) => p.role === 'assignee' && p.users_profile?.is_active).map((p: any) => p.users_profile);
+    for (const { email } of peopleOf<any>(t.users_profile, others)) {
+      if (!email) continue;
+      if (!byEmail.has(email)) byEmail.set(email, []);
+      byEmail.get(email)!.push(t);
+    }
   }
 
   let sent = 0;

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
-import { listTasks, countTasks, countTaskTabs, enrichTasksWithLabels, enrichTasksWithProgress, enrichTasksWithTimeSpent } from '@/lib/repositories/tasks';
+import { listTasks, countTasks, countTaskTabs, enrichTasksWithLabels, enrichTasksWithProgress, enrichTasksWithTimeSpent, enrichTasksWithPeople } from '@/lib/repositories/tasks';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { listSubServices } from '@/lib/repositories/services';
 import { listLabels } from '@/lib/repositories/task-custom-fields';
@@ -59,10 +59,10 @@ const addDaysIso = (n: number) =>
  * who may open them, which table component they use and a few labels, so one
  * implementation serves both and the route files stay a few lines long.
  */
-/** Adds the labels, steps progress and time logged that each row shows. */
+/** Adds the labels, steps progress, time logged and other people that each row shows. */
 async function withDetails(rows: Awaited<ReturnType<typeof listTasks>>) {
-  const [labelled, progress, timed] = await Promise.all([enrichTasksWithLabels(rows), enrichTasksWithProgress(rows), enrichTasksWithTimeSpent(rows)]);
-  return labelled.map((t, i) => ({ ...t, ...progress[i], minutes_logged: timed[i].minutes_logged }));
+  const [labelled, progress, timed, people] = await Promise.all([enrichTasksWithLabels(rows), enrichTasksWithProgress(rows), enrichTasksWithTimeSpent(rows), enrichTasksWithPeople(rows)]);
+  return labelled.map((t, i) => ({ ...t, ...progress[i], minutes_logged: timed[i].minutes_logged, other_assignees: people[i].other_assignees }));
 }
 
 export default async function TasksListPage({
@@ -158,6 +158,7 @@ export default async function TasksListPage({
                 team={team ?? []}
                 allSubServices={subServices ?? []}
                 currentUserId={me.id}
+                canAssign={canAssign}
                 {...(isAdminView ? { triggerLabel: 'New task', triggerVariant: 'default' as const } : {})}
               />
             )}

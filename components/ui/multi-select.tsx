@@ -55,16 +55,18 @@ export function MultiSelect({
     onChange(Array.from(next));
   }
 
-  const selectedLabels = options.filter((o) => selectedSet.has(o.value));
+  // In the order chosen: for assignees the first is the main person.
+  const selectedLabels = value.flatMap((v) => options.filter((o) => o.value === v));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn('w-full justify-between font-normal hover:bg-slate-50 h-auto min-h-9 py-1 px-2', className)}
+          className={cn('w-full justify-between font-normal hover:bg-slate-50 h-auto md:h-auto min-h-9 py-1 px-2', className)}
         >
           <div className="flex flex-wrap gap-1">
             {selectedLabels.length === 0 && <span className="text-slate-500">{placeholder}</span>}

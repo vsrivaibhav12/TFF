@@ -34,7 +34,8 @@ function errorCode(e: unknown): string {
 }
 
 /** `quiet` leaves telling the assignee to the caller, for an import that creates many tasks at once. */
-export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: boolean } = {}): Promise<ActionResult<{ id: string }>> {
+/** `warning` is set when the task was created but the others could not be added to it. */
+export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: boolean } = {}): Promise<ActionResult<{ id: string; warning?: string }>> {
   try {
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'tasks.create');
@@ -42,6 +43,10 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
     const parsed = createTaskSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
+    // The database lets only those who may assign tasks put several people on one.
+    const people = [...new Set([parsed.data.assigned_to, ...(parsed.data.assignee_ids ?? [])].filter((id): id is string => !!id))];
+    if (people.length > 1) await requireCapability(me, 'tasks.assign');
+
     // The period must fit what the sub-service declares (none, monthly, quarterly, ...).
     const periodCtx = await getTaskPeriodContext(parsed.data.sub_service_id, parsed.data.client_id, parsed.data.gst_registration_id ?? null);
     if (periodCtx.registrationProblem) return fail(periodCtx.registrationProblem, 'VALIDATION');
@@ -52,7 +57,7 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
       period_quarter: parsed.data.period_quarter,
     });
     if (!resolvedPeriod.ok) return fail(resolvedPeriod.reason, 'VALIDATION');
-    const { period_key: _ignoredKey, ...taskFields } = parsed.data;
+    const { period_key: _ignoredKey, assignee_ids: _people, ...taskFields } = parsed.data;
 
     // Inherit is_billable from sub-service if linked
     let isBillable = parsed.data.is_billable ?? false;
@@ -81,6 +86,7 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
     const data = await taskRepo.createTaskWithAutoNumber({
       ...taskFields,
       ...(resolvedPeriod.columns ?? {}),
+      assigned_to: people[0] ?? null,
       gst_registration_id: periodCtx.registrationId ?? null,
       title: resolvedPeriod.title ?? parsed.data.title,
       status: 'pending',
@@ -88,6 +94,16 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
       bill_amount: null,
       bill_reference: null,
     });
+
+    let warning: string | undefined;
+    if (people.length > 1) {
+      try {
+        await taskRepo.setTaskAssignees(data.id, people, parsed.data.reviewer_id ? [parsed.data.reviewer_id] : [], me.id);
+      } catch (e: unknown) {
+        console.error('[createTaskAction] could not add the other assignees', e);
+        warning = 'Task created, but only the first assignee was saved. Open the task to add the others';
+      }
+    }
     
     await taskRepo.addTaskActivity({
       task_id: data.id,
@@ -118,13 +134,13 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
     
     await writeAudit({ action: 'task.create', entity_type: 'task', entity_id: data.id, performed_by: me.id, details: { client_id: parsed.data.client_id, title: parsed.data.title } });
     if (!opts.quiet) {
-      await noticeTasksAssigned({ counts: countEach(peopleToTell([parsed.data.assigned_to], me.id)), by: me, label: resolvedPeriod.title ?? parsed.data.title, taskId: data.id });
+      await noticeTasksAssigned({ counts: countEach(peopleToTell(warning ? people.slice(0, 1) : people, me.id)), by: me, label: resolvedPeriod.title ?? parsed.data.title, taskId: data.id });
     }
     revalidatePath('/team/tasks');
     revalidatePath('/admin/tasks');
     revalidatePath(`/team/clients/${parsed.data.client_id}`);
     revalidatePath(`/admin/clients/${parsed.data.client_id}`);
-    return ok({ id: data.id });
+    return ok({ id: data.id, warning });
   } catch (e: unknown) {
     return fail(errorMessage(e), errorCode(e));
   }

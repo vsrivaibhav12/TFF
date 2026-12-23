@@ -41,6 +41,8 @@ export const createTaskSchema = z.object({
   title: z.string().min(2).max(200),
   description: z.string().max(2000).optional().nullable(),
   assigned_to: z.guid().optional().nullable(),
+  /** Everyone on the task, the main person first. */
+  assignee_ids: z.array(z.guid()).max(20).optional(),
   reviewer_id: z.guid().optional().nullable(),
   due_date: z.string().date(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),

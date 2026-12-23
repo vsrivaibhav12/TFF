@@ -26,6 +26,7 @@ export type CellTask = {
   verification_status?: string | null;
   clients?: { business_name: string } | null;
   users_profile?: { full_name: string } | null;
+  other_assignees?: string[];
   sub_services?: { name: string } | null;
   labels?: { code: string; display_name: string; color_hex: string | null }[];
   progress_pct?: number;
@@ -68,13 +69,13 @@ export function StatusPill({ status, stuck, toCheck }: { status: string; stuck?:
   return <Pill tone={s.tone}>{s.label}</Pill>;
 }
 
-/** Initials avatar plus first name. */
-export function OwnerChip({ name }: { name: string | null | undefined }) {
+/** Initials avatar plus first name, and how many others are on it. */
+export function OwnerChip({ name, others = [] }: { name: string | null | undefined; others?: string[] }) {
   if (!name) return <span className="text-xs text-slate-400">Unassigned</span>;
   return (
-    <span className="inline-flex min-w-0 items-center gap-2" title={name}>
+    <span className="inline-flex min-w-0 items-center gap-2" title={[name, ...others].join(', ')}>
       <InitialsAvatar name={name} />
-      <span className="truncate text-xs text-slate-700">{name.split(' ')[0]}</span>
+      <span className="truncate text-xs text-slate-700">{name.split(' ')[0]}{others.length > 0 && ` +${others.length}`}</span>
     </span>
   );
 }
@@ -135,7 +136,7 @@ export function TaskCellContent({ col, t, ctx }: { col: string; t: CellTask; ctx
     case 'time_spent':
       return <span className="text-xs tabular-nums text-slate-600">{t.minutes_logged ? fmtHM(t.minutes_logged) : '—'}</span>;
     case 'owner':
-      return <OwnerChip name={t.users_profile?.full_name} />;
+      return <OwnerChip name={t.users_profile?.full_name} others={t.other_assignees} />;
     case 'labels':
       return t.labels && t.labels.length > 0 ? <TaskLabelPills labels={t.labels} maxVisible={3} size="xs" /> : <span className="text-xs text-slate-300">—</span>;
     case 'priority':

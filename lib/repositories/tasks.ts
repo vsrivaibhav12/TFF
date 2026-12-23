@@ -3,6 +3,7 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import type { TaskStatus } from '@/lib/validation/schemas';
 import { todayIST } from '@/lib/utils';
+import { forPerson, isPerson, MINE, peopleOf } from '@/lib/repositories/task-people';
 import { fetchAll, chunkArray, readInChunks } from '@/lib/supabase/fetch-all';
 import { searchTaskIds } from '@/lib/tasks/search-once';
 import { tabCountsOf, type TabTask, type TaskTabCounts } from '@/lib/tasks/tab-counts';
@@ -131,6 +132,9 @@ function applyStatusFilter(query: any, status: TaskFilterOpts['status']) {
   return q;
 }
 
+/** The columns to read, with the join that `applyTaskFilters` needs when it filters by person. */
+const withPerson = (columns: string, opts: Pick<TaskFilterOpts, 'assignedTo'>): string => (isPerson(opts.assignedTo) ? `${columns}, ${MINE}` : columns);
+
 function applyTaskFilters(query: any, opts: TaskFilterOpts, ids: string[] | undefined) {
   let q = query;
   if (ids) q = q.in('id', ids);
@@ -148,7 +152,7 @@ function applyTaskFilters(query: any, opts: TaskFilterOpts, ids: string[] | unde
   if (opts.stuckOrHigh) q = q.or('is_stuck.eq.true,priority.eq.high');
   if (opts.dueOn) q = q.eq('due_date', opts.dueOn);
   if (opts.assignedTo === 'unassigned') q = q.is('assigned_to', null);
-  else if (opts.assignedTo) q = q.eq('assigned_to', opts.assignedTo);
+  else if (opts.assignedTo) q = forPerson(q, opts.assignedTo);
   return applyStatusFilter(q, opts.status);
 }
 
@@ -162,7 +166,7 @@ async function fetchTaskRows(
   limit: number,
 ): Promise<TaskRow[]> {
   const q = applyTaskFilters(
-    sb.from('tasks').select(TASK_LIST_SELECT).eq('is_deleted', false)
+    sb.from('tasks').select(withPerson(TASK_LIST_SELECT, opts)).eq('is_deleted', false)
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('id', { ascending: true }),
     opts,
@@ -209,7 +213,7 @@ export async function countTasks(opts: TaskFilterOpts = {}) {
 
   const countFor = async (subset: string[] | undefined) => {
     const q = applyTaskFilters(
-      sb.from('tasks').select('id', { count: 'exact', head: true }).eq('is_deleted', false),
+      sb.from('tasks').select(withPerson('id', opts), { count: 'exact', head: true }).eq('is_deleted', false),
       opts,
       subset,
     );
@@ -233,6 +237,8 @@ export async function countTaskTabs(
   base: TaskFilterOpts,
   dates: { todayIso: string; weekEndIso: string },
 ): Promise<TaskTabCounts | null> {
+  // The function and the search count look only at the main person, so one person's tabs are counted one by one.
+  if (isPerson(base.assignedTo)) return null;
   const sb = createClient();
   if (base.q?.trim() || base.labels?.length) return countSearchedTabs(sb, base, dates);
   const { data, error } = await sb.rpc('task_tab_counts', {
@@ -313,8 +319,10 @@ export async function getTask(id: string): Promise<TaskDetail | null> {
       const u = Array.isArray(r.users_profile) ? r.users_profile[0] : r.users_profile;
       return u && (u as { id?: string }).id ? u : null;
     };
-    (data as Record<string, unknown>).assignees = rows.filter((r) => r.role === 'assignee').map(extractUser).filter(Boolean);
-    (data as Record<string, unknown>).reviewers = rows.filter((r) => r.role === 'reviewer').map(extractUser).filter(Boolean);
+    const named = (role: string) => rows.filter((r) => r.role === role).map(extractUser).filter(Boolean) as Array<{ id: string }>;
+    const main = data as unknown as { assignee?: { id: string } | null; reviewer?: { id: string } | null };
+    (data as Record<string, unknown>).assignees = peopleOf(main.assignee, named('assignee'));
+    (data as Record<string, unknown>).reviewers = peopleOf(main.reviewer, named('reviewer'));
   }
   return data as TaskDetail | null;
 }
@@ -353,6 +361,13 @@ export async function countTasksByStatus(opts: { assignedTo?: string; clientId?:
     cancelled: 0,
   };
 
+  if (isPerson(opts.assignedTo)) {
+    const statuses = Object.keys(counts) as TaskStatus[];
+    const found = await Promise.all(statuses.map((s) => countTasks({ assignedTo: opts.assignedTo, clientId: opts.clientId, status: [s] })));
+    statuses.forEach((s, i) => { counts[s] = found[i]; });
+    return counts;
+  }
+
   const { data, error } = await sb.rpc('count_tasks_by_status', {
     p_assigned_to: opts.assignedTo || null,
     p_client_id: opts.clientId || null,
@@ -368,11 +383,11 @@ export async function countTasksByStatus(opts: { assignedTo?: string; clientId?:
 export async function countOverdueTasks(opts: { assignedTo?: string } = {}) {
   const sb = createClient();
   const today = todayIST();
-  let q = sb.from('tasks').select('id', { count: 'exact', head: true })
+  let q = sb.from('tasks').select(withPerson('id', opts), { count: 'exact', head: true })
     .eq('is_deleted', false)
     .lt('due_date', today)
     .not('status', 'in', '(completed,cancelled)');
-  if (opts.assignedTo) q = q.eq('assigned_to', opts.assignedTo);
+  if (opts.assignedTo) q = forPerson(q, opts.assignedTo);
   const { count, error } = await q;
   if (error) throw error;
   return count ?? 0;
@@ -519,6 +534,19 @@ export async function enrichTasksWithProgress<T extends { id: string }>(tasks: T
   });
 }
 
+/** Adds other_assignees: the names of everyone on the task besides the main person. */
+export async function enrichTasksWithPeople<T extends { id: string; assigned_to?: string | null }>(tasks: T[]): Promise<(T & { other_assignees: string[] })[]> {
+  const sb = createClient();
+  type Row = { task_id: string; user_id: string; users_profile: { full_name: string } | { full_name: string }[] | null };
+  const rows = await readInChunks(tasks.map((t) => t.id), 150, (ids) => fetchAll<Row>(() =>
+    sb.from('task_assignees').select('id, task_id, user_id, users_profile!task_assignees_user_id_fkey(full_name)').eq('role', 'assignee').in('task_id', ids)));
+  return tasks.map((t) => ({
+    ...t,
+    other_assignees: rows.filter((r) => r.task_id === t.id && r.user_id !== t.assigned_to)
+      .flatMap((r) => (Array.isArray(r.users_profile) ? r.users_profile : r.users_profile ? [r.users_profile] : []).map((u) => u.full_name)),
+  }));
+}
+
 /** Adds minutes_logged: the total of every work-done entry on each task. */
 export async function enrichTasksWithTimeSpent<T extends { id: string }>(tasks: T[]): Promise<(T & { minutes_logged: number })[]> {
   if (tasks.length === 0) return [];
@@ -568,7 +596,7 @@ export async function listTaskIdsForFilter(
   const out: string[] = [];
   for (const subset of subsets) {
     const rows = await fetchAll<{ id: string }>(
-      () => applyTaskFilters(sb.from('tasks').select('id').eq('is_deleted', false), opts, subset),
+      () => applyTaskFilters(sb.from('tasks').select(withPerson('id', opts)).eq('is_deleted', false), opts, subset),
       cap + 1,
     );
     out.push(...rows.map((r) => r.id));

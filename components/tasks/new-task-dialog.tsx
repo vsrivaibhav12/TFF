@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { ClientSearchCombobox } from '@/components/clients/client-search-combobox';
 import { createTaskAction } from '@/lib/actions/tasks';
@@ -29,17 +30,19 @@ interface Props {
   triggerLabel?: string;
   triggerVariant?: 'default' | 'outline';
   currentUserId?: string;
+  /** May put several people on a task. */
+  canAssign?: boolean;
 }
 
 function getTomorrowIST(): string {
   const today = todayIST();
   const [y, m, d] = today.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() + 1);
+  const date = new Date(Date.UTC(y, m - 1, d)); // UTC, or India's offset turns tomorrow back into today
+  date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
 }
 
-export default function NewTaskDialog({ clients = [], team, allSubServices = [], defaultClientId, triggerLabel = 'New task', triggerVariant = 'default', currentUserId }: Props) {
+export default function NewTaskDialog({ clients = [], team, allSubServices = [], defaultClientId, triggerLabel = 'New task', triggerVariant = 'default', currentUserId, canAssign = false }: Props) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [showMore, setShowMore] = useState(false);
@@ -54,6 +57,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
     description: '',
     priority: 'medium' as const,
     assigned_to: currentUserId ?? '',
+    also: [] as string[],
     due_date: getTomorrowIST(),
     period_key: '',
   });
@@ -183,6 +187,9 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
     fetch(`/api/task-templates?sub_service_id=${f.sub_service_id}`).then((r) => r.json()).then((j) => setTaskTemplates(j.items ?? [])).catch(() => setTaskTemplates([]));
   }, [f.sub_service_id]);
 
+  // The main person first, then the others in the order they were chosen.
+  const people = [f.assigned_to, ...f.also].filter(Boolean);
+
   function validate(): boolean {
     const next: Record<string, string> = {};
     if (!f.client_id) next.client_id = 'Pick a client';
@@ -200,6 +207,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
         description: f.description || undefined,
         priority: f.priority,
         assigned_to: f.assigned_to || undefined,
+        assignee_ids: f.also.length > 0 ? people : undefined,
         due_date: f.due_date || undefined,
         sub_service_id: f.sub_service_id || undefined,
         gst_registration_id: chosenRegistration?.id ?? undefined,
@@ -209,9 +217,9 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
       };
       const r = await createTaskAction(payload);
       if (r.success) {
-        toast.success('Task created');
+        if (r.data.warning) toast.warning(r.data.warning); else toast.success('Task created');
         setOpen(false);
-        setF({ client_id: defaultClientId ?? '', sub_service_id: '', task_template_id: '', title: '', description: '', priority: 'medium', assigned_to: currentUserId ?? '', due_date: getTomorrowIST(), period_key: '' });
+        setF({ client_id: defaultClientId ?? '', sub_service_id: '', task_template_id: '', title: '', description: '', priority: 'medium', assigned_to: currentUserId ?? '', also: [], due_date: getTomorrowIST(), period_key: '' });
         setAutoTitle('');
         setAssigneeTouched(false);
         autoAssignee.current = currentUserId ?? '';
@@ -229,7 +237,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>New task</DialogTitle></DialogHeader>
-        <form className="space-y-3">
+        <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
           {!defaultClientId && (
             <div className="space-y-2">
               <Label>Client *</Label>
@@ -303,11 +311,22 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
               <Input type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Assignee</Label>
-              <Select value={f.assigned_to} onValueChange={(v) => { setAssigneeTouched(true); set('assigned_to', v); }}>
-                <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
-                <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
-              </Select>
+              <Label>{canAssign ? 'Assignees' : 'Assignee'}</Label>
+              {canAssign ? (
+                <MultiSelect
+                  options={team.map((t) => ({ value: t.id, label: t.full_name }))}
+                  value={people}
+                  onChange={(v) => { setAssigneeTouched(true); setF((p) => ({ ...p, assigned_to: v[0] ?? '', also: v.slice(1) })); }}
+                  placeholder="Unassigned"
+                  searchPlaceholder="Search team..."
+                />
+              ) : (
+                <Select value={f.assigned_to} onValueChange={(v) => { setAssigneeTouched(true); set('assigned_to', v); }}>
+                  <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                  <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
+                </Select>
+              )}
+              {f.also.length > 0 && <p className="text-xs text-slate-500">{team.find((t) => t.id === f.assigned_to)?.full_name} is the main person. Everyone chosen sees the task in their list.</p>}
               {suggestion && f.assigned_to === suggestion.userId && <p className="text-xs text-slate-500">{suggestion.reason}</p>}
             </div>
           </div>
