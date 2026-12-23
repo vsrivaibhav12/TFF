@@ -54,3 +54,13 @@ describe('tasks page', () => {
     assert.equal(text.split('const base =').length - 1, 1, 'base must be declared once');
   });
 });
+
+describe('public pages', () => {
+  it('keep their content in the prerendered HTML (search engines and link previews do not run scripts)', () => {
+    const layout = readFileSync(join(process.cwd(), 'app/layout.tsx'), 'utf-8');
+    assert.doesNotMatch(layout, /<Suspense|useSearchParams/, 'a Suspense around every page hides the whole page when anything inside reads the address');
+    const dock = readFileSync(join(process.cwd(), 'lib/state/dock-state.tsx'), 'utf-8');
+    assert.match(dock, /<Suspense fallback=\{null\}>\s*<DockUrlSync\b[^>]*\/>\s*<\/Suspense>/, 'DockUrlSync reads the address, so it needs its own Suspense');
+    assert.equal(dock.split('useSearchParams()').length - 1, 1, 'only DockUrlSync may read the address');
+  });
+});

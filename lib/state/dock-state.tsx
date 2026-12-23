@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getDockList } from '@/lib/state/dock-list';
 
@@ -69,7 +69,10 @@ export function DockProvider({ children }: { children: ReactNode }) {
     <DockStateContext.Provider value={stack}>
       <DockActionsContext.Provider value={actions}>
         {children}
-        <DockUrlSync setStack={setStack} isUserAction={isUserAction} />
+        {/* Reading the address skips prerendering up to the nearest Suspense, so it gets its own: the page stays in the HTML. */}
+        <Suspense fallback={null}>
+          <DockUrlSync setStack={setStack} isUserAction={isUserAction} />
+        </Suspense>
       </DockActionsContext.Provider>
     </DockStateContext.Provider>
   );
