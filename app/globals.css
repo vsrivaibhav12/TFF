@@ -155,6 +155,32 @@ h4, h5, h6 {
   ::-webkit-scrollbar-track { background: #F4F4F5; }
   ::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 999px; border: 2px solid #F4F4F5; }
   ::-webkit-scrollbar-thumb:hover { background: #0D9488; }
+  /* The menu's scrollbar shows only while the pointer is over the menu. */
+  aside > nav::-webkit-scrollbar { width: 8px; }
+  aside > nav::-webkit-scrollbar-track { background: transparent; }
+  aside > nav::-webkit-scrollbar-thumb { border: 2px solid transparent; background: transparent; background-clip: content-box; }
+  aside:hover > nav::-webkit-scrollbar-thumb { background-color: #CBD5E1; }
+}
+
+/* Installed app with its title bar hidden (Window Controls Overlay): the portal's own top bar becomes the top of the
+   window. The browser draws the window buttons over the top right corner, so nothing may sit there. */
+@media (display-mode: window-controls-overlay) {
+  :root {
+    --titlebar-h: env(titlebar-area-height, 33px);
+    --titlebar-left: env(titlebar-area-x, 0px);
+    --titlebar-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)));
+  }
+  /* What the window is dragged by, on every page. Controls inside it still take clicks. */
+  body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--titlebar-h); pointer-events: none; -webkit-app-region: drag; app-region: drag; }
+  .tff-top-bar, .tff-sidebar-brand { height: 48px; -webkit-app-region: drag; app-region: drag; }
+  a, button, input, select, textarea, [role='button'], [role='menu'], [role='dialog'] { -webkit-app-region: no-drag; app-region: no-drag; }
+  .tff-top-bar { padding-right: calc(var(--titlebar-right) + 12px); }
+  .tff-sidebar-brand { padding-left: calc(var(--titlebar-left) + 18px); }
+  .tff-mobile-bar { padding-top: calc(var(--titlebar-h) + 6px); }
+  .tff-mobile-drawer { padding-top: calc(var(--titlebar-h) + 52px); }
+  .tff-side-panel { padding-top: var(--titlebar-h); }
+  @media (max-width: 767px) { #main-content { padding-top: calc(var(--titlebar-h) + 80px); } }
+  @media (min-width: 1280px) { .tff-side-panel.is-beside { top: 64px; padding-top: 0; } }
 }
 
 /* === Word reveal (headline-by-word stagger) === */

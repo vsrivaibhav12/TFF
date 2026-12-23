@@ -8,6 +8,8 @@ import type { NavItem } from '@/components/shell/nav-icons';
 export const dynamic = 'force-dynamic';
 // Here and not in the root layout, so the public website does not offer to install itself.
 export const metadata = { manifest: '/portal.webmanifest' };
+// The title bar of the installed app takes this colour: the page's own background, so the window reads as one piece.
+export const viewport = { themeColor: '#F6F7F9' };
 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

@@ -150,6 +150,11 @@ export function DesktopSettings({ userId }: { userId: string }) {
         <Switch id="desktop-notifications" data-testid="desktop-notifications" checked={state === 'on'} onCheckedChange={toggle} disabled={pending || (state !== 'on' && state !== 'off')} />
       </div>
       <StartWithWindows />
+      <div data-testid="window-tips">
+        <div className="text-sm font-medium text-slate-900">Working in the app</div>
+        <p className="mt-1 text-xs text-slate-500">To give the portal the full window, choose Hide title bar, the small arrow beside the window buttons.</p>
+        <p className="mt-1 text-xs text-slate-500">To import an Excel or CSV file, drop it anywhere on the portal, or right-click it in Windows and choose Open with, then TFF Portal.</p>
+      </div>
     </div>
   );
 }

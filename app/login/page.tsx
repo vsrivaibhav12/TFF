@@ -6,6 +6,8 @@ export const metadata = {
   manifest: '/portal.webmanifest',
   title: 'Sign in — The Fiscal Fulcrum',
 };
+// The title bar of the installed app takes this colour: the page's own background, so the window reads as one piece.
+export const viewport = { themeColor: '#F6F7F9' };
 
 export default function LoginPage() {
   return (

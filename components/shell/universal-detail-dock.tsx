@@ -81,9 +81,9 @@ export function UniversalDetailDock() {
       />
       <div
         className={cn(
-          'fixed right-0 top-0 bottom-0 z-[101] flex w-full max-w-full flex-col border-l border-[#E8EAEE] bg-white shadow-[0_30px_70px_-20px_rgba(11,47,45,0.45)] transition-transform duration-200 ease-out',
+          'tff-side-panel fixed right-0 top-0 bottom-0 z-[101] flex w-full max-w-full flex-col border-l border-[#E8EAEE] bg-white shadow-[0_30px_70px_-20px_rgba(11,47,45,0.45)] transition-transform duration-200 ease-out',
           topItem.type === 'task' ? 'md:w-[540px]' : 'md:w-[50vw] md:min-w-[640px] md:max-w-[90vw]',
-          beside && 'xl:bottom-4 xl:right-7 xl:top-[76px] xl:z-30 xl:w-[456px] xl:overflow-hidden xl:rounded-2xl xl:border xl:shadow-card',
+          beside && 'is-beside xl:bottom-4 xl:right-7 xl:top-[76px] xl:z-30 xl:w-[456px] xl:overflow-hidden xl:rounded-2xl xl:border xl:shadow-card',
         )}
         style={{ transform: 'translateX(0)' }}
       >

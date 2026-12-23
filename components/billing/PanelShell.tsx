@@ -26,7 +26,7 @@ export function PanelShell({ closeHref, title, subtitle, children }: { closeHref
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute right-0 top-0 h-full w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-xl outline-none"
+        className="tff-side-panel absolute right-0 top-0 h-full w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

@@ -111,7 +111,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
   return (
     <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-[232px] bg-gradient-to-b from-white to-[#FAFCFC] border-r border-[#E8EAEE] z-40 flex-col">
       {/* Logo */}
-      <div className="h-[60px] flex items-center px-[18px] shrink-0">
+      <div className="tff-sidebar-brand h-[60px] flex items-center px-[18px] shrink-0">
         <Link href={`/${role}`} className="flex items-center gap-2">
           <Image src="/logo.png" width={140} height={28} className="h-7 w-auto object-contain" alt="" priority />
           <span className="text-[15px] font-semibold tracking-[-0.015em] text-slate-900">Fiscal Fulcrum</span>

@@ -43,4 +43,4 @@ export async function installApp(): Promise<boolean> {
 }
 
 /** True when this window is the installed app rather than a browser tab. */
-export const isInstalledWindow = (): boolean => window.matchMedia('(display-mode: standalone)').matches;
+export const isInstalledWindow = (): boolean => window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;

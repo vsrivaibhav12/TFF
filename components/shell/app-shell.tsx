@@ -18,6 +18,7 @@ import NotificationsBell from './notifications-bell';
 import { QuickActionsDropdown } from './quick-actions';
 import { GlobalTimer } from './global-timer';
 import { TimerHost } from './floating-timer';
+import { FileDrop } from './open-file';
 import { closeFloatingWindow } from '@/lib/timer/floating-window';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DesktopSetupStrip } from './desktop-setup';
@@ -163,7 +164,7 @@ export default function AppShell({
         <PersistentSidebar role={userRole} nav={nav} user={user} onLogout={logout} />
 
         {/* Mobile header */}
-        <div className="md:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
+        <div className="tff-mobile-bar md:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
           <Link href={`/${userRole}`} className="flex items-center gap-2">
             <Image src="/logo.png" width={140} height={28} className="h-7 w-auto object-contain" alt="The Fiscal Fulcrum" priority />
             
@@ -198,7 +199,7 @@ export default function AppShell({
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="absolute left-0 top-0 bottom-0 flex w-72 flex-col bg-white pt-[52px] shadow-lg"
+                className="tff-mobile-drawer absolute left-0 top-0 bottom-0 flex w-72 flex-col bg-white pt-[52px] shadow-lg"
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
@@ -276,7 +277,7 @@ export default function AppShell({
         {/* Main content */}
         <main className={`flex-1 min-w-0 transition-colors duration-300 ${desktopMargin}`}>
           {/* Desktop top bar */}
-          <div className="hidden md:flex items-center justify-between gap-4 px-7 h-[60px] sticky top-0 z-20 bg-[#F6F7F9]/80 backdrop-blur-md border-b border-[rgba(15,42,46,0.06)]">
+          <div className="tff-top-bar hidden md:flex items-center justify-between gap-4 px-7 h-[60px] sticky top-0 z-20 bg-[#F6F7F9]/80 backdrop-blur-md border-b border-[rgba(15,42,46,0.06)]">
             {/* Breadcrumbs */}
             <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-slate-500">
               <Link href={`/${userRole}`} className="hover:text-slate-900 transition-colors capitalize">
@@ -342,6 +343,7 @@ export default function AppShell({
         {/* Detail dock */}
         <UniversalDetailDock />
         <TimerHost userId={user.id} />
+        <FileDrop />
 
         {/* Global overlays */}
         <ErrorBoundary>

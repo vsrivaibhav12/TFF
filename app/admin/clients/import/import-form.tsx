@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChevronLeft, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, ClipboardList } from 'lucide-react';
 import { toast } from 'sonner';
+import { useOpenedFile } from '@/lib/pwa/opened-file';
 import {
   previewClientImportAction,
   previewGstnPasteAction,
@@ -24,10 +25,20 @@ export default function ClientImportPage() {
   const [pasteText, setPasteText] = useState('');
   const [pending, startTransition] = useTransition();
 
+  // A file opened from Windows or dropped on the portal goes straight to the preview.
+  useOpenedFile('clients', (file) => {
+    const fd = new FormData();
+    fd.set('file', file);
+    setMode('file');
+    runPreview(fd);
+  });
+
   function onUploadPreview(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const fd = new FormData(form);
+    runPreview(new FormData(e.currentTarget));
+  }
+
+  function runPreview(fd: FormData) {
     startTransition(async () => {
       const r = await previewClientImportAction(fd);
       if (!r.success) { toast.error(r.error); return; }
