@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { addManualWorkDoneAction } from '@/lib/actions/work-done';
-import { todayIST } from '@/lib/utils';
 import { elapsedSeconds, IDLE, minutesToLog, parseTimer, pauseTimer, startTimer, stopPlan, type TimerState } from './timer-state';
 
 // One timer per person and computer. It lives in localStorage, so every tab, the installed app and the floating window
@@ -74,15 +73,15 @@ export const start = (taskId: string | null): void => { read(); write(startTimer
 export const pause = (): void => { read(); write(pauseTimer(state, Date.now())); };
 export const discard = (): void => write(IDLE);
 
-/** Start on a task. False when the timer already holds time for another one. */
+/** Start on a task. False when the timer already holds time for another one; time with no task yet moves to this one. */
 export function startOn(taskId: string): boolean {
   read();
-  if (state.taskId !== taskId && elapsedSeconds(state, Date.now()) > 0) return false;
+  if (state.taskId && state.taskId !== taskId && elapsedSeconds(state, Date.now()) > 0) return false;
   write(startTimer({ ...state, taskId }, Date.now(), taskId));
   return true;
 }
 
-export interface StopResult { ok: boolean; message: string | null; /** The time is still on the timer and the person may throw it away. */ kept?: boolean }
+export interface StopResult { ok: boolean; needsTask?: boolean; message: string | null; /** The time is still on the timer and the person may throw it away. */ kept?: boolean }
 
 /** Stop and log. The timer is emptied only once the time is saved. */
 export async function stop(fallbackTaskId: string | null = null): Promise<StopResult> {
@@ -95,7 +94,7 @@ export async function stop(fallbackTaskId: string | null = null): Promise<StopRe
       discard();
       return { ok: true, message: 'Under a minute, so nothing was logged' };
     case 'needs_task':
-      return { ok: false, kept: true, message: 'Choose the task this time belongs to, then log it' };
+      return { ok: false, needsTask: true, kept: true, message: 'Choose the task this time belongs to, then log it' };
     case 'too_long':
       return { ok: false, kept: true, message: 'This timer ran for more than 10 hours. Add the time under Work done, then discard it' };
   }
@@ -103,9 +102,9 @@ export async function stop(fallbackTaskId: string | null = null): Promise<StopRe
   changed();
   try {
     const minutes = minutesToLog(seconds);
-    const end = Date.now();
+    const end = state.pausedAt ?? Date.now();
     const r = await addManualWorkDoneAction({
-      task_id: taskId, work_date: todayIST(), duration_minutes: minutes, note: 'Logged with timer',
+      task_id: taskId, work_date: new Date(end).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), duration_minutes: minutes, note: 'Logged with timer',
       started_at: new Date(end - seconds * 1000).toISOString(), ended_at: new Date(end).toISOString(),
     });
     if (!r.success) return { ok: false, kept: true, message: r.error };

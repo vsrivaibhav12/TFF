@@ -165,6 +165,11 @@ describe('notification buttons', () => {
     assert.equal(canAct('task', 'start-timer'), false);
     for (const k of kinds) assert.equal(canAct(k, 'open') || canAct(k, 'approve') || canAct(k, ''), false);
   });
+  it('checking out from an old reminder cannot move a check-out already made', () => {
+    const src = read('lib/actions/attendance.ts');
+    const body = src.slice(src.indexOf('function checkOutAction'), src.indexOf('overrideSchema'));
+    assert.match(body, /\.is\('check_out_time', null\)\s*\.select\('id'\)/);
+  });
   it('approvals are only opened, never decided, from a notification', () => {
     for (const k of ['leave_approval', 'permission_approval']) assert.deepEqual(notificationButtons(k).map((b) => b.action), ['open', 'read']);
     assert.equal(notificationPath('admin', { related_entity_type: 'leave_approval', related_entity_id: 'x' }), '/admin/approvals');

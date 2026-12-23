@@ -28,7 +28,7 @@ export function GlobalTimer() {
     const r = await stop(contextTaskId);
     if (!r.message) return;
     if (r.ok) toast.success(r.message);
-    else toast.error(r.message, r.kept ? { action: { label: 'Discard time', onClick: discard } } : undefined);
+    else toast.error(r.needsTask ? 'Open the task this time belongs to, then stop the timer again' : r.message, r.kept ? { action: { label: 'Discard time', onClick: discard } } : undefined);
   }
 
   const float = canFloat && (

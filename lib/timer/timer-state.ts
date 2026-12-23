@@ -7,10 +7,12 @@ export interface TimerState {
   seconds: number;
   /** When the current run started (epoch ms). */
   startedAt: number | null;
+  /** When it was last paused (epoch ms), so time logged later is still dated when it was worked. */
+  pausedAt: number | null;
   taskId: string | null;
 }
 
-export const IDLE: TimerState = { isRunning: false, seconds: 0, startedAt: null, taskId: null };
+export const IDLE: TimerState = { isRunning: false, seconds: 0, startedAt: null, pausedAt: null, taskId: null };
 
 /** Shorter than this is not worth an entry. */
 export const MIN_SECONDS = 60;
@@ -24,7 +26,7 @@ export function parseTimer(raw: string | null): TimerState {
     if (!p || typeof p !== 'object') return IDLE;
     const seconds = typeof p.seconds === 'number' && p.seconds > 0 ? Math.floor(p.seconds) : 0;
     const isRunning = p.isRunning === true && typeof p.startedAt === 'number';
-    return { isRunning, seconds, startedAt: isRunning ? p.startedAt! : null, taskId: typeof p.taskId === 'string' ? p.taskId : null };
+    return { isRunning, seconds, startedAt: isRunning ? p.startedAt! : null, pausedAt: !isRunning && typeof p.pausedAt === 'number' ? p.pausedAt : null, taskId: typeof p.taskId === 'string' ? p.taskId : null };
   } catch {
     return IDLE;
   }
@@ -34,9 +36,10 @@ export const elapsedSeconds = (t: TimerState, now: number): number =>
   t.seconds + (t.isRunning && t.startedAt !== null ? Math.max(0, Math.floor((now - t.startedAt) / 1000)) : 0);
 
 export const startTimer = (t: TimerState, now: number, taskId: string | null): TimerState =>
-  t.isRunning ? t : { ...t, isRunning: true, startedAt: now, taskId: t.taskId ?? taskId };
+  t.isRunning ? t : { ...t, isRunning: true, startedAt: now, pausedAt: null, taskId: t.taskId ?? taskId };
 
-export const pauseTimer = (t: TimerState, now: number): TimerState => ({ ...t, isRunning: false, seconds: elapsedSeconds(t, now), startedAt: null });
+export const pauseTimer = (t: TimerState, now: number): TimerState =>
+  t.isRunning ? { ...t, isRunning: false, seconds: elapsedSeconds(t, now), startedAt: null, pausedAt: now } : t;
 
 export type StopPlan = 'clear' | 'needs_task' | 'too_long' | 'log';
 

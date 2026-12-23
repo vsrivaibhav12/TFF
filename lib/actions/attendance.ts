@@ -84,11 +84,15 @@ export async function checkOutAction(): Promise<ActionResult<void>> {
       .eq('attendance_date', today)
       .maybeSingle();
     if (!existing) return fail('No check-in for today', 'NO_CHECKIN');
-    const { error } = await sb
+    // Only the first check-out counts: an old reminder or a page left open must not move it later.
+    const { data: saved, error } = await sb
       .from('attendance_logs')
       .update({ check_out_time: now })
-      .eq('id', (existing as { id: string }).id);
+      .eq('id', (existing as { id: string }).id)
+      .is('check_out_time', null)
+      .select('id');
     if (error) return fail(error.message, 'DB');
+    if (!saved || saved.length === 0) return fail('You have already checked out today', 'ALREADY_CHECKED_OUT');
     revalidatePath('/team/attendance');
     return ok(undefined);
   } catch (e: any) {
