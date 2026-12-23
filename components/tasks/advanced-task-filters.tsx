@@ -214,7 +214,7 @@ export default function AdvancedTaskFilters({ clients: initialClients = [], team
                   </label>
                   <label htmlFor="filter-verified" className="flex items-center gap-2 cursor-pointer">
                     <Checkbox id="filter-verified" checked={f.is_verified === 'true'} onCheckedChange={(c) => update('is_verified', c ? 'true' : 'false')} />
-                    <span className="text-xs">Verified by manager</span>
+                    <span className="text-xs">Verified</span>
                   </label>
                 </div>
               </div>
@@ -244,6 +244,7 @@ export default function AdvancedTaskFilters({ clients: initialClients = [], team
             if (k === 'is_billable') label = `Billable only`;
             if (k === 'is_stuck') label = `Stuck only`;
             if (k === 'is_verified') label = `Verified only`;
+            if (k === 'verification') label = v === 'pending' ? 'To check' : `Verification: ${v}`;
             if (k === 'period_year') label = `Year: ${v}`;
             if (k === 'period_month') label = `Month: ${new Date(2000, parseInt(v) - 1, 1).toLocaleString('en-IN', { month: 'short' })}`;
 

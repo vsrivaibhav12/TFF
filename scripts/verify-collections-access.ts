@@ -46,6 +46,7 @@ const MIGRATIONS = [
   '2026-12-22-previous-task-assignees.sql',
   '2026-12-23-recurring-tasks.sql',
   '2026-12-24-tally-auto-sync.sql',
+  '2026-12-25-task-verification.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>
@@ -404,6 +405,45 @@ function extraChecks(): string {
   BEGIN PERFORM public.previous_task_assignees(ss, 'monthly', '2099-01', ARRAY[c2]); res := res || 'previous_signed_out=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || 'previous_signed_out=blocked;'; END;
   ${back}
 
+  -- V. checking finished tasks: needs the access, and never on your own work
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'guard_task_verification') THEN
+    res := res || 'check_no_access=not_applied;check_own=not_applied;check_skip=not_applied;check_other=not_applied;check_send_back=not_applied;check_old_closed=not_applied;';
+  ELSE
+    DECLARE tk uuid; ok text := 'UPDATE public.tasks SET verification_status = ''verified'', is_verified = true WHERE id = '; BEGIN
+      SELECT count(*) INTO n FROM public.tasks WHERE status = 'completed' AND verification_status = 'pending' AND completed_date < date '2026-12-22';
+      res := res || 'check_old_closed=' || n || ';';
+      INSERT INTO public.tasks (client_id, sub_service_id, title, status, priority, assigned_to, due_date, verification_status)
+      VALUES (c2, ss, 'ZZ check', 'completed', 'medium', tm, date '2099-01-01', 'pending') RETURNING id INTO tk;
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability = 'verify_tasks';
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by, revoked_at) VALUES (tm, 'verify_tasks', prime, now());
+      ${asUser('tm')}
+      BEGIN EXECUTE ok || quote_literal(tk); GET DIAGNOSTICS n = ROW_COUNT; res := res || 'check_no_access=' || CASE WHEN n = 0 THEN 'blocked' ELSE 'allowed' END || ';'; EXCEPTION WHEN OTHERS THEN res := res || 'check_no_access=blocked;'; END;
+      ${back}
+      UPDATE public.staff_capabilities SET revoked_at = NULL WHERE user_id = tm AND capability = 'verify_tasks';
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability = 'tasks.view';
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'tasks.view', prime); -- the access it needs
+      ${asUser('tm')}
+      BEGIN EXECUTE ok || quote_literal(tk); res := res || 'check_own=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || 'check_own=blocked;'; END;
+      BEGIN UPDATE public.tasks SET verification_status = 'not_required' WHERE id = tk; res := res || 'check_skip=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || 'check_skip=blocked;'; END;
+      ${back}
+      UPDATE public.tasks SET assigned_to = adm WHERE id = tk;
+      ${asUser('tm')}
+      BEGIN
+        UPDATE public.tasks SET status = 'in_progress', verification_status = 'not_required' WHERE id = tk;
+        INSERT INTO public.task_activity (task_id, action, field_name, new_value, changed_by) VALUES (tk, 'task_verified', 'verification_status', 'rejected', tm);
+        INSERT INTO public.task_notes (task_id, note_text, created_by) VALUES (tk, 'ZZ', tm);
+        SELECT count(*) INTO n FROM public.tasks WHERE id = tk AND status = 'in_progress';
+        res := res || 'check_send_back=' || n || ';';
+      EXCEPTION WHEN OTHERS THEN res := res || 'check_send_back=' || translate(sqlerrm, ';"', ', ') || ';'; END;
+      ${back}
+      UPDATE public.tasks SET status = 'completed', verification_status = 'pending' WHERE id = tk;
+      ${asUser('tm')}
+      BEGIN EXECUTE ok || quote_literal(tk); GET DIAGNOSTICS n = ROW_COUNT; res := res || 'check_other=' || n || ';'; EXCEPTION WHEN OTHERS THEN res := res || 'check_other=blocked;'; END;
+      ${back}
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability IN ('verify_tasks', 'tasks.view');
+    END;
+  END IF;
+
   -- T. recurring tasks: only the server may run them, only for a service switched on, and a deleted task never comes back
   IF to_regprocedure('public.auto_create_deadline_tasks(uuid,text,text,integer,integer,integer,date,jsonb)') IS NULL THEN
     res := res || 'auto_as_admin=not_applied;auto_switched_off=not_applied;auto_created=not_applied;auto_second_run=not_applied;auto_deleted_stays=not_applied;auto_team_switch=not_applied;auto_same_steps=not_applied;auto_fifty_quick=not_applied;auto_fifty_made=not_applied;auto_fifty_steps=not_applied;';
@@ -610,6 +650,12 @@ const EXTRA_EXPECTED: Record<string, string> = {
   server_scheduled_run: 'allowed',
   server_stores_fee: 'allowed',
   server_closes_case: 'allowed',
+  check_no_access: 'blocked',
+  check_own: 'blocked',
+  check_skip: 'blocked',
+  check_other: '1',
+  check_send_back: '1',
+  check_old_closed: '0',
   auto_as_admin: 'blocked',
   auto_switched_off: 'blocked',
   auto_team_switch: '0',

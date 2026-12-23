@@ -1,5 +1,6 @@
 'use server';
 
+import { canCheckTask } from '@/lib/services/task-modify-guard';
 import { getClientGstFrequency } from '@/lib/repositories/periods';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapability } from '@/lib/auth/require-capability';
@@ -77,7 +78,7 @@ export async function getTaskDockData(id: string) {
     const previousName = previous ? team.find((u) => u.id === previous.userId)?.full_name : null;
     const previousPerson = previous && previousName ? { name: previousName, period: formatPeriodColumns({ period_key: previous.periodKey }) } : null;
 
-    const taskCaps = await hasCapabilities(me, ['tasks.edit', 'tasks.complete', 'tasks.delete', 'tasks.assign']);
+    const taskCaps = await hasCapabilities(me, ['tasks.edit', 'tasks.complete', 'tasks.delete', 'tasks.assign', 'verify_tasks']);
     const canEdit = taskCaps.has('tasks.edit');
     const canEditSteps = taskCaps.has('tasks.complete');
     const canDelete = taskCaps.has('tasks.delete');
@@ -104,6 +105,7 @@ export async function getTaskDockData(id: string) {
       canDelete,
       isAdmin,
       canAssign,
+      canVerify: canCheckTask(task, { id: me.id, isAdmin, canVerify: taskCaps.has('verify_tasks') }).ok,
       clientGstFrequency,
     });
   } catch (e: any) {

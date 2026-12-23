@@ -4,7 +4,7 @@ import { getAdminDashboardData } from '@/lib/services/dashboard-service';
 import { listComplianceTasks } from '@/lib/repositories/compliance-tasks';
 import { listExpiringDsc } from '@/lib/repositories/dsc';
 import { DeadlineProgress, WorkloadBars } from '@/components/dashboard/home-widgets';
-import { getAdminHome } from '@/lib/services/home-service';
+import { getAdminHome, countTasksToCheck } from '@/lib/services/home-service';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { addDaysIso, formatInrCompact } from '@/lib/services/home-metrics';
 import Link from 'next/link';
@@ -58,6 +58,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     home,
     billing,
     myTasks,
+    toCheck,
   ] = await Promise.all([
     getAdminDashboardData(),
     listExpiringDsc(90),
@@ -65,6 +66,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     getAdminHome(),
     getBillingHeadline(),
     listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
+    countTasksToCheck(),
   ]);
 
   const inPeriod = complianceTasks.filter((t) => t.due_date >= bounds.from && t.due_date <= bounds.to);
@@ -109,7 +111,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     })),
   ].slice(0, 5);
 
-  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total });
+  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';

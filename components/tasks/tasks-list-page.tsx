@@ -22,7 +22,7 @@ import { TaskToolbar } from '@/components/tasks/task-toolbar';
 import { SavedViewsMenu } from '@/components/tasks/saved-views-menu';
 import { listSavedViews } from '@/lib/repositories/saved-views';
 import { TaskSummaryTiles, type TileView } from '@/components/tasks/task-summary-tiles';
-import { taskTiles, tileFilterOpts, tileHref, tileIsActive } from '@/lib/tasks/tiles';
+import { taskTiles, tileFilterOpts, tileHref, tileIsActive, type Tile } from '@/lib/tasks/tiles';
 import { ReassignAllMatching } from '@/components/tasks/reassign-all-matching';
 import { parseTaskFilterParams, type TaskFilterParams } from '@/lib/tasks/filter-params';
 import AdminTasksTable from '@/app/admin/tasks/tasks-table';
@@ -77,7 +77,7 @@ export default async function TasksListPage({
   // Same parser the "reassign all matching" action uses, so both agree on the matching set.
   const baseFilter = parseTaskFilterParams(searchParams);
 
-  const caps = await hasCapabilities(me, ['tasks.view', 'tasks.create', 'tasks.edit', 'tasks.complete', 'tasks.delete', 'tasks.assign']);
+  const caps = await hasCapabilities(me, ['tasks.view', 'tasks.create', 'tasks.edit', 'tasks.complete', 'tasks.delete', 'tasks.assign', 'verify_tasks']);
   const canAssign = me.role === 'admin' || caps.has('tasks.assign');
   const isAdmin = me.role === 'admin';
   const canViewAll = isAdmin || caps.has('tasks.view');
@@ -95,7 +95,7 @@ export default async function TasksListPage({
   // The summary tiles count the whole result for their own scope, keeping every other filter that is applied.
   const flat: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(searchParams)) if (typeof v === 'string') flat[k] = v;
-  const tiles = taskTiles({ todayIso, weekEndIso: addDaysIso(7), yesterdayIso: addDaysIso(-1), isAdmin: isAdminView });
+  const tiles = taskTiles({ todayIso, weekEndIso: addDaysIso(7), yesterdayIso: addDaysIso(-1), isAdmin: isAdminView, canVerify: isAdmin || caps.has('verify_tasks') });
   const base = `/${variant}/tasks`;
 
   // The same filter can be asked for twice (the Open tab and the page total when nothing is filtered). Ask once.
@@ -121,8 +121,8 @@ export default async function TasksListPage({
       // One database call for all the tabs; the per-tab counts below are the fallback.
       const open = tileFilterOpts(tiles[0], flat);
       const all = await countTaskTabs({ ...open, labels: baseFilter.labels, assignedTo: open.assignedTo ?? assignedTo }, { todayIso, weekEndIso: addDaysIso(7) });
-      if (all) return tiles.map((tile) => all[tile.key]);
-      return Promise.all(tiles.map((tile) => countOnce({ ...tileFilterOpts(tile, flat), labels: baseFilter.labels, assignedTo: tileFilterOpts(tile, flat).assignedTo ?? assignedTo })));
+      const count = (tile: Tile) => countOnce({ ...tileFilterOpts(tile, flat), labels: baseFilter.labels, assignedTo: tileFilterOpts(tile, flat).assignedTo ?? assignedTo });
+      return Promise.all(tiles.map((tile) => (all && tile.key !== 'check' ? all[tile.key] : count(tile))));
     })(),
     // Saved views are a convenience: if they cannot be read (for example before the migration is applied), show none.
     listSavedViews('tasks', me.id).catch(() => []),

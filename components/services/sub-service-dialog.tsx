@@ -122,7 +122,7 @@ export default function SubServiceDialog({ serviceId, serviceName, initial, chil
                 <Switch checked={f.requires_client_input} onCheckedChange={(v) => set('requires_client_input', !!v)} />
               </div>
               <div className="flex items-center justify-between">
-                <div><Label>Requires reviewer verification</Label><p className="text-xs text-slate-500">When completed, mark as pending verification until a senior reviewer signs off.</p></div>
+                <div><Label>Requires reviewer verification</Label><p className="text-xs text-slate-500">A finished task waits under To check until someone allowed to verify signs it off or sends it back.</p></div>
                 <Switch checked={f.requires_verification} onCheckedChange={(v) => set('requires_verification', !!v)} data-testid="ss-requires-verification" />
               </div>
             </div>

@@ -25,6 +25,7 @@ export interface Task {
   stuck_reason_code?: string | null;
   stuck_reason_note?: string | null;
   is_verified?: boolean;
+  verification_status?: string | null;
   verification_note?: string | null;
   created_date?: string | null;
   started_date?: string | null;
@@ -96,6 +97,8 @@ export interface Props {
   isAdmin: boolean;
   /** May change assignees and reviewers (tasks.assign or admin). */
   canAssign: boolean;
+  /** May sign off or send back this task, which waits for a check. */
+  canVerify: boolean;
   /** The client's GST filing frequency, used to resolve monthly or quarterly periods. */
   clientGstFrequency?: string | null;
   /** Open the panel with the edit form already showing. */

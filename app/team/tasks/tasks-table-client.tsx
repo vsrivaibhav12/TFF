@@ -30,6 +30,7 @@ interface TaskRow {
   period_quarter?: number | null;
   period_key?: string | null;
   is_verified?: boolean;
+  verification_status?: string | null;
   is_stuck?: boolean;
   clients?: { business_name: string } | null;
   users_profile?: { id: string; full_name: string; email: string } | null;
@@ -265,7 +266,7 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
     canEdit,
     isAdmin,
     statusSlot: canComplete
-      ? (t) => t.is_stuck ? <StatusPill status={t.status} stuck /> : <EditableCell value={t.status} options={STATUS_OPTIONS} onSave={(val) => handleUpdateStatus(t.id, val)} />
+      ? (t) => t.is_stuck || t.verification_status === 'pending' ? <StatusPill status={t.status} stuck={t.is_stuck} toCheck={t.verification_status === 'pending'} /> : <EditableCell value={t.status} options={STATUS_OPTIONS} onSave={(val) => handleUpdateStatus(t.id, val)} />
       : undefined,
     prioritySlot: canEdit
       ? (t) => <EditableCell value={t.priority ?? ''} options={PRIORITY_OPTIONS} onSave={(val) => handleUpdatePriority(t.id, val)} />
@@ -295,7 +296,7 @@ export default function TasksTableClient({ tasks, todayIso, canEdit = false, can
               <div className={cn('tff-card p-4 space-y-2', urgencyBorder)}>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-slate-500">{t.task_number ?? '—'}</span>
-                  <StatusPill status={t.status} stuck={t.is_stuck} />
+                  <StatusPill status={t.status} stuck={t.is_stuck} toCheck={t.verification_status === 'pending'} />
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-slate-900">{displayTaskName(t)}</p>

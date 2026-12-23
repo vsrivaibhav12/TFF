@@ -13,6 +13,20 @@ describe('taskTiles', () => {
   });
 });
 
+describe('the To check tile', () => {
+  const check = taskTiles({ ...dates, isAdmin: false, canVerify: true }).at(-1)!;
+  test('shows only to those who may verify, and lists finished tasks that wait', () => {
+    assert.equal(check.key, 'check');
+    const o = tileFilterOpts(check, { due_to: '2026-11-10' });
+    assert.deepEqual([o.status, o.verificationStatus, o.dueTo], [['completed'], 'pending', undefined]);
+  });
+  test('turning it off returns to the open list', () => {
+    const on = { status: 'completed', verification: 'pending' };
+    assert.equal(tileIsActive(check, on), true);
+    assert.equal(tileHref(check, on, '/team/tasks'), '/team/tasks');
+  });
+});
+
 describe('tileFilterOpts', () => {
   test('open is the default scope', () => {
     const o = tileFilterOpts(tile('open'), {});

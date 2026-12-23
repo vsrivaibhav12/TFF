@@ -253,6 +253,7 @@ function renderPanel(type: string, data: any, prefix: string, onRefresh?: () => 
           canDelete={data.canDelete ?? false}
           isAdmin={data.isAdmin ?? false}
           canAssign={data.canAssign ?? false}
+          canVerify={data.canVerify ?? false}
           clientGstFrequency={data.clientGstFrequency ?? null}
           startInEdit={startInEdit}
           basePath={`${prefix}/tasks`}

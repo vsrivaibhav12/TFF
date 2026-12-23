@@ -69,6 +69,24 @@ export function taskEditMode(
   return 'full';
 }
 
+type VerifiableTask = { status: string; verification_status?: string | null; assigned_to?: string | null; assignees?: { id: string }[] | null };
+
+export const isOwnTask = (task: VerifiableTask, userId: string): boolean =>
+  task.assigned_to === userId || (task.assignees ?? []).some((a) => a.id === userId);
+
+/** Whether this person may sign off or send back the task now. Team members never check their own work. */
+export function canCheckTask(
+  task: VerifiableTask,
+  actor: { id: string; isAdmin: boolean; canVerify: boolean },
+): { ok: true } | { ok: false; reason: string } {
+  if (task.status !== 'completed') return { ok: false, reason: 'Only finished tasks can be checked' };
+  if (task.verification_status !== 'pending') return { ok: false, reason: 'This task is not waiting for a check' };
+  if (actor.isAdmin) return { ok: true };
+  if (!actor.canVerify) return { ok: false, reason: 'You do not have permission to verify tasks' };
+  if (isOwnTask(task, actor.id)) return { ok: false, reason: 'Someone else needs to check this task' };
+  return { ok: true };
+}
+
 export function canCompleteTask(
   task: { status: string; is_billable?: boolean | null; bill_reference?: string | null; bill_amount?: number | null },
   payload?: { bill_reference?: string; bill_amount?: number }
