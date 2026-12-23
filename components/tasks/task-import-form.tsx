@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChevronLeft, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatDateIST } from '@/lib/utils';
 import {
   previewTaskImportAction,
   commitTaskImportAction,
@@ -72,7 +73,7 @@ export default function TaskImportForm() {
               <p className="font-medium">Expected columns (any order, case-insensitive):</p>
               <code className="block rounded bg-slate-50 border border-slate-200 p-3 text-xs leading-relaxed">
                 Client Name <span className="text-slate-500">(required)</span>, Client PAN, Sub Service Code/Name <span className="text-slate-500">(required)</span>,
-                Assignee Name, Priority, Year, Period
+                Assignee Name, Priority, Year, Period, Due Date
               </code>
               <p className="text-slate-500 text-xs">
                 <strong>Priority</strong> must be one of: low, medium, high, urgent.
@@ -81,6 +82,9 @@ export default function TaskImportForm() {
                 <strong>Period</strong> must fit the service. Monthly: Year plus a month number (for example 2026 and 10), or the key 2026-10.
                 Quarterly: Year is the financial year start (2026 for FY 2026-27) plus Q1 to Q4 (Q1 is April to June), or a key such as FY2026-27-Q2.
                 Yearly: Year is the financial year start, or a key such as FY2025-26. Services with no period must leave both blank.
+              </p>
+              <p className="text-slate-500 text-xs">
+                <strong>Due Date</strong> is an Excel date, 2026-12-25, or day first such as 25-12-2026. If it is blank, the task is due 7 days from today.
               </p>
             </div>
           </div>
@@ -134,6 +138,7 @@ export default function TaskImportForm() {
                     <TableHead className="px-3 py-2 font-medium">Priority</TableHead>
                     <TableHead className="px-3 py-2 font-medium">Year</TableHead>
                     <TableHead className="px-3 py-2 font-medium">Period</TableHead>
+                    <TableHead className="px-3 py-2 font-medium">Due date</TableHead>
                     <TableHead className="px-3 py-2 font-medium">Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -150,6 +155,9 @@ export default function TaskImportForm() {
                         <TableCell className="px-3 py-2 text-slate-600 align-top">{r.priority || '—'}</TableCell>
                         <TableCell className="px-3 py-2 text-slate-600 align-top">{r.period_year || '—'}</TableCell>
                         <TableCell className="px-3 py-2 text-slate-600 align-top">{r.period || '—'}</TableCell>
+                        <TableCell className="px-3 py-2 text-slate-600 align-top whitespace-nowrap">
+                          {/^\d{4}-\d{2}-\d{2}$/.test(r.due_date ?? '') && !hasErr ? formatDateIST(r.due_date) : r.due_date || '—'}
+                        </TableCell>
                         <TableCell className="px-3 py-2 align-top">
                           {hasErr ? (
                             <span className="text-xs text-amber-700">{r.errors.join('; ')}</span>

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 import { parseClientsBuffer } from '@/lib/services/client-import-service';
 import { parseTasksBuffer } from '@/lib/services/task-import-service';
@@ -80,11 +81,6 @@ describe('CSV imports keep every cell as typed', () => {
     });
   }
 
-  it('a day-first date is left as typed, never read as month-first', () => {
-    const rows = parseTasksBuffer(Buffer.from('Client,Service,Due date\nAcme,GSTR-1,11/12/2026\n'), 'tasks.csv');
-    assert.equal(rows[0].due_date, '11/12/2026');
-  });
-
   it('a CSV saved by Excel in the Windows encoding keeps its accents', () => {
     const rows = parseClientsBuffer(Buffer.from('Business Name,City\nMüller,Köln\n', 'latin1'), 'clients.csv');
     assert.equal(rows[0].business_name, 'Müller');
@@ -128,4 +124,74 @@ describe('Excel date cells become plain dates', () => {
       assert.equal(rows[0].due_date, '2026-11-11');
     });
   }
+});
+
+describe('Task import checks due dates and periods in the preview', () => {
+  const parse = (due: string, period = '') => parseTasksBuffer(
+    Buffer.from(`Client,Service,Period,Due date\nAcme,GSTR-1,${period},${due}\n`), 'tasks.csv',
+  )[0];
+
+  for (const [typed, iso] of [
+    ['2026-11-11', '2026-11-11'],
+    ['25-12-2026', '2026-12-25'],
+    ['11/12/2026', '2026-12-11'], // day first, as written in India
+    ['5.1.2027', '2027-01-05'],
+    ['11-Nov-26', '2026-11-11'],
+    ['11 November 2026', '2026-11-11'],
+    ['29-02-2028', '2028-02-29'],
+  ]) {
+    it(`due date ${typed} is ${iso}`, () => {
+      const row = parse(typed);
+      assert.equal(row.due_date, iso);
+      assert.deepEqual(row.errors, []);
+    });
+  }
+
+  for (const typed of ['12/25/2026', '31-04-2026', '29-02-2027', '2026-02-30', '25-12-26', '11-Foo-2026', 'next week', '46337']) {
+    it(`due date ${typed} is an error, not a guess`, () => {
+      const row = parse(typed);
+      assert.equal(row.due_date, typed);
+      assert.equal(row.errors.length, 1);
+      assert.match(row.errors[0], /^Invalid due date/);
+    });
+  }
+
+  it('a blank due date is allowed', () => {
+    assert.deepEqual(parse('').errors, []);
+  });
+
+  for (const [typed, key] of [
+    ['Oct-26', '2026-10'], ['October 2026', '2026-10'], ['2026-10-01', '2026-10'],
+    ['2026-10', '2026-10'], ['10', '10'], ['Q2', 'Q2'], ['FY2026-27-Q2', 'FY2026-27-Q2'],
+  ]) {
+    it(`period ${typed} is ${key}`, () => {
+      const row = parse('', typed);
+      assert.equal(row.period, key);
+      assert.deepEqual(row.errors, []);
+    });
+  }
+
+  it('a full date in the period column is an error', () => {
+    assert.match(parse('', '2026-10-15').errors[0], /^Invalid period/);
+  });
+
+  for (const [ext, bookType] of [['xlsx', 'xlsx'], ['xls', 'biff8']] as const) {
+    it(`a period that Excel turned into a date cell is a month again (.${ext})`, () => {
+      const rows = parseTasksBuffer(workbook([
+        ['Client', 'Service', 'Period'],
+        ['Acme', 'GSTR-1', { t: 'n', v: 46296, z: 'mmm-yy' }],
+      ], bookType), `tasks.${ext}`);
+      assert.equal(rows[0].period, '2026-10');
+      assert.deepEqual(rows[0].errors, []);
+    });
+  }
+
+  it('the import leaves linking to createTaskAction, which links only after its checks pass', () => {
+    assert.doesNotMatch(readFileSync('lib/actions/task-import.ts', 'utf8'), /client_sub_services/);
+    const create = readFileSync('lib/actions/tasks.ts', 'utf8');
+    const start = create.indexOf('export async function createTaskAction');
+    const link = create.indexOf('await ensureClientSubServiceLink(', start);
+    assert.ok(link > create.indexOf('if (!parsed.success)', start));
+    assert.ok(link > create.indexOf('if (!resolvedPeriod.ok)', start));
+  });
 });
