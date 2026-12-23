@@ -1,7 +1,7 @@
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { listServiceCategories, listServices, listSubServices } from '@/lib/repositories/services';
-import { listTaskTemplates, listTaskTemplateSteps } from '@/lib/repositories/task-templates';
+import { listAllTemplateSteps, listTaskTemplates } from '@/lib/repositories/task-templates';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import ExportButton from '@/components/sophistication/export-button';
@@ -57,22 +57,22 @@ export const dynamic = 'force-dynamic';
 export default async function ServicesPage() {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'services.view');
-  const [categories, services, subServices] = await Promise.all([
+  const [categories, services, subServices, templates, steps] = await Promise.all([
     listServiceCategories(),
     listServices(),
     listSubServices(),
+    listTaskTemplates(),
+    listAllTemplateSteps(),
   ]);
 
-  // Fetch task templates for all sub-services
-  const templatesBySub: Record<string, TaskTemplate[]> = {};
+  const templatesBySub: Record<string, TaskTemplate[]> = Object.fromEntries((subServices as SubService[]).map((ss) => [ss.id, []]));
   const stepsByTemplate: Record<string, TaskTemplateStep[]> = {};
-  for (const ss of subServices as SubService[]) {
-    const templates = await listTaskTemplates(ss.id);
-    templatesBySub[ss.id] = templates;
-    for (const t of templates) {
-      stepsByTemplate[t.id] = await listTaskTemplateSteps(t.id);
-    }
+  for (const t of templates as TaskTemplate[]) {
+    if (!templatesBySub[t.sub_service_id]) continue;
+    templatesBySub[t.sub_service_id].push(t);
+    stepsByTemplate[t.id] = [];
   }
+  for (const step of steps) stepsByTemplate[step.task_template_id]?.push(step);
 
   const exportData = (services as Service[]).map((s) => ({
     name: s.name,

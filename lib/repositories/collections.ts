@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { fetchAll, chunkArray } from '@/lib/supabase/fetch-all';
+import { fetchAll, readInChunks } from '@/lib/supabase/fetch-all';
 import type { OutBill, OutClient, OutLedger } from '@/lib/services/collections-view';
 
 // Reads the outstanding data. Row level security decides what the signed-in user can see:
@@ -30,18 +30,16 @@ export async function loadOutstandingInputs(opts: { clientId?: string } = {}): P
   const asOf = ledgerRows.map((r) => r.balance_as_of as string | null).filter((d): d is string => !!d).sort().pop() ?? null;
 
   const guids = ledgers.map((l) => l.guid);
-  const bills: OutBill[] = [];
-  for (const part of chunkArray(guids, 150)) {
-    const rows = await fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, bill_date, due_date, is_advance, amount').eq('status', 'open').in('ledger_guid', part));
-    for (const r of rows) bills.push({ ledgerGuid: r.ledger_guid, reference: r.reference, billDate: r.bill_date, dueDate: r.due_date, amount: Number(r.amount), isAdvance: !!r.is_advance });
-  }
-
   const clientIds = [...new Set(ledgers.map((l) => l.clientId))];
-  const clients: OutClient[] = [];
-  for (const part of chunkArray(clientIds, 150)) {
-    const { data, error } = await sb.from('clients').select('id, business_name, client_groups!clients_group_id_fkey(name)').in('id', part).eq('is_deleted', false);
-    if (error) throw error;
-    for (const c of data ?? []) clients.push({ id: c.id, name: c.business_name, groupName: (c as any).client_groups?.name ?? null });
-  }
+  const [billRows, clientRows] = await Promise.all([
+    readInChunks(guids, 150, (part) => fetchAll<any>(() => sb.from('tally_bills').select('id, ledger_guid, reference, bill_date, due_date, is_advance, amount').eq('status', 'open').in('ledger_guid', part))),
+    readInChunks(clientIds, 150, async (part): Promise<any[]> => {
+      const { data, error } = await sb.from('clients').select('id, business_name, client_groups!clients_group_id_fkey(name)').in('id', part).eq('is_deleted', false);
+      if (error) throw error;
+      return data ?? [];
+    }),
+  ]);
+  const bills: OutBill[] = billRows.map((r) => ({ ledgerGuid: r.ledger_guid, reference: r.reference, billDate: r.bill_date, dueDate: r.due_date, amount: Number(r.amount), isAdvance: !!r.is_advance }));
+  const clients: OutClient[] = clientRows.map((c) => ({ id: c.id, name: c.business_name, groupName: c.client_groups?.name ?? null }));
   return { ledgers, bills, clients, asOf };
 }

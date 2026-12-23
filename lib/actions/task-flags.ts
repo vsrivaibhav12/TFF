@@ -101,7 +101,7 @@ export async function sendBackTaskAction(input: z.infer<typeof sendBackSchema>):
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'verify_tasks');
     const parsed = sendBackSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     await sendBackTask(parsed.data.task_id, { id: me.id, isAdmin: me.role === 'admin', canVerify: true }, parsed.data.reason);
     refreshTask(parsed.data.task_id);
     return ok(undefined);

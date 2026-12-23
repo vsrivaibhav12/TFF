@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { fetchAll } from '@/lib/supabase/fetch-all';
+import { fetchAll, readInChunks } from '@/lib/supabase/fetch-all';
 
 export interface TaskStepRow {
   id: string;
@@ -81,16 +81,14 @@ export async function getTaskStepCompletionBatch(
   for (const id of taskIds) byTask.set(id, { total: 0, completed: 0, allRequiredDone: true });
 
   const grouped = new Map<string, Array<{ is_required: boolean; completed_at: string | null }>>();
-  for (let i = 0; i < taskIds.length; i += TASK_ID_CHUNK) {
-    const chunk = taskIds.slice(i, i + TASK_ID_CHUNK);
-    const rows = await fetchAll<{ id: string; task_id: string; is_required: boolean; completed_at: string | null }>(() =>
+  const steps = await readInChunks(taskIds, TASK_ID_CHUNK, (chunk) =>
+    fetchAll<{ id: string; task_id: string; is_required: boolean; completed_at: string | null }>(() =>
       sb.from('task_steps').select('id, task_id, is_required, completed_at').in('task_id', chunk).order('id'),
-    );
-    for (const row of rows) {
-      const list = grouped.get(row.task_id) ?? [];
-      list.push(row);
-      grouped.set(row.task_id, list);
-    }
+    ));
+  for (const row of steps) {
+    const list = grouped.get(row.task_id) ?? [];
+    list.push(row);
+    grouped.set(row.task_id, list);
   }
 
   for (const [taskId, rows] of grouped) byTask.set(taskId, summariseSteps(rows));

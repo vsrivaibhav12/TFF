@@ -271,15 +271,13 @@ export async function upsertClientGroup(input: { id?: string; name: string; tall
 /** Linked ledgers and the clients they point at: just enough to work out which clients are synced. */
 export async function listSyncInputs(): Promise<{ ledgers: LedgerRow[]; clients: ClientRow[] }> {
   const sb = createClient();
-  const rows = await fetchAll<any>(() => sb.from('tally_ledgers').select('guid, name, group_name, pan, client_id, is_present, ignored').not('client_id', 'is', null), 50000, 1000, 'guid');
+  const rows = await fetchAll<any>(() => sb.from('tally_ledgers').select('guid, name, group_name, pan, client_id, is_present, ignored, clients(id, business_name, is_deleted)').not('client_id', 'is', null), 50000, 1000, 'guid');
   const ledgers: LedgerRow[] = rows.map((r) => ({ guid: r.guid, name: r.name, groupName: r.group_name, pan: r.pan, clientId: r.client_id, isPresent: r.is_present, ignored: r.ignored }));
-  const ids = [...new Set(ledgers.map((l) => l.clientId as string))];
-  const clients: ClientRow[] = [];
-  for (const part of chunkArray(ids, 150)) {
-    const { data, error } = await sb.from('clients').select('id, business_name, is_deleted').in('id', part);
-    if (error) throw error;
-    for (const c of data ?? []) clients.push({ id: c.id, name: c.business_name, pan: null, groupId: null, groupName: null, notBilledReason: null, taskCount: 0, isDeleted: !!c.is_deleted });
+  const byId = new Map<string, ClientRow>();
+  for (const { clients: c } of rows) {
+    if (c) byId.set(c.id, { id: c.id, name: c.business_name, pan: null, groupId: null, groupName: null, notBilledReason: null, taskCount: 0, isDeleted: !!c.is_deleted });
   }
+  const clients = [...byId.values()];
   return { ledgers, clients };
 }
 

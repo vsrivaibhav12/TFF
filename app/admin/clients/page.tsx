@@ -37,42 +37,25 @@ export default async function AdminClientsList({ searchParams: searchParamsPromi
   const canAssignServices = me.role === 'admin' || caps.has('services.assign');
   const canDelete = me.role === 'admin' || caps.has('clients.delete');
 
-  const [clients, groups, totalCount] = await Promise.all([
-    listAccessibleClients({
-      ...filterOpts,
-      limit: PAGE_SIZE,
-      offset,
+  const filtered = !!(filterOpts.groupId || filterOpts.city || filterOpts.q);
+  const [{ clients, complianceMap, engagementMap }, groups, totalCount, inputs, firmTotal] = await Promise.all([
+    listAccessibleClients({ ...filterOpts, limit: PAGE_SIZE, offset }).then(async (rows) => {
+      const ids = rows.map((c: any) => c.id as string);
+      const [compliance, engagements] = await Promise.all([getClientComplianceSummary(ids, todayIST()), countActiveEngagementsForClients(ids)]);
+      return { clients: rows, complianceMap: compliance, engagementMap: engagements };
     }),
     listClientGroups(),
     countAccessibleClients(filterOpts),
+    // Super admin only: which clients are linked to Tally with a matching name. If the Tally tables
+    // are not there yet (migration not applied) or empty, the marker is simply not shown.
+    me.is_prime_admin ? listSyncInputs().catch(() => null) : null,
+    me.is_prime_admin && filtered ? countAccessibleClients({}) : null,
   ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  const clientIds = clients.map((c: any) => c.id);
-
-  const [complianceMap, engagementMap] = await Promise.all([
-    getClientComplianceSummary(clientIds, todayIST()),
-    clientIds.length > 0 ? countActiveEngagementsForClients(clientIds) : Promise.resolve<Record<string, number>>({}),
-  ]);
-
-
-  // Super admin only: which clients are linked to Tally with a matching name. If the Tally tables
-  // are not there yet (migration not applied) or empty, the marker is simply not shown.
-  let synced = new Set<string>();
-  let syncSummary: string | null = null;
-  if (me.is_prime_admin) {
-    try {
-      const inputs = await listSyncInputs();
-      if (inputs.ledgers.length > 0) {
-        synced = syncedClientIds({ ...inputs, clientGroups: [] });
-        const total = await countAccessibleClients({});
-        syncSummary = formatSyncSummary(synced.size, total);
-      }
-    } catch {
-      synced = new Set<string>();
-    }
-  }
+  const synced = inputs?.ledgers.length ? syncedClientIds({ ...inputs, clientGroups: [] }) : new Set<string>();
+  const syncSummary = inputs?.ledgers.length ? formatSyncSummary(synced.size, firmTotal ?? totalCount) : null;
 
   const enrichedClients = clients.map((c: any) => {
     const compliance = complianceMap[c.id] ?? { open: 0, overdue: 0 };

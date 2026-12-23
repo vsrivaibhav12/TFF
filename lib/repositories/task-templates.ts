@@ -1,5 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
+import { fetchAll } from '@/lib/supabase/fetch-all';
 
 export async function listTaskTemplates(subServiceId?: string) {
   const sb = createClient();
@@ -13,6 +14,16 @@ export async function listTaskTemplates(subServiceId?: string) {
   const { data, error } = await q;
   if (error) throw error;
   return data ?? [];
+}
+
+/** Every step of every template, in order, for the services catalogue. */
+export async function listAllTemplateSteps() {
+  const sb = createClient();
+  return fetchAll<{ id: string; task_template_id: string; step_order: number; title: string; description: string | null; is_required: boolean; guidance_notes: string | null }>(() =>
+    sb.from('task_template_steps')
+      .select('id, task_template_id, step_order, title, description, is_required, guidance_notes')
+      .eq('is_deleted', false)
+      .order('step_order', { ascending: true }));
 }
 
 export async function listTaskTemplateSteps(taskTemplateId: string) {

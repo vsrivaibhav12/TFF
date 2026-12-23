@@ -64,6 +64,9 @@ const nextConfig = {
   },
   experimental: {
     agentUpgrade: false,
+    // Seconds a page already loaded (dynamic) or loaded early on hover (static) may be shown again without asking
+    // the server. Saving anything clears both, so people always see their own changes at once.
+    staleTimes: { dynamic: 30, static: 60 },
     optimizePackageImports: [
       'lucide-react',
       'framer-motion',

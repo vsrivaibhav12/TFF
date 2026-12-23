@@ -84,33 +84,23 @@ export async function listDeadlineClientsRpc(sb: SupabaseClient, subServiceId: s
 
 /** For the scheduled job (service role, no signed-in user): the same data by direct queries. */
 export async function listDeadlineClientsDirect(sb: SupabaseClient, subServiceId: string, periodKey: string): Promise<PlanClientInput[]> {
-  const links = await fetchAll<{ client_id: string; default_assignee_id: string | null }>(() =>
-    sb.from('client_sub_services').select('client_id, default_assignee_id').eq('sub_service_id', subServiceId).neq('is_active', false),
-  );
-  if (links.length === 0) return [];
-  const ids = links.map((l) => l.client_id);
-
-  const clients: Array<{ id: string; business_name: string; client_groups: { name: string } | { name: string }[] | null }> = [];
-  const profiles = new Map<string, ClientProfile & { gst_filing_frequency?: string | null }>();
-  for (const chunk of chunkArray(ids, 150)) {
-    const { data: cs, error: ce } = await sb.from('clients').select('id, business_name, client_groups(name)').in('id', chunk).eq('is_deleted', false);
-    if (ce) throw ce;
-    clients.push(...((cs ?? []) as any[]));
-    const { data: ps, error: pe } = await sb.from('client_compliance_profiles').select('*').in('client_id', chunk);
-    if (pe) throw pe;
-    for (const p of (ps ?? []) as any[]) profiles.set(p.client_id, p);
-  }
-
-  const existing = new Map<string, string>();
-  const tasks = await fetchAll<{ id: string; client_id: string }>(() =>
-    sb.from('tasks').select('id, client_id').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false),
-  );
-  for (const t of tasks) existing.set(t.client_id, t.id);
+  type LinkedClient = { id: string; business_name: string; is_deleted: boolean | null; client_groups: { name: string } | { name: string }[] | null; client_compliance_profiles: any };
+  const [links, tasks] = await Promise.all([
+    fetchAll<{ client_id: string; default_assignee_id: string | null; clients: LinkedClient | null }>(() =>
+      sb.from('client_sub_services').select('client_id, default_assignee_id, clients(id, business_name, is_deleted, client_groups(name), client_compliance_profiles(*))').eq('sub_service_id', subServiceId).neq('is_active', false),
+    ),
+    fetchAll<{ id: string; client_id: string }>(() =>
+      sb.from('tasks').select('id, client_id').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false),
+    ),
+  ]);
+  const clients = links.map((l) => l.clients).filter((c): c is LinkedClient => !!c && c.is_deleted === false);
+  const existing = new Map(tasks.map((t) => [t.client_id, t.id]));
 
   const defaults = new Map(links.map((l) => [l.client_id, l.default_assignee_id]));
   return clients
     .map((c) => {
-      const p = profiles.get(c.id) ?? null;
+      const found = c.client_compliance_profiles;
+      const p = ((Array.isArray(found) ? found[0] : found) ?? null) as (ClientProfile & { gst_filing_frequency?: string | null }) | null;
       const group = Array.isArray(c.client_groups) ? c.client_groups[0] : c.client_groups;
       return {
         client_id: c.id,

@@ -66,11 +66,10 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const canApproveAttendance = me.role === 'admin' || approvalCaps.has('attendance.approve');
   const canVerify = me.role === 'admin' || approvalCaps.has('verify_tasks');
   const billingCaps = await hasCapabilities(me, ['collections.view', 'collections.manage']);
-  const billing = billingCaps.has('collections.view') || billingCaps.has('collections.manage') ? await getBillingHeadline() : null;
   const canSeeApprovals = canApproveLeave || canApprovePermission || canApproveAttendance || isManager;
 
   const reportIdsForHome = directReports.map((r) => r.id);
-  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck] = await Promise.all([
+  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck, billing] = await Promise.all([
     countTasksByStatus({ assignedTo: me.id }),
     countOverdueTasks({ assignedTo: me.id }),
     listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
@@ -81,6 +80,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     getMemberHome(me.id),
     isManager ? getManagerHome(reportIdsForHome) : Promise.resolve(null),
     canVerify ? countTasksToCheck() : Promise.resolve(0),
+    billingCaps.size > 0 ? getBillingHeadline() : Promise.resolve(null),
   ]);
 
   const reportIds = directReports.map((r) => r.id);

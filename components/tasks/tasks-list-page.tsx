@@ -59,6 +59,12 @@ const addDaysIso = (n: number) =>
  * who may open them, which table component they use and a few labels, so one
  * implementation serves both and the route files stay a few lines long.
  */
+/** Adds the labels, steps progress and time logged that each row shows. */
+async function withDetails(rows: Awaited<ReturnType<typeof listTasks>>) {
+  const [labelled, progress, timed] = await Promise.all([enrichTasksWithLabels(rows), enrichTasksWithProgress(rows), enrichTasksWithTimeSpent(rows)]);
+  return labelled.map((t, i) => ({ ...t, ...progress[i], minutes_logged: timed[i].minutes_logged }));
+}
+
 export default async function TasksListPage({
   variant,
   searchParams: searchParamsPromise,
@@ -111,8 +117,8 @@ export default async function TasksListPage({
     return p;
   };
 
-  const [rawTasks, team, subServices, totalCount, allLabels, tileCounts, savedViews] = await Promise.all([
-    listTasks({ ...filterOpts, limit: PAGE_SIZE, offset }),
+  const [tasks, team, subServices, totalCount, allLabels, tileCounts, savedViews] = await Promise.all([
+    listTasks({ ...filterOpts, limit: PAGE_SIZE, offset }).then(withDetails),
     listTeamUsers(),
     listSubServices(),
     countOnce(filterOpts),
@@ -133,13 +139,6 @@ export default async function TasksListPage({
     href: tileHref(tile, flat, base),
     active: tileIsActive(tile, flat),
   }));
-
-  const [tasksWithLabels, tasksWithProgress, tasksWithTime] = await Promise.all([
-    enrichTasksWithLabels(rawTasks),
-    enrichTasksWithProgress(rawTasks),
-    enrichTasksWithTimeSpent(rawTasks),
-  ]);
-  const tasks = tasksWithLabels.map((t, i) => ({ ...t, ...tasksWithProgress[i], minutes_logged: tasksWithTime[i].minutes_logged }));
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 

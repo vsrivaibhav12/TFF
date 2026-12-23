@@ -55,7 +55,14 @@ export async function getTaskDockData(id: string) {
     const task = await getTask(id);
     if (!task) return fail('Task not found');
 
-    const [activity, notes, team, steps, cfDefs, cfValues, allLabels, assignedLabels, workdone, subServices, taskTemplates, clientGstFrequency] = await Promise.all([
+    // Who did this service for the client in the latest earlier period. A hint only, so a failure never blocks the panel.
+    const period = task.period_key ? parsePeriodKey(task.period_key) : null;
+    const previousLookup = task.sub_service_id && task.client_id && period
+      ? listPreviousAssignees(createClient(), { subServiceId: task.sub_service_id, periodType: period.type, periodKey: task.period_key!, clientIds: [task.client_id] })
+          .then((found) => found.get(task.client_id!) ?? null).catch(() => null)
+      : null;
+
+    const [activity, notes, team, steps, cfDefs, cfValues, allLabels, assignedLabels, workdone, subServices, taskTemplates, clientGstFrequency, previous] = await Promise.all([
       listTaskActivity(id),
       listTaskNotes(id),
       listTeamUsers(),
@@ -68,13 +75,9 @@ export async function getTaskDockData(id: string) {
       listSubServicesForTaskPicker(task.client_id!),
       listTaskTemplates(),
       getClientGstFrequency(task.client_id!),
+      previousLookup,
     ]);
 
-    // Who did this service for the client in the latest earlier period. A hint only, so a failure never blocks the panel.
-    const period = task.period_key ? parsePeriodKey(task.period_key) : null;
-    const previous = task.sub_service_id && task.client_id && period
-      ? (await listPreviousAssignees(createClient(), { subServiceId: task.sub_service_id, periodType: period.type, periodKey: task.period_key!, clientIds: [task.client_id] }).catch(() => null))?.get(task.client_id) ?? null
-      : null;
     const previousName = previous ? team.find((u) => u.id === previous.userId)?.full_name : null;
     const previousPerson = previous && previousName ? { name: previousName, period: formatPeriodColumns({ period_key: previous.periodKey }) } : null;
 

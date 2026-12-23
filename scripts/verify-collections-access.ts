@@ -47,6 +47,7 @@ const MIGRATIONS = [
   '2026-12-23-recurring-tasks.sql',
   '2026-12-24-tally-auto-sync.sql',
   '2026-12-25-task-verification.sql',
+  '2026-12-26-faster-access-rules.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
 
 const asUser = (id: string) =>

@@ -10,6 +10,7 @@ import type { NavItem } from './nav-icons';
 import { useEffect, useState, useMemo } from 'react';
 import { getRecentItems, type RecentItem } from '@/lib/state/recent-items';
 import { DockLink } from './dock-link';
+import { HoverLink } from '@/components/ui/hover-link';
 import useSWR from 'swr';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 
@@ -138,7 +139,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
                   const active = isNavActive(pathname, n.href, role);
                   const badge = navBadge(n.href, counts);
                   return (
-                    <Link
+                    <HoverLink
                       key={n.href}
                       href={n.href}
                       className={cn(
@@ -155,7 +156,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
                           {badge.count > 999 ? '999+' : badge.count}
                         </span>
                       )}
-                    </Link>
+                    </HoverLink>
                   );
                 })}
               </div>

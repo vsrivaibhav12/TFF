@@ -3,8 +3,9 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import type { TaskStatus } from '@/lib/validation/schemas';
 import { todayIST } from '@/lib/utils';
-import { mergeById, wrapLike } from '@/lib/supabase/safe-search';
-import { fetchAll, chunkArray } from '@/lib/supabase/fetch-all';
+import { fetchAll, chunkArray, readInChunks } from '@/lib/supabase/fetch-all';
+import { searchTaskIds } from '@/lib/tasks/search-once';
+import { tabCountsOf, type TabTask, type TaskTabCounts } from '@/lib/tasks/tab-counts';
 
 export interface TaskRow {
   id: string;
@@ -94,67 +95,10 @@ const ID_CHUNK = 200;
  * Every lookup is paged so results stay complete beyond 1,000 rows.
  */
 async function resolveTaskIdFilter(
-  sb: ReturnType<typeof createClient>,
   opts: Pick<TaskFilterOpts, 'labels' | 'q'>,
 ): Promise<string[] | undefined> {
-  const hasQ = !!opts.q?.trim();
-  if (!hasQ && !opts.labels?.length) return undefined;
-
-  // Fast path: one database call (see db/migrations/2026-11-12-search-task-ids.sql).
-  // If the function has not been applied yet, fall through to the multi-query path below.
-  try {
-    const rows = await fetchAll<{ id: string }>(() =>
-      sb.rpc('search_task_ids', {
-        p_pattern: hasQ ? wrapLike(opts.q!.trim()) : null,
-        p_labels: opts.labels?.length ? opts.labels : null,
-      }),
-    );
-    return rows.map((r) => r.id);
-  } catch {
-    // fall back
-  }
-
-  let ids: Set<string> | undefined;
-
-  if (opts.labels?.length) {
-    const rows = await fetchAll<{ task_id: string }>(() =>
-      sb.from('task_label_assignments').select('task_id').in('label_code', opts.labels!).order('task_id').order('label_code'),
-      50000, 1000, null,
-    );
-    ids = new Set(rows.map((r) => r.task_id));
-    if (ids.size === 0) return [];
-  }
-
-  if (opts.q?.trim()) {
-    const term = wrapLike(opts.q.trim());
-    // Separate queries (not .or()) so user text can never alter the filter syntax.
-    const [titleM, numberM, clientM, subM] = await Promise.all([
-      fetchAll<{ id: string }>(() => sb.from('tasks').select('id').ilike('title', term).eq('is_deleted', false).order('id')),
-      fetchAll<{ id: string }>(() => sb.from('tasks').select('id').ilike('task_number', term).eq('is_deleted', false).order('id')),
-      fetchAll<{ id: string }>(() => sb.from('clients').select('id').ilike('business_name', term).eq('is_deleted', false).order('id')),
-      fetchAll<{ id: string }>(() => sb.from('sub_services').select('id').ilike('name', term).eq('is_deleted', false).order('id')),
-    ]);
-    const matched = new Set<string>(mergeById([titleM, numberM]).map((r) => r.id));
-
-    // Tasks that belong to matching clients / sub-services.
-    const clientIds = clientM.map((r) => r.id);
-    const subIds = subM.map((r) => r.id);
-    for (let i = 0; i < clientIds.length; i += ID_CHUNK) {
-      const chunk = clientIds.slice(i, i + ID_CHUNK);
-      const rows = await fetchAll<{ id: string }>(() => sb.from('tasks').select('id').in('client_id', chunk).eq('is_deleted', false).order('id'));
-      rows.forEach((r) => matched.add(r.id));
-    }
-    for (let i = 0; i < subIds.length; i += ID_CHUNK) {
-      const chunk = subIds.slice(i, i + ID_CHUNK);
-      const rows = await fetchAll<{ id: string }>(() => sb.from('tasks').select('id').in('sub_service_id', chunk).eq('is_deleted', false).order('id'));
-      rows.forEach((r) => matched.add(r.id));
-    }
-
-    ids = ids ? new Set([...ids].filter((id) => matched.has(id))) : matched;
-    if (ids.size === 0) return [];
-  }
-
-  return ids ? [...ids] : undefined;
+  if (!opts.q?.trim() && !opts.labels?.length) return undefined;
+  return searchTaskIds(opts.q?.trim() ?? '', JSON.stringify([...(opts.labels ?? [])].sort()));
 }
 
 function applyStatusFilter(query: any, status: TaskFilterOpts['status']) {
@@ -237,7 +181,7 @@ export async function listTasks(opts: TaskFilterOpts & { limit?: number; offset?
   const limit = opts.limit ?? 100;
   const offset = opts.offset ?? 0;
 
-  const ids = await resolveTaskIdFilter(sb, opts);
+  const ids = await resolveTaskIdFilter(opts);
   if (ids && ids.length === 0) return [];
 
   if (!ids || ids.length <= ID_CHUNK) {
@@ -245,10 +189,7 @@ export async function listTasks(opts: TaskFilterOpts & { limit?: number; offset?
   }
 
   // Large id lists: query in chunks, then merge, sort and page in memory.
-  const all: TaskRow[] = [];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
-    all.push(...(await fetchTaskRows(sb, opts, ids.slice(i, i + ID_CHUNK), 0, ID_CHUNK)));
-  }
+  const all = await readInChunks(ids, ID_CHUNK, (part) => fetchTaskRows(sb, opts, part, 0, ID_CHUNK));
   all.sort((x, y) => {
     if (x.due_date === y.due_date) return x.id.localeCompare(y.id);
     if (x.due_date === null) return 1;
@@ -260,7 +201,7 @@ export async function listTasks(opts: TaskFilterOpts & { limit?: number; offset?
 
 export async function countTasks(opts: TaskFilterOpts = {}) {
   const sb = createClient();
-  const ids = await resolveTaskIdFilter(sb, opts);
+  const ids = await resolveTaskIdFilter(opts);
   if (ids && ids.length === 0) return 0;
 
   const countFor = async (subset: string[] | undefined) => {
@@ -275,24 +216,22 @@ export async function countTasks(opts: TaskFilterOpts = {}) {
   };
 
   if (!ids || ids.length <= ID_CHUNK) return countFor(ids);
-  let total = 0;
-  for (let i = 0; i < ids.length; i += ID_CHUNK) total += await countFor(ids.slice(i, i + ID_CHUNK));
-  return total;
+  const counts = await readInChunks(ids, ID_CHUNK, async (part) => [await countFor(part)]);
+  return counts.reduce((total, n) => total + n, 0);
 }
-
-export type TaskTabCounts = { open: number; overdue: number; today: number; week: number; waiting: number; unassigned: number };
 
 /**
  * The counts for the task list's six view tabs in one database call (see db/migrations/2026-11-15-task-tab-counts.sql).
- * Returns null when the single query cannot answer: a text or label search is on, or the function is missing.
+ * With a text or label search on, the matching open tasks are read once and counted here instead.
+ * Returns null when the function is missing.
  * The caller then falls back to counting each tab separately.
  */
 export async function countTaskTabs(
   base: TaskFilterOpts,
   dates: { todayIso: string; weekEndIso: string },
 ): Promise<TaskTabCounts | null> {
-  if (base.q?.trim() || base.labels?.length) return null;
   const sb = createClient();
+  if (base.q?.trim() || base.labels?.length) return countSearchedTabs(sb, base, dates);
   const { data, error } = await sb.rpc('task_tab_counts', {
     p_today: dates.todayIso,
     p_week_end: dates.weekEndIso,
@@ -317,6 +256,17 @@ export async function countTaskTabs(
     waiting: Number(row.waiting_count),
     unassigned: Number(row.unassigned_count),
   };
+}
+
+async function countSearchedTabs(sb: ReturnType<typeof createClient>, base: TaskFilterOpts, dates: { todayIso: string; weekEndIso: string }): Promise<TaskTabCounts> {
+  const ids = (await resolveTaskIdFilter(base)) ?? [];
+  const open: TaskFilterOpts = { ...base, status: ['pending', 'in_progress'], assignedTo: undefined, dueFrom: undefined, dueTo: undefined, dueOn: undefined };
+  const rows = await readInChunks(ids, ID_CHUNK, async (part): Promise<TabTask[]> => {
+    const { data, error } = await applyTaskFilters(sb.from('tasks').select('due_date, assigned_to, is_blocked_on_client').eq('is_deleted', false), open, part);
+    if (error) throw error;
+    return data ?? [];
+  });
+  return tabCountsOf(rows, base.assignedTo, dates);
 }
 
 export async function getTask(id: string): Promise<TaskDetail | null> {
@@ -570,12 +520,9 @@ export async function enrichTasksWithTimeSpent<T extends { id: string }>(tasks: 
   if (tasks.length === 0) return [];
   const sb = createClient();
   const totals = new Map<string, number>();
-  for (const ids of chunkArray(tasks.map((t) => t.id), 150)) {
-    const rows = await fetchAll<{ task_id: string; duration_minutes: number }>(() =>
-      sb.from('task_workdone').select('task_id, duration_minutes').in('task_id', ids),
-    );
-    for (const r of rows) totals.set(r.task_id, (totals.get(r.task_id) ?? 0) + r.duration_minutes);
-  }
+  const rows = await readInChunks(tasks.map((t) => t.id), 150, (ids) =>
+    fetchAll<{ task_id: string; duration_minutes: number }>(() => sb.from('task_workdone').select('task_id, duration_minutes').in('task_id', ids)));
+  for (const r of rows) totals.set(r.task_id, (totals.get(r.task_id) ?? 0) + r.duration_minutes);
   return tasks.map((t) => ({ ...t, minutes_logged: totals.get(t.id) ?? 0 }));
 }
 
@@ -607,7 +554,7 @@ export async function listTaskIdsForFilter(
   cap = 500,
 ): Promise<{ ids: string[]; truncated: boolean }> {
   const sb = createClient();
-  const searchIds = await resolveTaskIdFilter(sb, opts);
+  const searchIds = await resolveTaskIdFilter(opts);
   if (searchIds && searchIds.length === 0) return { ids: [], truncated: false };
 
   const subsets: Array<string[] | undefined> = [];
@@ -680,7 +627,7 @@ export async function listTasksForExport(
   cap = 10000,
 ): Promise<{ rows: TaskRow[]; truncated: boolean }> {
   const sb = createClient();
-  const searchIds = await resolveTaskIdFilter(sb, opts);
+  const searchIds = await resolveTaskIdFilter(opts);
   if (searchIds && searchIds.length === 0) return { rows: [], truncated: false };
 
   const subsets: Array<string[] | undefined> = [];

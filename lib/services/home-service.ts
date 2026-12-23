@@ -37,7 +37,7 @@ async function namedWorkload(tasks: Awaited<ReturnType<typeof listOpenSlimTasks>
 /** Numbers for the admin home that the older dashboard query does not provide. */
 export async function getAdminHome() {
   const todayIso = todayIST();
-  const [tasks, unbilledRows] = await Promise.all([listOpenSlimTasks(), listUnbilledCompleted()]);
+  const tasks = await listOpenSlimTasks();
   const weekEnd = addDaysIso(todayIso, 7);
   const dueThisWeek = tasks.filter((t) => t.due_date && t.due_date >= todayIso && t.due_date <= weekEnd).length;
   const overdue = tasks.filter((t) => t.due_date && t.due_date < todayIso).length;
@@ -49,10 +49,12 @@ export async function getAdminHome() {
     overdue,
     waiting: ageing.d0_3 + ageing.d4_7 + ageing.d8_plus,
     ageing,
-    unbilled: sumUnbilled(unbilledRows),
     workload: await namedWorkload(tasks, todayIso),
   };
 }
+
+/** Finished billable work not billed yet: shown on the admin home only when there is no Tally billing to show. */
+export const getUnbilledSummary = async () => sumUnbilled(await listUnbilledCompleted());
 
 /** What a team member sees about their own week. */
 export async function getMemberHome(userId: string) {

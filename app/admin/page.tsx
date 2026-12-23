@@ -4,7 +4,7 @@ import { getAdminDashboardData } from '@/lib/services/dashboard-service';
 import { listComplianceTasks } from '@/lib/repositories/compliance-tasks';
 import { listExpiringDsc } from '@/lib/repositories/dsc';
 import { DeadlineProgress, WorkloadBars } from '@/components/dashboard/home-widgets';
-import { getAdminHome, countTasksToCheck } from '@/lib/services/home-service';
+import { getAdminHome, getUnbilledSummary, countTasksToCheck } from '@/lib/services/home-service';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { addDaysIso, formatInrCompact } from '@/lib/services/home-metrics';
 import Link from 'next/link';
@@ -56,7 +56,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     dscExpiring,
     complianceTasks,
     home,
-    billing,
+    { billing, unbilled },
     myTasks,
     toCheck,
   ] = await Promise.all([
@@ -64,7 +64,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     listExpiringDsc(90),
     listComplianceTasks(bounds.from < todayIST() ? bounds.from : todayIST(), bounds.to > addDaysIso(todayIST(), 14) ? bounds.to : addDaysIso(todayIST(), 14)),
     getAdminHome(),
-    getBillingHeadline(),
+    getBillingHeadline().then(async (b) => ({ billing: b, unbilled: b ? null : await getUnbilledSummary() })),
     listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
     countTasksToCheck(),
   ]);
@@ -150,10 +150,10 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
         />
         <StatCard
           label={billing ? 'Outstanding bills' : 'Done, not yet billed'}
-          value={billing ? formatInrCompact(billing.open) : formatInrCompact(home.unbilled.amount)}
+          value={billing ? formatInrCompact(billing.open) : formatInrCompact(unbilled?.amount ?? 0)}
           hint={billing
             ? `${billing.followUpsDue} follow-up${billing.followUpsDue === 1 ? '' : 's'} due${billing.paymentReceived > 0 ? `, ${billing.paymentReceived} payment${billing.paymentReceived === 1 ? '' : 's'} to check` : ''}`
-            : `${home.unbilled.count.toLocaleString('en-IN')} task${home.unbilled.count === 1 ? '' : 's'}`}
+            : `${(unbilled?.count ?? 0).toLocaleString('en-IN')} task${unbilled?.count === 1 ? '' : 's'}`}
           icon={<Wallet className="h-5 w-5" />}
           href={billing ? '/admin/billing' : '/admin/reports/pending-billing'}
         />
