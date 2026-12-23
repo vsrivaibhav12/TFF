@@ -190,10 +190,19 @@ export async function setEventDueDates(sb: SupabaseClient, subServiceId: string,
 }
 
 /** Open tasks of a deadline: the ones an extension may move. */
-export async function listOpenDeadlineTasks(sb: SupabaseClient, subServiceId: string, periodKey: string): Promise<Array<{ id: string; assigned_to: string | null }>> {
-  return fetchAll<{ id: string; assigned_to: string | null }>(() =>
-    sb.from('tasks').select('id, assigned_to').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false).in('status', ['pending', 'in_progress']),
+export async function listOpenDeadlineTasks(sb: SupabaseClient, subServiceId: string, periodKey: string): Promise<Array<{ id: string; assigned_to: string | null; task_assignees: Array<{ user_id: string; role: string }> }>> {
+  return fetchAll<{ id: string; assigned_to: string | null; task_assignees: Array<{ user_id: string; role: string }> }>(() =>
+    sb.from('tasks').select('id, assigned_to, task_assignees(user_id, role)').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false).in('status', ['pending', 'in_progress']),
   );
+}
+
+/** Put several people on tasks that were just created, the main person included. */
+export async function addTaskPeople(sb: SupabaseClient, tasks: Array<{ task_id: string; people: string[] }>, by: string): Promise<void> {
+  const rows = tasks.flatMap((t) => t.people.map((user_id) => ({ task_id: t.task_id, user_id, role: 'assignee' as const, assigned_by: by })));
+  for (const part of chunkArray(rows, 500)) {
+    const { error } = await sb.from('task_assignees').insert(part);
+    if (error) throw error;
+  }
 }
 
 /** Returns how many tasks were really changed (row level security can allow zero rows without an error). */

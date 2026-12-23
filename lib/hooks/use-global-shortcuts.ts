@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { popupOpen } from '@/lib/popup-open';
 
 type ShortcutMap = {
   [key: string]: (e: KeyboardEvent) => void;
@@ -22,6 +23,9 @@ export function useGlobalShortcuts(shortcuts: ShortcutMap, enabled: boolean = tr
       if (isTyping && e.key !== 'Escape') {
         return;
       }
+
+      // An Escape already used to close a dropdown must not also close the panel behind it and lose what was typed there.
+      if (e.key === 'Escape' ? e.defaultPrevented : popupOpen()) return;
 
       // Check for exact key match
       const handler = shortcuts[e.key];

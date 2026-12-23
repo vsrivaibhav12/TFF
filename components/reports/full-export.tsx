@@ -1,5 +1,6 @@
 'use client';
 
+import { todayIST } from '@/lib/utils';
 import { ReportExport } from '@/components/reports/report-export';
 import { exportTasksAction, exportClientsAction, exportAuditAction, exportWorkDoneAction } from '@/lib/actions/exports';
 import type { TaskFilterParams } from '@/lib/tasks/filter-params';
@@ -26,7 +27,7 @@ export function FullExport({
   filename: string;
   total?: number;
 }) {
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = todayIST();
 
   async function load() {
     const r =

@@ -83,7 +83,7 @@ export default function TaskImportForm() {
               <p className="font-medium">Expected columns (any order, case-insensitive):</p>
               <code className="block rounded bg-slate-50 border border-slate-200 p-3 text-xs leading-relaxed">
                 Client Name <span className="text-slate-500">(required)</span>, Client PAN, Sub Service Code/Name <span className="text-slate-500">(required)</span>,
-                Assignee Name, Priority, Year, Period, Due Date
+                Assignee Name (several with a comma between them), Priority, Year, Period, Due Date
               </code>
               <p className="text-slate-500 text-xs">
                 <strong>Priority</strong> must be one of: low, medium, high, urgent.

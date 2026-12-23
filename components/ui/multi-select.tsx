@@ -21,6 +21,9 @@ interface MultiSelectProps {
   placeholder?: string;
   searchPlaceholder?: string;
   className?: string;
+  disabled?: boolean;
+  /** Read out by screen readers when there is no visible label. */
+  label?: string;
 }
 
 export function MultiSelect({
@@ -30,6 +33,8 @@ export function MultiSelect({
   placeholder = 'Select...',
   searchPlaceholder = 'Search...',
   className,
+  disabled = false,
+  label,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState('');
@@ -66,6 +71,8 @@ export function MultiSelect({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={label}
+          disabled={disabled}
           className={cn('w-full justify-between font-normal hover:bg-slate-50 h-auto md:h-auto min-h-9 py-1 px-2', className)}
         >
           <div className="flex flex-wrap gap-1">

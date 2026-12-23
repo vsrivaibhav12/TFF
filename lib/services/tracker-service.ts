@@ -110,7 +110,7 @@ export async function signStage(input: SignInput, viewer: Viewer): Promise<{ not
     await taskRepo.updateTaskRecord(task.id, { bill_reference: input.bill.reference || null, bill_amount: input.bill.amount, updated_at: new Date().toISOString() });
   }
   const client = (task as { clients?: { business_name?: string } | null }).clients?.business_name ?? 'A client';
-  const tell = new Set([...stage.then.notify, ...(stage.then.notifyAssignee && task.assigned_to ? [task.assigned_to] : [])].filter((id) => id !== viewer.id && names.people[id]));
+  const tell = new Set([...stage.then.notify, ...(stage.then.notifyAssignee ? (task.assignees ?? []).map((a) => a.id) : [])].filter((id) => id !== viewer.id && names.people[id]));
   await Promise.allSettled([...tell].map((user_id) => notify({
     user_id, type: 'team_alert', title: `${stage.name}: ${client}`, message: `Signed by ${names.people[viewer.id] ?? 'a colleague'}. ${task.title}`, related_entity_type: 'task', related_entity_id: task.id,
   })));

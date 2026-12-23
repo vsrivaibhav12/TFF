@@ -119,6 +119,11 @@ export function dueLabel(due?: string | null): string {
   return `Due in ${diff} days`;
 }
 
+/** The calendar day in India (YYYY-MM-DD) of a moment. Never cut it from toISOString(): that is the day in London. */
+export function dayIST(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
 export function todayIST(): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',

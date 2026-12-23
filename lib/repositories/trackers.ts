@@ -41,15 +41,17 @@ export async function getTrackerItems(subServiceId: string): Promise<TrackerItem
 
 export interface TrackerTask {
   id: string; title: string; status: string; client_id: string; sub_service_id: string | null; assigned_to: string | null;
+  /** Everyone else on the task. */
+  also: string[];
   due_date: string | null; target_date: string | null; tracker_note: string | null; completed_date: string | null; is_billable: boolean | null;
   period_key: string | null; period_year: number | null; period_month: number | null; period_quarter: number | null;
   is_blocked_on_client: boolean | null; arn_reference: string | null; bill_reference: string | null; bill_amount: number | null;
   gst_registration_id: string | null; client_gst_registrations: { gstin: string; label: string | null } | null;
   clients: { business_name: string; pan: string | null; gstin: string | null } | null;
 }
-const TASK_FIELDS = 'id, title, status, client_id, sub_service_id, assigned_to, due_date, target_date, tracker_note, completed_date, is_billable, period_key, period_year, period_month, period_quarter, is_blocked_on_client, arn_reference, bill_reference, bill_amount, gst_registration_id, client_gst_registrations(gstin, label), clients!tasks_client_id_fkey(business_name, pan, gstin)';
+const TASK_FIELDS = 'id, title, status, client_id, sub_service_id, assigned_to, task_assignees(user_id, role), due_date, target_date, tracker_note, completed_date, is_billable, period_key, period_year, period_month, period_quarter, is_blocked_on_client, arn_reference, bill_reference, bill_amount, gst_registration_id, client_gst_registrations(gstin, label), clients!tasks_client_id_fkey(business_name, pan, gstin)';
 const flat = (rows: unknown[]): TrackerTask[] =>
-  (rows as Array<TrackerTask & { clients: unknown; client_gst_registrations: unknown }>).map((r) => ({ ...r, clients: (Array.isArray(r.clients) ? r.clients[0] : r.clients) ?? null, client_gst_registrations: (Array.isArray(r.client_gst_registrations) ? r.client_gst_registrations[0] : r.client_gst_registrations) ?? null }) as TrackerTask);
+  (rows as Array<TrackerTask & { task_assignees?: Array<{ user_id: string; role: string }> | null; clients: unknown; client_gst_registrations: unknown }>).map(({ task_assignees, ...r }) => ({ ...r, also: (task_assignees ?? []).filter((p) => p.role === 'assignee' && p.user_id !== r.assigned_to).map((p) => p.user_id), clients: (Array.isArray(r.clients) ? r.clients[0] : r.clients) ?? null, client_gst_registrations: (Array.isArray(r.client_gst_registrations) ? r.client_gst_registrations[0] : r.client_gst_registrations) ?? null }) as TrackerTask);
 
 /** Which tasks a service has, light, to decide which belong to a period. */
 export async function listTaskPeriods(subServiceId: string): Promise<Array<{ id: string; period_key: string | null; due_date: string | null; status: string; completed_date: string | null }>> {

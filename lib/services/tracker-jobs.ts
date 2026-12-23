@@ -62,6 +62,6 @@ export async function stagesWaitingFor(userId: string): Promise<StagesForMe[]> {
   const names = { columns: new Map((columns ?? []).map((c) => [c.id, c])), people: {} };
   return named.flatMap((t) => stagesOf(t.items).filter((s) => s.people.includes(userId)).map((s) => ({
     subServiceId: t.sub_service_id, service: t.name, stageId: s.id, stage: s.name,
-    count: tasks.filter((x) => x.sub_service_id === t.sub_service_id && waitsFor(s, t.items, jobs.get(x.id)!, { id: userId, isAdmin: false }, x.assigned_to, names)).length,
+    count: tasks.filter((x) => x.sub_service_id === t.sub_service_id && waitsFor(s, t.items, jobs.get(x.id)!, { id: userId, isAdmin: false }, [x.assigned_to, ...x.also], names)).length,
   }))).filter((s) => s.count > 0);
 }

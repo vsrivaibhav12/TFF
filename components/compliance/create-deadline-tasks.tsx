@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PeriodPicker } from '@/components/ui/period-picker';
@@ -58,9 +59,9 @@ export default function CreateDeadlineTasks({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [assign, setAssign] = useState<Record<string, string>>({});
+  const [assign, setAssign] = useState<Record<string, string[]>>({});
   const [groupFilter, setGroupFilter] = useState('all');
-  const [bulkPerson, setBulkPerson] = useState('');
+  const [bulkPeople, setBulkPeople] = useState<string[]>([]);
   const [view, setView] = useState<'pick' | 'review' | 'done'>('pick');
   const [dueDate, setDueDate] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
@@ -72,6 +73,7 @@ export default function CreateDeadlineTasks({
   const sub = subServices.find((s) => s.id === subId) ?? null;
   const declared = sub ? subServicePeriodType(sub) : 'none';
   const periodType: PeriodType = sub ? resolveTaskPeriodType(declared, filing === 'quarterly' ? 'qrmp' : 'monthly') : 'none';
+  const people = team.map((t) => ({ value: t.id, label: t.full_name }));
   const teamName = (id: string) => team.find((t) => t.id === id)?.full_name ?? '';
 
   const activeIds = useMemo(() => new Set(team.map((m) => m.id)), [team]);
@@ -110,12 +112,12 @@ export default function CreateDeadlineTasks({
     setSelected((prev) => (keepChoices && prev.size > 0 ? new Set(ready.filter((c) => prev.has(c.key)).map((c) => c.key)) : new Set(ready.filter((c) => !onlyClient || c.key === onlyClient).map((c) => c.key))));
     // Pre-fill last period's person, else the default, if they are still active. Keep choices already made when only the date changed.
     setAssign((prev) => {
-      const initial: Record<string, string> = {};
+      const initial: Record<string, string[]> = {};
       for (const c of ready) {
-        if (keepChoices && prev[c.key]) initial[c.key] = prev[c.key];
+        if (keepChoices && prev[c.key]?.length) initial[c.key] = prev[c.key];
         else {
           const s = suggestionFor(c);
-          if (s) initial[c.key] = s.userId;
+          if (s) initial[c.key] = [s.userId];
         }
       }
       return initial;
@@ -139,7 +141,7 @@ export default function CreateDeadlineTasks({
 
   const visible = (plan?.clients ?? []).filter((c) => groupFilter === 'all' || c.group_name === groupFilter);
   const selectedReady = (plan?.clients ?? []).filter((c) => c.status === 'ready' && selected.has(c.key));
-  const missing = selectedReady.filter((c) => !assign[c.key]);
+  const missing = selectedReady.filter((c) => !assign[c.key]?.length);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -158,28 +160,28 @@ export default function CreateDeadlineTasks({
   function assignLastPeriod() {
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) if (c.previous && activeIds.has(c.previous.userId)) next[c.key] = c.previous.userId;
+      for (const c of selectedReady) if (c.previous && activeIds.has(c.previous.userId)) next[c.key] = [c.previous.userId];
       return next;
     });
   }
   function useDefaults() {
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) if (c.default_assignee_id) next[c.key] = c.default_assignee_id;
+      for (const c of selectedReady) if (c.default_assignee_id) next[c.key] = [c.default_assignee_id];
       return next;
     });
   }
-  function assignSelected(userId: string) {
-    if (!userId) return;
+  function assignSelected(people: string[]) {
+    if (people.length === 0) return;
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) next[c.key] = userId;
+      for (const c of selectedReady) next[c.key] = people;
       return next;
     });
   }
   function split() {
     const map = splitByWorkload(selectedReady.map((c) => c.key), team.map((m) => ({ id: m.id, load: loads[m.id] ?? 0 })));
-    setAssign((prev) => ({ ...prev, ...map }));
+    setAssign((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(map).map(([key, id]) => [key, [id]])) }));
   }
 
   function create() {
@@ -190,12 +192,13 @@ export default function CreateDeadlineTasks({
         period_key: periodKey,
         due_date: dueDate || null,
         priority,
-        rows: selectedReady.map((c) => ({ client_id: c.client_id, registration_id: c.registration_id, assigned_to: assign[c.key] || null })),
+        rows: selectedReady.map((c) => ({ client_id: c.client_id, registration_id: c.registration_id, assigned_to: assign[c.key]?.[0] ?? null, also: assign[c.key]?.slice(1) })),
         remember_defaults: canRememberDefaults && remember,
       });
       if (!r.success) { toast.error(r.error); return; }
       setResult(r.data);
       setView('done');
+      if (r.data.warning) toast.warning(r.data.warning);
       toast.success(`${r.data.created.length} task${r.data.created.length === 1 ? '' : 's'} created`);
     });
   }
@@ -285,10 +288,7 @@ export default function CreateDeadlineTasks({
             {plan.clients.some((c) => c.previous) && <Button type="button" variant="outline" size="sm" onClick={assignLastPeriod}>Same as last period</Button>}
             <Button type="button" variant="outline" size="sm" onClick={useDefaults}>Use default assignees</Button>
             <div className="flex items-center gap-1">
-              <Select value={bulkPerson} onValueChange={(v) => { setBulkPerson(v); assignSelected(v); }}>
-                <SelectTrigger className="h-8 w-44 text-xs"><SelectValue placeholder="Assign selected to" /></SelectTrigger>
-                <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
-              </Select>
+              <MultiSelect options={people} value={bulkPeople} onChange={(v) => { setBulkPeople(v); assignSelected(v); }} placeholder="Assign selected to" searchPlaceholder="Search team..." className="min-h-8 w-52 text-xs" />
             </div>
             <Button type="button" variant="outline" size="sm" onClick={split}>Split by workload</Button>
             {groups.length > 0 && (
@@ -328,12 +328,9 @@ export default function CreateDeadlineTasks({
                     {ready ? (
                       <>
                         <SuggestedCell suggestion={suggestionFor(c)} name={teamName} />
-                        <Select value={assign[c.key] ?? ''} onValueChange={(v) => setAssign((p) => ({ ...p, [c.key]: v }))} disabled={!selected.has(c.key)}>
-                          <SelectTrigger className={`h-8 text-xs ${selected.has(c.key) && !assign[c.key] ? 'border-amber-400' : ''}`} aria-label={`Assignee for ${c.business_name}`}>
-                            <SelectValue placeholder="Choose" />
-                          </SelectTrigger>
-                          <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
-                        </Select>
+                        <MultiSelect options={people} value={assign[c.key] ?? []} onChange={(v) => setAssign((p) => ({ ...p, [c.key]: v }))} disabled={!selected.has(c.key)}
+                          placeholder="Choose" searchPlaceholder="Search team..." label={`Assignees for ${c.business_name}`}
+                          className={`min-h-8 text-xs ${selected.has(c.key) && !assign[c.key]?.length ? 'border-amber-400' : ''}`} />
                       </>
                     ) : (
                       <span className="col-span-2 text-xs text-slate-600">{c.status === 'exists' ? 'Task exists' : c.reason ?? 'Does not apply'}</span>
@@ -366,7 +363,7 @@ export default function CreateDeadlineTasks({
             <p className="text-sm text-slate-500">Each task gets the checklist from the service. You can change a task afterwards.</p>
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            {Object.entries(selectedReady.reduce<Record<string, number>>((acc, c) => { const k = assign[c.key]; acc[k] = (acc[k] ?? 0) + 1; return acc; }, {}))
+            {Object.entries(selectedReady.reduce<Record<string, number>>((acc, c) => { for (const k of assign[c.key] ?? []) acc[k] = (acc[k] ?? 0) + 1; return acc; }, {}))
               .map(([id, n]) => <span key={id} className="text-slate-600"><b className="font-medium text-slate-900 tabular-nums">{n}</b> to {teamName(id)}</span>)}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg">
@@ -391,7 +388,7 @@ export default function CreateDeadlineTasks({
             <div className="flex items-center gap-2">
               <Checkbox id="remember-defaults" checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
               <Label htmlFor="remember-defaults" className="text-sm font-normal text-slate-700 cursor-pointer">
-                Remember these people as each client&apos;s default for this service
+                Remember the main person as each client&apos;s default for this service
               </Label>
             </div>
           )}

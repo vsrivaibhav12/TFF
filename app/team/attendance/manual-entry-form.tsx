@@ -1,4 +1,5 @@
 'use client';
+import { todayIST } from '@/lib/utils';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ export default function ManualAttendanceForm() {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [f, setF] = useState({
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIST(),
     status: 'present',
     check_in_time: '09:00',
     check_out_time: '18:00',

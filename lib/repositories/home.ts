@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
-import { forPerson, isPerson, MINE } from '@/lib/repositories/task-people';
+import { forAnyOf, forPerson, isPerson, MINE } from '@/lib/repositories/task-people';
 import type { SlimTask } from '@/lib/services/home-metrics';
 
 /** Every open task with just the columns the dashboards need. Paged, so it is complete beyond 1,000 rows. */
@@ -9,11 +9,11 @@ export async function listOpenSlimTasks(opts: { assignedTo?: string; assignedToA
   return fetchAll<SlimTask>(() => {
     let q = sb
       .from('tasks')
-      .select(`id, assigned_to, due_date, is_blocked_on_client, updated_at${isPerson(opts.assignedTo) ? `, ${MINE}` : ''}`)
+      .select(`id, assigned_to, due_date, is_blocked_on_client, updated_at${isPerson(opts.assignedTo) || opts.assignedToAny?.length ? `, ${MINE}` : ''}`)
       .eq('is_deleted', false)
       .in('status', ['pending', 'in_progress']);
     if (opts.assignedTo) q = forPerson(q, opts.assignedTo);
-    if (opts.assignedToAny && opts.assignedToAny.length > 0) q = q.in('assigned_to', opts.assignedToAny);
+    if (opts.assignedToAny && opts.assignedToAny.length > 0) q = forAnyOf(q, opts.assignedToAny);
     return q;
   });
 }

@@ -11,7 +11,8 @@ export function PanelShell({ closeHref, title, subtitle, children }: { closeHref
   const ref = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') router.push(closeHref); };
+    // An Escape already used to close a dropdown or a pop-up inside the panel leaves the panel open.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) router.push(closeHref); };
     window.addEventListener('keydown', onKey);
     ref.current?.focus();
     return () => window.removeEventListener('keydown', onKey);

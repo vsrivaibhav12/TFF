@@ -11,6 +11,12 @@ export function forPerson(query: any, userId: string): any {
   return query.eq('mine.user_id', userId).eq('mine.role', 'assignee').or(`assigned_to.eq.${userId},mine.not.is.null`);
 }
 
+/** The same for several people: tasks that any of them is on. */
+export function forAnyOf(query: any, userIds: string[]): any {
+  const ids = userIds.filter(isPerson);
+  return query.in('mine.user_id', ids).eq('mine.role', 'assignee').or(`assigned_to.in.(${ids.join(',')}),mine.not.is.null`);
+}
+
 /** The people on a task, the main one first, each once. Older tasks name only the main one. */
 export function peopleOf<T extends { id: string }>(main: T | null | undefined, others: T[]): T[] {
   const all = main ? [main, ...others] : others;

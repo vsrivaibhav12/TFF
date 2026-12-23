@@ -1,3 +1,5 @@
+import { addDaysIso } from '@/lib/services/home-metrics';
+import { todayIST } from '@/lib/utils';
 import {
   Calendar,
   Users,
@@ -29,18 +31,13 @@ export function parseNaturalLanguage(
   if (dueMatch) {
     const when = dueMatch[1];
     let dateParam = '';
-    const today = new Date().toISOString().slice(0, 10);
-    if (when === 'tomorrow') {
-      const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      dateParam = `?due_from=${today}&due_to=${tmr}`;
-    } else if (when === 'today') {
-      dateParam = `?due_from=${today}&due_to=${today}`;
-    } else if (when === 'this week') {
-      const endOfWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-      dateParam = `?due_from=${today}&due_to=${endOfWeek}`;
-    } else if (when === 'overdue') {
-      dateParam = '?overdue=true';
-    }
+    const today = todayIST();
+    const range = (from: number, to: number) => `?due_from=${addDaysIso(today, from)}&due_to=${addDaysIso(today, to)}`;
+    if (when === 'tomorrow') dateParam = range(1, 1);
+    else if (when === 'today') dateParam = range(0, 0);
+    else if (when === 'this week') dateParam = range(0, 7);
+    else if (when === 'next week') dateParam = range(7, 14);
+    else if (when === 'overdue') dateParam = `?due_to=${addDaysIso(today, -1)}`;
     return {
       label: `Tasks due ${when}`,
       href: `${basePath}/tasks${dateParam}`,
@@ -200,9 +197,9 @@ export function parseNaturalLanguage(
 
   const monthMatch = q.match(/(?:compliance|tasks?|filings?)\s+(?:this month|due this month)/);
   if (monthMatch && role === 'admin') {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+    const [y, m] = todayIST().split('-').map(Number);
+    const start = `${todayIST().slice(0, 7)}-01`;
+    const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
     return {
       label: 'Compliance this month',
       href: `${basePath}/compliance?from=${start}&to=${end}`,

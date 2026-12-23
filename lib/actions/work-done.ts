@@ -1,4 +1,5 @@
 'use server';
+import { dayIST } from '@/lib/utils';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -112,7 +113,7 @@ export async function logTimerWorkDoneAction(input: Record<string, unknown>): Pr
         task_id: parsed.data.task_id,
         user_id: me.id,
         client_id: typedTask.client_id,
-        work_date: start.toISOString().slice(0, 10),
+        work_date: dayIST(start),
         duration_minutes: minutes,
         note: parsed.data.note ?? null,
         entry_method: 'timer',

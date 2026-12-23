@@ -63,9 +63,10 @@ describe('tracker stages', () => {
   });
   it('knows whose turn it is', () => {
     const j = job({ [PREP]: by(ANU) });
-    assert.equal(waitsFor(at(CHECK), items, j, { id: RAVI, isAdmin: false }, ANU, names), true);
-    assert.equal(waitsFor(at(CHECK), items, j, { id: BOSS, isAdmin: true }, ANU, names), false, 'an admin who may step in is not being waited for');
-    assert.equal(waitsFor(at(PREP), items, job(), { id: ANU, isAdmin: false }, ANU, names), true);
+    assert.equal(waitsFor(at(CHECK), items, j, { id: RAVI, isAdmin: false }, [ANU], names), true);
+    assert.equal(waitsFor(at(CHECK), items, j, { id: BOSS, isAdmin: true }, [ANU], names), false, 'an admin who may step in is not being waited for');
+    assert.equal(waitsFor(at(PREP), items, job(), { id: RAVI, isAdmin: false }, [ANU, RAVI], names), true, 'it waits for everyone on the task, not only the main person');
+    assert.equal(waitsFor(at(PREP), items, job(), { id: ANU, isAdmin: false }, [ANU], names), true);
   });
 });
 

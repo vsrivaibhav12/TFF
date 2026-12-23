@@ -1,5 +1,6 @@
 'use client';
 
+import { addDaysIso } from '@/lib/services/home-metrics';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,7 +12,7 @@ import {
   FileText,
   Calendar,
   Loader2 } from 'lucide-react';
-import { cn, formatDateIST, timeAgo, onEnterSpace } from '@/lib/utils';
+import { cn, formatDateIST, timeAgo, onEnterSpace, todayIST } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { UnifiedInboxItem } from '@/lib/repositories/inbox';
@@ -23,8 +24,8 @@ interface UrgencyGroup {
 }
 
 function groupByUrgency(items: UnifiedInboxItem[]): UrgencyGroup[] {
-  const today = new Date().toISOString().slice(0, 10);
-  const weekLater = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const today = todayIST();
+  const weekLater = addDaysIso(today, 7);
 
   const overdue: UnifiedInboxItem[] = [];
   const dueToday: UnifiedInboxItem[] = [];

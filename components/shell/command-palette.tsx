@@ -1,4 +1,5 @@
 'use client';
+import { popupOpen } from '@/lib/popup-open';
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
@@ -86,11 +87,11 @@ export default function CommandPalette({ role }: { role: 'admin' | 'team' }) {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setOpen((v) => !v);
+        setOpen((v) => !v && !popupOpen()); // opened over a pop-up window, it could not be typed in
       } else if (e.key === 'Escape') setOpen(false);
     }
     function onOpenEvent() {
-      setOpen(true);
+      if (!popupOpen()) setOpen(true);
     }
     window.addEventListener('keydown', onKey);
     window.addEventListener('open-command-palette', onOpenEvent);
@@ -182,7 +183,7 @@ export default function CommandPalette({ role }: { role: 'admin' | 'team' }) {
       role="button"
       tabIndex={-1}
       aria-label="Close command palette"
-      className="fixed inset-0 z-[60] flex items-start justify-center pt-[15vh] bg-slate-900/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[140] flex items-start justify-center pt-[15vh] bg-slate-900/40 backdrop-blur-sm"
       onClick={(e) => { if (e.target === e.currentTarget) { setOpen(false); setQ(''); } }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); } }}
       data-testid="cmdk-overlay"

@@ -1,5 +1,6 @@
 'use client';
 
+import { todayIST } from '@/lib/utils';
 import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateTaskAction, addTaskNoteAction, transitionTaskAction } from '@/lib/actions/tasks';
@@ -111,7 +112,7 @@ export function useTaskDetail(props: Props) {
     toStatus: import('@/lib/validation/schemas').TaskStatus,
     extra?: { note?: string; bill_reference?: string | null; bill_amount?: number | null; arn_reference?: string | null },
   ): Promise<boolean> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIST();
     const before = optimistic;
     setTransitioning(toStatus);
     setOptimistic({
@@ -170,7 +171,7 @@ export function useTaskDetail(props: Props) {
     const mins = parseInt(workMinutes, 10);
     if (!mins || mins <= 0) { toast.error('Enter valid minutes'); return; }
     setLoggingWork(true);
-    const workDate = new Date().toISOString().slice(0, 10);
+    const workDate = todayIST();
     const startedAt = workStartTime ? new Date(`${workDate}T${workStartTime}:00`).toISOString() : null;
     const endedAt = workEndTime ? new Date(`${workDate}T${workEndTime}:00`).toISOString() : null;
     const r = await addManualWorkDoneAction({

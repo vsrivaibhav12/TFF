@@ -185,6 +185,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
       setProgress({ done: 0, total: selectedClientsList.length });
       let success = 0;
       let failed = 0;
+      let problem: string | undefined;
 
       for (const { id: clientId } of selectedClientsList) {
         const mapping = assigneeMap[clientId] || {};
@@ -209,11 +210,13 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
         const r = await createTaskAction(payload);
         if (r.success) success++;
         else failed++;
+        problem ??= r.success ? r.data.warning : r.error;
 
         setProgress((p) => ({ ...p, done: p.done + 1 }));
       }
 
-      toast.success(`Created ${success} tasks${failed > 0 ? `, ${failed} failed` : ''}`);
+      const summary = `Created ${success} task${success === 1 ? '' : 's'}${failed > 0 ? `, ${failed} failed` : ''}`;
+      if (problem) toast.error(`${summary}. ${problem}`); else toast.success(summary);
       if (success > 0) {
         router.push(`${prefix}/tasks`);
       }

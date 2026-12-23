@@ -1,4 +1,5 @@
 'use client';
+import { popupOpen } from '@/lib/popup-open';
 import { useEffect, useState } from 'react';
 import { Keyboard } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -25,7 +26,6 @@ function triggerNewAction(pathname: string) {
     '[data-testid="cred-new"]',
     '[data-testid="dsc-new"]',
     'button[data-testid^="new-"]',
-    'button:has-text("New")',
   ];
   for (const sel of selectors) {
     const btn = document.querySelector<HTMLButtonElement>(sel);
@@ -61,6 +61,7 @@ export default function ShortcutsHelp({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.target && (e.target as HTMLElement).matches?.('input, textarea, [contenteditable]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || popupOpen()) return;
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         triggerNewAction(pathname ?? window.location.pathname);
@@ -84,7 +85,7 @@ export default function ShortcutsHelp({
       role="button"
       tabIndex={-1}
       aria-label="Close keyboard shortcuts"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}
       data-testid="shortcuts-overlay"

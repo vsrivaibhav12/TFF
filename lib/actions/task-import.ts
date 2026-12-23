@@ -9,7 +9,9 @@ import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { parseTasksBuffer, type ParsedTaskRow } from '@/lib/services/task-import-service';
 import { createTaskAction } from '@/lib/actions/tasks';
 import { noticeTasksAssigned, peopleToTell } from '@/lib/services/task-notices';
-import { buildTaskTitle } from '@/lib/utils';
+import { buildTaskTitle, todayIST } from '@/lib/utils';
+import { addDaysIso } from '@/lib/services/home-metrics';
+import { matchPeople } from '@/lib/services/task-people-text';
 import { clientFinder } from '@/lib/services/vault-import';
 import { listOpenRegistrations } from '@/lib/repositories/gst-registrations';
 import { validateImportFile } from '@/lib/validation/file-import';
@@ -139,15 +141,11 @@ export async function commitTaskImportAction(input: {
       }
 
       // Match Assignee
-      let assigneeId: string | undefined = undefined;
-      if (r.assignee) {
-        assigneeId = assigneeMap.get(r.assignee.toLowerCase().trim());
-        if (!assigneeId) {
-            // We just warn or continue? Let's just not assign if not found, or maybe error. Let's error.
-            failed++;
-            errors.push({ row_index: r.row_index, task_info: taskInfo, error: `Assignee not found: ${r.assignee}` });
-            continue;
-        }
+      const people = matchPeople(r.assignee, assigneeMap);
+      if ('unknown' in people) {
+        failed++;
+        errors.push({ row_index: r.row_index, task_info: taskInfo, error: `Assignee not found: ${people.unknown}` });
+        continue;
       }
 
       // Automatically assign the first active task template
@@ -185,7 +183,8 @@ export async function commitTaskImportAction(input: {
         task_template_id: taskTemplateId || undefined,
         title: newTitle,
         priority: (r.priority || 'medium') as any,
-        assigned_to: assigneeId,
+        assigned_to: people.ids[0],
+        assignee_ids: people.ids.length > 1 ? people.ids : undefined,
         period_year: periodKeyGiven ? undefined : r.period_year ? parseInt(r.period_year, 10) : undefined,
       };
 
@@ -200,15 +199,14 @@ export async function commitTaskImportAction(input: {
       } else {
         // createTaskSchema requires a due_date. If not provided, we can maybe default it to today + 7 days, or end of month?
         // Let's set it to today + 7 days if not provided, just so it creates.
-        const d = new Date();
-        d.setDate(d.getDate() + 7);
-        payload.due_date = d.toISOString().split('T')[0];
+        payload.due_date = addDaysIso(todayIST(), 7);
       }
 
       const rAction = await createTaskAction(payload, { quiet: true });
       if (rAction.success) {
         inserted++;
-        for (const id of peopleToTell([assigneeId], me.id)) told.set(id, (told.get(id) ?? 0) + 1);
+        if (rAction.data.warning) errors.push({ row_index: r.row_index, task_info: taskInfo, error: rAction.data.warning });
+        for (const id of peopleToTell(rAction.data.warning ? people.ids.slice(0, 1) : people.ids, me.id)) told.set(id, (told.get(id) ?? 0) + 1);
       } else {
         failed++;
         errors.push({ row_index: r.row_index, task_info: taskInfo, error: rAction.error || 'Task creation failed' });

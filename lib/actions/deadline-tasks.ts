@@ -28,6 +28,7 @@ import {
   setEventDueDates,
   setTasksDueDate,
   upsertDeadlineOverride,
+  addTaskPeople,
 } from '@/lib/repositories/deadlines';
 
 function errorMessage(e: unknown): string {
@@ -129,7 +130,7 @@ const createSchema = z.object({
   period_key: z.string().min(4).max(20),
   due_date: z.string().date().nullable(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
-  rows: z.array(z.object({ client_id: z.guid(), registration_id: z.guid().nullable().optional(), assigned_to: z.guid().nullable() })).min(1).max(2000),
+  rows: z.array(z.object({ client_id: z.guid(), registration_id: z.guid().nullable().optional(), assigned_to: z.guid().nullable(), also: z.array(z.guid()).max(20).optional() })).min(1).max(2000),
   remember_defaults: z.boolean().optional(),
 });
 
@@ -138,6 +139,8 @@ export type DeadlineCreateDTO = {
   skipped: Array<{ key: string; client_id: string; client_name: string; reason: string }>;
   failed: Array<{ key: string; client_id: string; client_name: string | null; reason: string }>;
   defaults_saved: number;
+  /** Set when the tasks were created but the further people could not be added. */
+  warning?: string;
 };
 
 /** Create the tasks for the chosen clients of a deadline, each with its own assignee. */
@@ -147,6 +150,9 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
     await requireCapability(me, 'compliance.generate_tasks');
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
+
+    // The database lets only those who may assign tasks put several people on one.
+    if (parsed.data.rows.some((x) => x.assigned_to && x.also?.length)) await requireCapability(me, 'tasks.assign');
 
     const sb = createClient();
     const [subService, rules, override] = await Promise.all([
@@ -189,10 +195,20 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
       }
     }
 
-    const people = new Map(parsed.data.rows.map((x) => [rowKey(x.client_id, x.registration_id), x.assigned_to]));
+    const people = new Map(parsed.data.rows.map((x) => [rowKey(x.client_id, x.registration_id), [...new Set([x.assigned_to, ...(x.also ?? [])].filter((id): id is string => !!id))]]));
+    let warning: string | undefined;
+    const shared = r.result.created.map((c) => ({ task_id: c.task_id, people: people.get(c.key) ?? [] })).filter((t) => t.people.length > 1);
+    if (shared.length > 0) {
+      try {
+        await addTaskPeople(sb, shared, me.id);
+      } catch (e: unknown) {
+        console.error('[createDeadlineTasksAction] could not add the other assignees', e);
+        warning = 'The tasks were created, but some have only their first assignee. Open those tasks to add the others';
+      }
+    }
     const counts = new Map<string, number>();
     for (const c of r.result.created) {
-      for (const id of peopleToTell([people.get(c.key)], me.id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+      for (const id of peopleToTell((people.get(c.key) ?? []).slice(0, warning ? 1 : undefined), me.id)) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     const period = parsePeriodKey(parsed.data.period_key);
     await noticeTasksAssigned({ counts, by: me, label: period ? `${subService.name}, ${formatPeriod(period)}` : subService.name });
@@ -200,7 +216,7 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
     revalidatePath('/admin/tasks');
     revalidatePath('/team/tasks');
     revalidatePath('/admin/compliance');
-    return ok({ created: r.result.created, skipped: r.result.skipped, failed: r.result.failed, defaults_saved: defaultsSaved });
+    return ok({ created: r.result.created, skipped: r.result.skipped, failed: r.result.failed, defaults_saved: defaultsSaved, warning });
   } catch (e: unknown) {
     return fail(errorMessage(e), errorCode(e));
   }
@@ -253,7 +269,7 @@ export async function changeDeadlineDueDateAction(
       tasksOpen = open.length;
       if (open.length > 0) {
         tasksMoved = await setTasksDueDate(sb, open.map((t) => t.id), parsed.data.due_date);
-        const assignees = Array.from(new Set(open.map((t) => t.assigned_to).filter((x): x is string => !!x)));
+        const assignees = Array.from(new Set(open.flatMap((t) => [t.assigned_to, ...t.task_assignees.filter((p) => p.role === 'assignee').map((p) => p.user_id)]).filter((x): x is string => !!x)));
         for (const userId of assignees) {
           try {
             await notify({

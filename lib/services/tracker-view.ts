@@ -6,7 +6,7 @@ import { formatDateIST } from '@/lib/utils';
 import { columnState, showValue, stagesOf, stageState, waitsFor, type Job, type StageState, type TrackerColumn, type TrackerItem, type Viewer } from '@/lib/services/tracker-rules';
 
 export interface TaskFacts {
-  id: string; title: string; status: string; client_id: string; assigned_to: string | null; due_date: string | null; target_date: string | null; tracker_note: string | null;
+  id: string; title: string; status: string; client_id: string; assigned_to: string | null; also?: string[]; due_date: string | null; target_date: string | null; tracker_note: string | null;
   is_billable: boolean | null; is_blocked_on_client: boolean | null; bill_reference: string | null; bill_amount: number | null; clients: { business_name: string; pan: string | null; gstin?: string | null } | null;
   gst_registration_id?: string | null; client_gst_registrations?: { gstin: string; label: string | null } | null;
 }
@@ -49,7 +49,7 @@ export function buildRow(t: TaskFacts, job: Job, items: TrackerItem[], columns: 
       const st = stageState(i, items, job, viewer, names);
       stages[i.id] = st;
       if (!done && (st.state === 'ready' || st.state === 'others')) next.push(i.id);
-      if (!done && waitsFor(i, items, job, viewer, t.assigned_to, names)) mine = true;
+      if (!done && waitsFor(i, items, job, viewer, [t.assigned_to, ...(t.also ?? [])], names)) mine = true;
       continue;
     }
     const col = columns.get(i.columnId);

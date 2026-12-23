@@ -265,8 +265,8 @@ export function columnState(item: ColumnItem, job: Job, viewer: Viewer, names: N
   return { state: 'open' };
 }
 
-/** Whether a stage is waiting for this very person: ready, and they are one of the people named for it (or hold the task). */
-export function waitsFor(stage: StageItem, items: TrackerItem[], job: Job, viewer: Viewer, assignedTo: string | null, names: Names): boolean {
+/** Whether a stage is waiting for this very person: ready, and they are one of the people named for it (or are on the task). */
+export function waitsFor(stage: StageItem, items: TrackerItem[], job: Job, viewer: Viewer, onTask: Array<string | null>, names: Names): boolean {
   if (stageState(stage, items, job, viewer, names).state !== 'ready') return false;
-  return stage.people.length > 0 ? stage.people.includes(viewer.id) : assignedTo === viewer.id;
+  return stage.people.length > 0 ? stage.people.includes(viewer.id) : onTask.includes(viewer.id);
 }

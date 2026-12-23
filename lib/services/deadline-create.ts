@@ -43,7 +43,7 @@ export type DeadlineCreateInput = {
 };
 
 export type DeadlineCreateSummary = {
-  created: Array<{ key: string; client_id: string; client_name: string; task_number: string }>;
+  created: Array<{ key: string; client_id: string; client_name: string; task_id: string; task_number: string }>;
   skipped: Array<{ key: string; client_id: string; client_name: string; reason: string }>;
   failed: Array<{ key: string; client_id: string; client_name: string | null; reason: string }>;
   plan: DeadlinePlan;
@@ -119,7 +119,7 @@ export async function createDeadlineTasks(deps: CreateDeps, input: DeadlineCreat
     });
     for (const x of res.created) {
       const key = rowKey(x.client_id, x.registration_id);
-      summary.created.push({ key, client_id: x.client_id, client_name: byKey.get(key)?.business_name ?? '', task_number: x.task_number });
+      summary.created.push({ key, client_id: x.client_id, client_name: byKey.get(key)?.business_name ?? '', task_id: x.task_id, task_number: x.task_number });
     }
     for (const x of res.failed) {
       const key = rowKey(x.client_id, x.registration_id);
