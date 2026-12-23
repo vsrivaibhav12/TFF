@@ -7,6 +7,10 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll, chunkArray } from '@/lib/supabase/fetch-all';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
+import { templateHasTracker } from '@/lib/repositories/trackers';
+
+/** Editing the old checklist would rename or remove tracker stages on open tasks, signed ones included. */
+const USE_TRACKER = 'This service has a tracker. Change its stages there: open Trackers, then Edit tracker';
 
 /**
  * Ids of all open (not completed / cancelled) tasks for a sub-service or template.
@@ -84,6 +88,7 @@ export async function upsertTaskTemplateStepAction(input: z.infer<typeof stepSch
     await requireCapability(me, 'services.manage');
     const parsed = stepSchema.safeParse(input);
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
+    if (await templateHasTracker(parsed.data.task_template_id)) return fail(USE_TRACKER, 'USE_TRACKER');
 
     const sb = createClient();
     const payload: any = { ...parsed.data, updated_at: new Date().toISOString() };
@@ -148,6 +153,7 @@ export async function deleteTaskTemplateStepAction(id: string): Promise<ActionRe
     await requireCapability(me, 'services.manage');
     const sb = createClient();
     const { data: step } = await sb.from('task_template_steps').select('task_template_id').eq('id', id).single();
+    if (step && await templateHasTracker(step.task_template_id)) return fail(USE_TRACKER, 'USE_TRACKER');
     
     const { error } = await sb.from('task_template_steps').update({ is_deleted: true, updated_at: new Date().toISOString() }).eq('id', id);
     if (error) return fail(error.message, 'DB');
@@ -178,6 +184,7 @@ export async function reorderTaskTemplateStepsAction({
   try {
     const me = await requireRole(['admin', 'team']);
     await requireCapability(me, 'services.manage');
+    if (await templateHasTracker(task_template_id)) return fail(USE_TRACKER, 'USE_TRACKER');
     const sb = createClient();
     // Two-pass update to avoid unique-constraint collision on (task_template_id, step_order)
     // Pass 1: shift all reordered steps to negative temporary values

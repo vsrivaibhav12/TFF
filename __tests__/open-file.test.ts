@@ -13,9 +13,12 @@ describe('opening files with the portal', () => {
     assert.ok(cannotOpen({ name: 'a.csv', size: MAX_OPEN_BYTES + 1 }));
   });
   it('offers only what the person may import, on pages that exist', () => {
-    assert.deepEqual(importTargets('team', false), []);
-    assert.deepEqual(importTargets('team', true), ['tasks']);
-    for (const role of ['admin', 'team'] as const) for (const t of importTargets(role, true)) {
+    const none = { tasks: false, credentials: false, dsc: false };
+    const all = { tasks: true, credentials: true, dsc: true };
+    assert.deepEqual(importTargets('team', none), []);
+    assert.deepEqual(importTargets('team', { ...none, tasks: true }), ['tasks']);
+    assert.deepEqual(importTargets('team', { ...none, dsc: true }), ['dsc'], 'a vault opens only to people who manage it');
+    for (const role of ['admin', 'team'] as const) for (const t of importTargets(role, all)) {
       assert.ok(fs.existsSync(`app${importPath(role, t)}/page.tsx`), `${role} ${t}`);
     }
   });

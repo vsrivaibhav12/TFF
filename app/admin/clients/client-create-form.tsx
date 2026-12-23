@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/actions/clients';
 import { ChevronDown } from 'lucide-react';
 import { deriveStateFromGstin } from '@/lib/utils';
+import { saveAskingAboutPan } from '@/components/clients/shared-pan';
+import { useConfirm } from '@/components/ui/use-confirm';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +47,7 @@ export function ClientCreateForm({ groups, onSuccess, onCancel }: { groups: { id
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [ConfirmDialog, confirm] = useConfirm();
 
   const form = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -67,8 +70,9 @@ export function ClientCreateForm({ groups, onSuccess, onCancel }: { groups: { id
     setIsSubmitting(true);
     const payload: any = { ...values };
     if (!payload.group_id || payload.group_id === '__unassigned__') payload.group_id = null;
-    const result = await createClient(payload);
+    const result = await saveAskingAboutPan((separate_business) => createClient({ ...payload, separate_business }), confirm);
     setIsSubmitting(false);
+    if (!result) return;
 
     if (result.success) {
       toast.success('Client created successfully');
@@ -84,6 +88,7 @@ export function ClientCreateForm({ groups, onSuccess, onCancel }: { groups: { id
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 max-w-3xl pb-24">
+      <ConfirmDialog />
       {/* Essential fields */}
       <div className="space-y-4">
         <div className="space-y-2">

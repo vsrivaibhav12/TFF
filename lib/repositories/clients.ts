@@ -3,9 +3,13 @@ import type { } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { mergeById, wrapLike } from '@/lib/supabase/safe-search';
+import { findClientIdsByGstin } from '@/lib/repositories/gst-registrations';
 
 const DEFAULT_CLIENT_FIELDS =
   'id, business_name, pan, gstin, category, primary_contact_person, primary_contact_email, primary_contact_phone, primary_owner_id, group_id, city, created_at, updated_at, client_groups!clients_group_id_fkey(name)';
+
+/** Clients whose second or later GSTIN matches. Every GSTIN has digits, so a plain name needs no lookup. */
+const furtherGstinMatches = async (sb: ReturnType<typeof createClient>, q: string, term: string) => (/\d/.test(q) ? findClientIdsByGstin(sb, term) : []);
 
 export async function listAccessibleClients(opts: {
   groupId?: string;
@@ -45,12 +49,13 @@ export async function listAccessibleClients(opts: {
   if (opts.q) {
     // Separate queries per column avoid PostgREST `.or()` injection from user input.
     const term = wrapLike(opts.q);
-    const [nameRows, panRows, gstinRows] = await Promise.all([
+    const [nameRows, panRows, gstinRows, furtherRows] = await Promise.all([
       run(() => base().ilike('business_name', term)),
       run(() => base().ilike('pan', term)),
       run(() => base().ilike('gstin', term)),
+      furtherGstinMatches(sb, opts.q, term).then((ids) => (ids.length > 0 ? run(() => base().in('id', ids)) : [])),
     ]);
-    data = mergeById([nameRows, panRows, gstinRows]);
+    data = mergeById([nameRows, panRows, gstinRows, furtherRows]);
     data.sort((a: any, b: any) => String(a.business_name).localeCompare(String(b.business_name)));
   } else {
     data = await run(base);
@@ -79,8 +84,11 @@ export async function countAccessibleClients(opts: {
       fetchAll<{ id: string }>(() =>
         applyFilters(sb.from('clients').select('id').eq('is_deleted', false).ilike(col, term)).order('id'),
       );
-    const [a, b, c] = await Promise.all([idsFor('business_name'), idsFor('pan'), idsFor('gstin')]);
-    return new Set([...a, ...b, ...c].map((r) => r.id)).size;
+    const [a, b, c, d] = await Promise.all([
+      idsFor('business_name'), idsFor('pan'), idsFor('gstin'),
+      furtherGstinMatches(sb, opts.q, term).then((ids) => (ids.length > 0 ? fetchAll<{ id: string }>(() => applyFilters(sb.from('clients').select('id').eq('is_deleted', false).in('id', ids)).order('id')) : [])),
+    ]);
+    return new Set([...a, ...b, ...c, ...d].map((r) => r.id)).size;
   }
 
   const { count, error } = await applyFilters(
@@ -200,4 +208,19 @@ export async function softDeleteClientGroupRecord(id: string) {
   const sb = createClient();
   const { error } = await sb.from('client_groups').update({ is_deleted: true }).eq('id', id);
   if (error) throw error;
+}
+
+/** Every client an import can be matched to. */
+export async function listImportClients(): Promise<Array<{ id: string; business_name: string; pan: string | null }>> {
+  const sb = createClient();
+  return fetchAll(() => sb.from('clients').select('id, business_name, pan').eq('is_deleted', false));
+}
+
+/** Live clients that already use a PAN. The count includes ones the person cannot see; the names do not. */
+export async function clientsWithPan(pan: string, exceptId: string | null): Promise<{ count: number; names: string[] }> {
+  const { data, error } = await createClient().rpc('clients_with_pan', { p_pan: pan, p_except: exceptId });
+  // Before the migration a PAN could not be shared, and the database itself refuses a second one.
+  if (error?.code === 'PGRST202') return { count: 0, names: [] };
+  if (error) throw error;
+  return data as { count: number; names: string[] };
 }

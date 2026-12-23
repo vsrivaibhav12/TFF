@@ -244,17 +244,20 @@ export function makeTallySyncService({ repo, audit, afterBillsSynced }: TallySyn
     await audit({ action: 'tally.unlink', entity_type: 'client', entity_id: ledger.clientId, performed_by: actor.id, details: { ledger: ledger.guid, ledger_name: ledger.name } });
   }
 
-  async function createClientFromLedger(actor: Actor, input: { ledgerGuid: string }): Promise<string> {
+  async function createClientFromLedger(actor: Actor, input: { ledgerGuid: string; separateBusiness?: boolean }): Promise<string> {
     assertSuperAdmin(actor);
     const ledger = await ledgerOrThrow(input.ledgerGuid);
     if (ledger.clientId) throw new ServiceError('Ledger is already linked to a client', 'ALREADY_LINKED');
-    if (ledger.pan && (await repo.findActiveClientIdByPan(ledger.pan))) {
-      throw new ServiceError('A client with this PAN already exists. Link the ledger to that client instead', 'PAN_EXISTS');
+    const sharesPan = !!ledger.pan && !!(await repo.findActiveClientIdByPan(ledger.pan));
+    if (sharesPan && !input.separateBusiness) {
+      throw new ServiceError('A client with this PAN already exists. Link the ledger to that client, or confirm it is a separate business', 'PAN_EXISTS');
     }
     const groupId = await ensureClientGroup(ledger);
-    const clientId = await repo.createClientFromLedger({ name: ledger.name, pan: ledger.pan, groupId });
+    const clientId = await repo.createClientFromLedger({ name: ledger.name, pan: ledger.pan, groupId, sharesPan }).catch((e: { code?: string }) => {
+      throw e?.code === '23505' ? new ServiceError('A client with this PAN and name already exists. Link the ledger to it instead', 'PAN_EXISTS') : e;
+    });
     await repo.setLedgerClient(ledger.guid, clientId);
-    await audit({ action: 'tally.create_client', entity_type: 'client', entity_id: clientId, performed_by: actor.id, details: { ledger: ledger.guid, name: ledger.name } });
+    await audit({ action: 'tally.create_client', entity_type: 'client', entity_id: clientId, performed_by: actor.id, details: { ledger: ledger.guid, name: ledger.name, ...(sharesPan && { shares_pan: true }) } });
     return clientId;
   }
 

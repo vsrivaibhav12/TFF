@@ -6,6 +6,9 @@ import { listEntityAuditLogs } from '@/lib/repositories/audit';
 import { listDscRecords } from '@/lib/repositories/dsc';
 import { listClientEvents } from '@/lib/repositories/billing';
 import { listClientBills, listClientOpenTasks, listClientTaskEvents, listClientWork } from '@/lib/repositories/client-overview';
+import { listClientRegistrations, listSamePanClients } from '@/lib/repositories/gst-registrations';
+import { listNotNeededForClient } from '@/lib/repositories/trackers';
+import { createClient } from '@/lib/supabase/server';
 import { buildClientTimeline } from '@/lib/services/client-timeline';
 import { ServiceError } from '@/lib/actions/result';
 import { todayIST } from '@/lib/utils';
@@ -27,18 +30,19 @@ export async function loadClientOverview(me: Me, id: string) {
   const today = todayIST();
   const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4, 8)}01`;
 
-  const [groups, owners, clientServices, clientSubServices, teamAssignments, changes, openTasks, taskEvents, bills, billEvents, work, dsc] = await Promise.all([
+  const [groups, owners, clientServices, clientSubServices, teamAssignments, changes, openTasks, taskEvents, bills, billEvents, work, dsc, registrations, samePan, notNeeded] = await Promise.all([
     listClientGroups(), listTeamUsers(), listClientServices(id), listClientSubServices(id), listTeamAssignments(id),
     listEntityAuditLogs('client', id), listClientOpenTasks(id), listClientTaskEvents(id, TIMELINE_LIMIT),
     seesBills ? listClientBills(id) : Promise.resolve([]), seesBills ? listClientEvents(id, TIMELINE_LIMIT) : Promise.resolve([]),
     listClientWork(id, yearAgo), seesDsc ? listDscRecords({ clientId: id }) : Promise.resolve([]),
+    listClientRegistrations(createClient(), id), client.pan ? listSamePanClients(createClient(), client.pan, id) : Promise.resolve([]), listNotNeededForClient(createClient(), id),
   ]);
 
   const month = today.slice(0, 7);
   const active = (dsc as any[]).filter((d) => d.status === 'active');
   const open = bills.filter((b) => b.openAmount > 0);
   return {
-    client, groups, owners, clientServices, clientSubServices, teamAssignments, openTasks,
+    client, groups, owners, clientServices, clientSubServices, teamAssignments, openTasks, registrations, samePan, notNeeded,
     timeline: buildClientTimeline({ tasks: taskEvents, bills, billEvents, work, dsc: dsc as any[], changes: changes as any[] }, today).slice(0, TIMELINE_LIMIT),
     facts: {
       // Staff who have billing access, but not for this client, see no figure rather than a false zero.

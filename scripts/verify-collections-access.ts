@@ -49,7 +49,36 @@ const MIGRATIONS = [
   '2026-12-25-task-verification.sql',
   '2026-12-26-faster-access-rules.sql',
   '2026-12-27-desktop-notifications.sql',
+  '2026-12-28-service-trackers.sql',
+  '2026-12-29-shared-pan-and-gst-registrations.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
+
+/** What the shared PAN and GST registration checks should find. */
+const GST_EXPECTED: Record<string, string> = {
+  gst_existing_tasks_same: 'yes',
+  pan_second_unconfirmed: 'blocked', pan_second_confirmed: 'allowed', pan_second_same_name: 'blocked', pan_lookup_admin: '2', pan_lookup_team_plain: 'blocked', pan_lookup_team_count: '2', pan_lookup_team_names: '1',
+  gst_add_other_pan: 'blocked', gst_add_main_again: 'blocked', gst_add_admin: 'allowed', gst_add_twice: 'blocked', gst_add_team_plain: 'blocked', gst_team_sees_own: '1', gst_team_edits: '0',
+  gst_clear_main: 'blocked', gst_change_pan: 'blocked', gst_deadline_rows: '2', gst_deadline_rows_plain: '1', gst_two_tasks: '2', gst_old_style_rows: '0', gst_repeat: '0', gst_duplicate_main: 'blocked', gst_duplicate_other: 'blocked', gst_duplicate_key: 'blocked',
+  gst_wrong_client: 'blocked', gst_foreign_registration: '0', gst_auto_two: '2', gst_auto_repeat: '0', gst_main_closed_rows: '1', gst_main_closed_create: '0', gst_closed_create: '0',
+  gst_not_needed_each: 'allowed', gst_not_needed_twice: 'blocked', gst_delete_used: 'blocked',
+};
+const GST_CHECKS = Object.keys(GST_EXPECTED);
+
+/** What the tracker checks should find. */
+const TRACKER_EXPECTED: Record<string, string> = {
+  trk_team_publishes: 'blocked', trk_team_adds_column: 'blocked', trk_team_not_needed: 'blocked', trk_admin_publishes: 'allowed',
+  trk_open_task_stages: '3', trk_done_task_stages: '0', trk_new_task_stages: '3', trk_conditional_optional: '1',
+  trk_sign_out_of_order: 'blocked', trk_sign_as_other: 'blocked', trk_sign_first: 'allowed', trk_same_person: 'blocked', trk_not_chosen: 'blocked',
+  trk_value_own_task: 'allowed', trk_value_other_task: 'blocked', trk_client_value_own: 'allowed', trk_file_own: 'allowed', trk_file_other: 'blocked',
+  trk_second_person: 'allowed', trk_hide_stages: 'allowed', trk_signed_stage_kept: '2', trk_unsigned_hidden_gone: '1', trk_own_step_kept: '1',
+  // A finished task that opens again, and one moved to another service and back.
+  trk_reopened_stages: '3', trk_moved_away_stages: '1', trk_moved_away_required: '0', trk_moved_back_stages: '3',
+  // The real checklists become trackers: no sign-off changes or is left behind, nothing is doubled, and it is quick.
+  trk_adopt_signoffs: 'same', trk_adopt_left_behind: '0', trk_adopt_doubled: '0', trk_adopt_time: 'quick',
+  // What the imports save, as the tables accept it.
+  imp_login_admin: 'allowed', imp_login_team: 'allowed', imp_dsc_admin: 'allowed', imp_dsc_team: 'allowed', imp_dsc_same_day: 'blocked',
+};
+const TRACKER_CHECKS = Object.keys(TRACKER_EXPECTED);
 
 const asUser = (id: string) =>
   `PERFORM set_config('request.jwt.claims', json_build_object('sub', ${id}, 'role', 'authenticated')::text, true); SET LOCAL ROLE authenticated;`;
@@ -59,6 +88,13 @@ const autoCreate = (key: string) =>
   `PERFORM public.auto_create_deadline_tasks(ss, '${key}', 'monthly', 2098, 5, NULL, date '2098-06-11', jsonb_build_array(jsonb_build_object('client_id', c2, 'assigned_to', adm, 'title', 'ZZ auto')))`;
 
 /** Run a statement as the current role and record whether it was allowed. */
+/** The rows an import sends, with and without the optional parts. */
+const LOGINS = (tag: string) => `INSERT INTO public.credentials (client_id, portal_name, portal_url, username, encrypted_password, security_question, encrypted_security_answer)
+  VALUES (c1, 'ZZ ${tag}', NULL, 'zz', NULL, NULL, NULL), (c1, 'ZZ ${tag}', 'https://example.com', NULL, 'x', 'q', 'x')`;
+const CERTIFICATES = (who: string) => `INSERT INTO public.dsc_records (client_id, holder_name, holder_contact_email, holder_phone, dsc_class, dsc_type, certificate_serial, certificate_issuer, issued_date,
+  expiry_date, status, custodian_name, custodian_phone, physical_location, registered_portals, encrypted_pin, encrypted_password, created_by, updated_by)
+  SELECT c1, 'ZZ ' || st || k || ty, NULL, NULL, k, ty, NULL, NULL, NULL, date '2030-01-01', st, NULL, NULL, NULL, CASE WHEN st = 'active' THEN ARRAY['GST'] ELSE ARRAY[]::text[] END, NULL, NULL, ${who}, ${who}
+  FROM unnest(ARRAY['active', 'revoked', 'suspended', 'expired']) st, unnest(ARRAY['Class 2', 'Class 3']) k, unnest(ARRAY['eToken', 'eSign']) ty`;
 const attempt = (label: string, sql: string) =>
   `BEGIN ${sql}; res := res || '${label}=allowed;'; EXCEPTION WHEN OTHERS THEN res := res || '${label}=blocked;'; END;`;
 /** Count rows (optionally filtered) as the current role. A blocked read counts as "blocked". */
@@ -557,6 +593,181 @@ function extraChecks(): string {
     ${back}
   END IF;
 
+  -- X. trackers: stages reach tasks, and the database holds the sign-off rules
+  IF to_regclass('public.service_trackers') IS NULL THEN
+    res := res || '${TRACKER_CHECKS.map((k) => `${k}=not_applied;`).join('')}';
+  ELSE
+    DECLARE sv uuid; t1 uuid; t2 uuid; told uuid; tdone uuid; col uuid; items jsonb; before text; after text; adopted uuid[]; started timestamptz;
+      s1 text := '11111111-1111-4111-8111-111111111111'; s2 text := '11111111-1111-4111-8111-111111111112'; s3 text := '11111111-1111-4111-8111-111111111113'; BEGIN
+      INSERT INTO public.sub_services (service_id, code, name) SELECT service_id, 'ZZ-TRK', 'ZZ tracker' FROM public.sub_services LIMIT 1 RETURNING id INTO sv;
+      INSERT INTO public.tasks (client_id, sub_service_id, title, assigned_to) VALUES (c1, sv, 'ZZ trk old', tm) RETURNING id INTO told;
+      INSERT INTO public.task_steps (task_id, step_order, title) VALUES (told, 1, 'Own step');
+      INSERT INTO public.tasks (client_id, sub_service_id, title, status) VALUES (c2, sv, 'ZZ trk done', 'completed') RETURNING id INTO tdone;
+      items := jsonb_build_array(
+        jsonb_build_object('type', 'stage', 'id', s1, 'name', 'Prepared', 'people', '[]'::jsonb),
+        jsonb_build_object('type', 'stage', 'id', s2, 'name', 'Checked', 'people', '[]'::jsonb, 'after', s1, 'notSameAs', s1),
+        jsonb_build_object('type', 'stage', 'id', s3, 'name', 'Filed', 'people', jsonb_build_array(prime), 'onlyIf', jsonb_build_object('columnId', s1, 'op', 'filled', 'value', '')));
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'tasks.complete', prime);
+      ${asUser('tm')}
+      ${attempt('trk_team_publishes', 'PERFORM public.publish_tracker(sv, items)')}
+      ${attempt('trk_team_adds_column', "INSERT INTO public.tracker_columns (name, kind) VALUES ('ZZ team', 'text')")}
+      ${attempt('trk_team_not_needed', "INSERT INTO public.tracker_not_needed (sub_service_id, client_id, reason) VALUES (sv, c1, 'x')")}
+      ${back}
+      ${asUser('adm')}
+      ${attempt('trk_admin_publishes', 'PERFORM public.publish_tracker(sv, items)')}
+      INSERT INTO public.tracker_columns (name, kind) VALUES ('ZZ col', 'text') RETURNING id INTO col;
+      ${back}
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = told AND tracker_stage_id IS NOT NULL; res := res || 'trk_open_task_stages=' || n || ';';
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = tdone; res := res || 'trk_done_task_stages=' || n || ';';
+      UPDATE public.tasks SET status = 'in_progress' WHERE id = tdone;
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = tdone AND tracker_stage_id IS NOT NULL; res := res || 'trk_reopened_stages=' || n || ';';
+      ${asUser('adm')}
+      UPDATE public.task_steps SET completed_at = now(), completed_by = adm WHERE task_id = tdone AND tracker_stage_id = s1::uuid;
+      ${back}
+      UPDATE public.tasks SET sub_service_id = (SELECT x.id FROM public.sub_services x WHERE x.id <> sv LIMIT 1) WHERE id = tdone;
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = tdone; res := res || 'trk_moved_away_stages=' || n || ';';
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = tdone AND is_required; res := res || 'trk_moved_away_required=' || n || ';';
+      UPDATE public.tasks SET sub_service_id = sv WHERE id = tdone;
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = tdone; res := res || 'trk_moved_back_stages=' || n || ';';
+      INSERT INTO public.tasks (client_id, sub_service_id, title, assigned_to) VALUES (c1, sv, 'ZZ trk new', tm) RETURNING id INTO t1;
+      INSERT INTO public.tasks (client_id, sub_service_id, title) VALUES (c2, sv, 'ZZ trk other') RETURNING id INTO t2;
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = t1 AND tracker_stage_id IS NOT NULL; res := res || 'trk_new_task_stages=' || n || ';';
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = t1 AND NOT is_required; res := res || 'trk_conditional_optional=' || n || ';';
+      ${asUser('tm')}
+      ${attempt('trk_sign_out_of_order', "UPDATE public.task_steps SET completed_at = now(), completed_by = tm WHERE task_id = t1 AND tracker_stage_id = s2::uuid")}
+      ${attempt('trk_sign_as_other', "UPDATE public.task_steps SET completed_at = now(), completed_by = adm WHERE task_id = t1 AND tracker_stage_id = s1::uuid")}
+      ${attempt('trk_sign_first', "UPDATE public.task_steps SET completed_at = now(), completed_by = tm WHERE task_id = t1 AND tracker_stage_id = s1::uuid")}
+      ${attempt('trk_same_person', "UPDATE public.task_steps SET completed_at = now(), completed_by = tm WHERE task_id = t1 AND tracker_stage_id = s2::uuid")}
+      ${attempt('trk_not_chosen', "UPDATE public.task_steps SET completed_at = now(), completed_by = tm WHERE task_id = t1 AND tracker_stage_id = s3::uuid")}
+      ${attempt('trk_value_own_task', "INSERT INTO public.tracker_task_values (task_id, column_id, value) VALUES (t1, col, 'x')")}
+      ${attempt('trk_value_other_task', "INSERT INTO public.tracker_task_values (task_id, column_id, value) VALUES (t2, col, 'x')")}
+      ${attempt('trk_client_value_own', "INSERT INTO public.tracker_client_values (client_id, column_id, fy, value) VALUES (c1, col, 'FY2025-26', '1')")}
+      ${attempt('trk_file_own', "INSERT INTO storage.objects (bucket_id, name) VALUES ('tracker-files', t1 || '/a.pdf')")}
+      ${attempt('trk_file_other', "INSERT INTO storage.objects (bucket_id, name) VALUES ('tracker-files', t2 || '/a.pdf')")}
+      ${back}
+      ${asUser('adm')}
+      ${attempt('trk_second_person', "UPDATE public.task_steps SET completed_at = now(), completed_by = adm WHERE task_id = t1 AND tracker_stage_id = s2::uuid")}
+      ${attempt('trk_hide_stages', "PERFORM public.publish_tracker(sv, jsonb_build_array(jsonb_set(items->0, '{hidden}', 'true'), items->1, jsonb_set(items->2, '{hidden}', 'true')))")}
+      ${back}
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = t1 AND tracker_stage_id IS NOT NULL; res := res || 'trk_signed_stage_kept=' || n || ';';
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = told AND tracker_stage_id IS NOT NULL; res := res || 'trk_unsigned_hidden_gone=' || n || ';';
+      SELECT count(*) INTO n FROM public.task_steps WHERE task_id = told AND title = 'Own step'; res := res || 'trk_own_step_kept=' || n || ';';
+
+      SELECT md5(string_agg(id || '|' || completed_at || '|' || coalesce(completed_by::text, ''), ',' ORDER BY id)) INTO before FROM public.task_steps WHERE completed_at IS NOT NULL;
+      SELECT array_agg(DISTINCT t.sub_service_id) INTO adopted FROM public.task_templates t JOIN public.task_template_steps s ON s.task_template_id = t.id
+        WHERE NOT t.is_deleted AND NOT s.is_deleted AND t.sub_service_id IS NOT NULL;
+      started := clock_timestamp();
+      ${asUser('adm')}
+      FOREACH sv IN ARRAY adopted LOOP
+        SELECT jsonb_agg(jsonb_build_object('type', 'stage', 'id', gen_random_uuid(), 'name', s.title, 'people', '[]'::jsonb, 'templateStepId', s.id) ORDER BY s.step_order) INTO items
+          FROM public.task_template_steps s JOIN public.task_templates t ON t.id = s.task_template_id WHERE t.sub_service_id = sv AND NOT t.is_deleted AND NOT s.is_deleted;
+        PERFORM public.publish_tracker(sv, items);
+      END LOOP;
+      ${back}
+      res := res || 'trk_adopt_time=' || CASE WHEN clock_timestamp() - started < interval '4 seconds' THEN 'quick' ELSE (clock_timestamp() - started)::text END || ';';
+      SELECT md5(string_agg(id || '|' || completed_at || '|' || coalesce(completed_by::text, ''), ',' ORDER BY id)) INTO after FROM public.task_steps WHERE completed_at IS NOT NULL;
+      res := res || 'trk_adopt_signoffs=' || CASE WHEN before = after THEN 'same' ELSE 'changed' END || ';';
+      SELECT count(*) INTO n FROM public.task_steps s JOIN public.tasks t ON t.id = s.task_id JOIN public.task_template_steps x ON x.id = s.source_template_step_id
+        WHERE t.sub_service_id = ANY (adopted) AND s.completed_at IS NOT NULL AND NOT x.is_deleted AND s.tracker_stage_id IS NULL;
+      res := res || 'trk_adopt_left_behind=' || n || ';';
+      SELECT count(*) INTO n FROM (SELECT 1 FROM public.task_steps s JOIN public.tasks t ON t.id = s.task_id
+        WHERE t.sub_service_id = ANY (adopted) AND NOT t.is_deleted AND t.status NOT IN ('completed', 'cancelled') GROUP BY s.task_id, lower(btrim(s.title)) HAVING count(*) > 1) d;
+      res := res || 'trk_adopt_doubled=' || n || ';';
+
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'credentials.manage', prime), (tm, 'dsc.manage', prime);
+      ${asUser('adm')}
+      ${attempt('imp_login_admin', LOGINS('a'))}
+      ${attempt('imp_dsc_admin', CERTIFICATES('adm'))}
+      ${attempt('imp_dsc_same_day', "INSERT INTO public.dsc_records (client_id, holder_name, dsc_class, dsc_type, issued_date, expiry_date) VALUES (c1, 'ZZ', 'Class 3', 'eToken', current_date, current_date)")}
+      ${back}
+      ${asUser('tm')}
+      ${attempt('imp_login_team', LOGINS('t'))}
+      ${attempt('imp_dsc_team', CERTIFICATES('tm'))}
+      ${back}
+    END;
+  END IF;
+
+  -- Y. clients who share a PAN, and clients with several GST registrations (made-up numbers)
+  IF to_regclass('public.client_gst_registrations') IS NULL THEN
+    res := res || '${GST_CHECKS.map((k) => `${k}=not_applied;`).join('')}';
+  ELSE
+    DECLARE a uuid; b uuid; sv uuid; plain uuid; r1 uuid; out jsonb; yr int := 2098; BEGIN
+      SELECT count(*) INTO n FROM public.tasks WHERE gst_registration_id IS NOT NULL;
+      res := res || 'gst_existing_tasks_same=' || CASE WHEN n = 0 OR EXISTS (SELECT 1 FROM public.client_gst_registrations) THEN 'yes' ELSE 'no' END || ';';
+      INSERT INTO public.clients (business_name, pan, gstin) VALUES ('ZZ Textiles', 'ZZZZZ0000Z', '33ZZZZZ0000Z1Z5') RETURNING id INTO a;
+      INSERT INTO public.sub_services (service_id, code, name, period_type, per_gst_registration, auto_create) SELECT service_id, 'ZZ-GST', 'ZZ return', 'monthly', true, true FROM public.sub_services LIMIT 1 RETURNING id INTO sv;
+      INSERT INTO public.sub_services (service_id, code, name, period_type) SELECT service_id, 'ZZ-PLN', 'ZZ plain', 'monthly' FROM public.sub_services LIMIT 1 RETURNING id INTO plain;
+      INSERT INTO public.client_sub_services (client_id, sub_service_id) VALUES (a, sv), (a, plain);
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      UPDATE public.users_profile SET active_role_template_id = NULL WHERE id = tm;
+      INSERT INTO public.team_client_assignment (team_user_id, client_id, role, assigned_from) VALUES (tm, a, 'support', current_date);
+
+      ${asUser('adm')}
+      ${attempt('pan_second_unconfirmed', "INSERT INTO public.clients (business_name, pan) VALUES ('ZZ Catering', 'ZZZZZ0000Z')")}
+      ${attempt('pan_second_confirmed', "INSERT INTO public.clients (business_name, pan, shares_pan) VALUES ('ZZ Catering', 'ZZZZZ0000Z', true) RETURNING id INTO b")}
+      ${attempt('pan_second_same_name', "INSERT INTO public.clients (business_name, pan, shares_pan) VALUES (' zz  textiles', 'ZZZZZ0000Z', true)")}
+      res := res || 'pan_lookup_admin=' || (public.clients_with_pan('zzzzz0000z')->>'count') || ';';
+      ${attempt('gst_add_other_pan', "INSERT INTO public.client_gst_registrations (client_id, gstin) VALUES (a, '32YYYYY0000Y1Z5')")}
+      ${attempt('gst_add_main_again', "INSERT INTO public.client_gst_registrations (client_id, gstin) VALUES (a, '33ZZZZZ0000Z1Z5')")}
+      ${attempt('gst_add_admin', "INSERT INTO public.client_gst_registrations (client_id, gstin) VALUES (a, '32ZZZZZ0000Z1Z7') RETURNING id INTO r1")}
+      ${attempt('gst_add_twice', "INSERT INTO public.client_gst_registrations (client_id, gstin) VALUES (a, '32ZZZZZ0000Z1Z7')")}
+      ${attempt('gst_clear_main', "UPDATE public.clients SET gstin = NULL WHERE id = a")}
+      ${attempt('gst_change_pan', "UPDATE public.clients SET pan = 'YYYYY0000Y' WHERE id = a")}
+      SELECT count(*) INTO n FROM jsonb_array_elements(public.list_deadline_clients(sv, '2098-01')); res := res || 'gst_deadline_rows=' || n || ';';
+      SELECT count(*) INTO n FROM jsonb_array_elements(public.list_deadline_clients(plain, '2098-01')); res := res || 'gst_deadline_rows_plain=' || n || ';';
+      out := public.create_deadline_tasks(sv, '2098-01', 'monthly', yr, 1, NULL, date '2098-02-11', 'medium', jsonb_build_array(
+        jsonb_build_object('client_id', a, 'assigned_to', tm, 'title', 'ZZ main'), jsonb_build_object('client_id', a, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ other')));
+      res := res || 'gst_two_tasks=' || jsonb_array_length(out->'created') || ';';
+      out := public.create_deadline_tasks(sv, '2098-01', 'monthly', yr, 1, NULL, date '2098-02-11', 'medium', jsonb_build_array(jsonb_build_object('client_id', a, 'assigned_to', tm, 'title', 'ZZ main')));
+      res := res || 'gst_old_style_rows=' || jsonb_array_length(out->'created') || ';';
+      out := public.create_deadline_tasks(sv, '2098-01', 'monthly', yr, 1, NULL, date '2098-02-11', 'medium', jsonb_build_array(jsonb_build_object('client_id', a, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ other')));
+      res := res || 'gst_repeat=' || jsonb_array_length(out->'created') || ';';
+      out := public.create_deadline_tasks(sv, '2098-02', 'monthly', yr, 2, NULL, date '2098-03-11', 'medium', jsonb_build_array(jsonb_build_object('client_id', b, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ')));
+      res := res || 'gst_foreign_registration=' || jsonb_array_length(out->'created') || ';';
+      ${attempt('gst_duplicate_main', "INSERT INTO public.tasks (client_id, sub_service_id, title, period_year, period_month) VALUES (a, sv, 'ZZ', yr, 1)")}
+      ${attempt('gst_duplicate_other', "INSERT INTO public.tasks (client_id, sub_service_id, title, period_year, period_month, gst_registration_id) VALUES (a, sv, 'ZZ', yr, 1, r1)")}
+      ${attempt('gst_duplicate_key', "INSERT INTO public.tasks (client_id, sub_service_id, title, period_key) VALUES (a, sv, 'ZZ', '2098-01')")}
+      ${attempt('gst_wrong_client', "INSERT INTO public.tasks (client_id, sub_service_id, title, gst_registration_id) VALUES (b, sv, 'ZZ', r1)")}
+      ${attempt('gst_not_needed_each', "INSERT INTO public.tracker_not_needed (sub_service_id, client_id, gst_registration_id, reason) VALUES (sv, a, NULL, 'x'), (sv, a, r1, 'x')")}
+      ${attempt('gst_not_needed_twice', "INSERT INTO public.tracker_not_needed (sub_service_id, client_id, reason) VALUES (sv, a, 'x')")}
+      ${attempt('gst_delete_used', "DELETE FROM public.client_gst_registrations WHERE id = r1")}
+      ${back}
+
+      SET LOCAL ROLE service_role;
+      out := public.auto_create_deadline_tasks(sv, '2098-03', 'monthly', yr, 3, NULL, date '2098-04-11', jsonb_build_array(
+        jsonb_build_object('client_id', a, 'assigned_to', tm, 'title', 'ZZ main'), jsonb_build_object('client_id', a, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ other')));
+      res := res || 'gst_auto_two=' || jsonb_array_length(out->'created') || ';';
+      out := public.auto_create_deadline_tasks(sv, '2098-03', 'monthly', yr, 3, NULL, date '2098-04-11', jsonb_build_array(
+        jsonb_build_object('client_id', a, 'assigned_to', tm, 'title', 'ZZ main'), jsonb_build_object('client_id', a, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ other')));
+      res := res || 'gst_auto_repeat=' || jsonb_array_length(out->'created') || ';';
+      ${back}
+
+      ${asUser('tm')}
+      ${attempt('pan_lookup_team_plain', "PERFORM public.clients_with_pan('ZZZZZ0000Z')")}
+      ${attempt('gst_add_team_plain', "INSERT INTO public.client_gst_registrations (client_id, gstin) VALUES (a, '29ZZZZZ0000Z1Z1')")}
+      SELECT count(*) INTO n FROM public.client_gst_registrations WHERE client_id = a; res := res || 'gst_team_sees_own=' || n || ';';
+      UPDATE public.client_gst_registrations SET is_active = false WHERE id = r1; GET DIAGNOSTICS n = ROW_COUNT; res := res || 'gst_team_edits=' || n || ';';
+      ${back}
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'clients.create', prime);
+      ${asUser('tm')}
+      out := public.clients_with_pan('ZZZZZ0000Z');
+      res := res || 'pan_lookup_team_count=' || (out->>'count') || ';pan_lookup_team_names=' || jsonb_array_length(out->'names') || ';';
+      ${back}
+
+      UPDATE public.clients SET main_gst_closed = true WHERE id = a;
+      ${asUser('adm')}
+      SELECT count(*) INTO n FROM jsonb_array_elements(public.list_deadline_clients(sv, '2098-04')); res := res || 'gst_main_closed_rows=' || n || ';';
+      out := public.create_deadline_tasks(sv, '2098-04', 'monthly', yr, 4, NULL, date '2098-05-11', 'medium', jsonb_build_array(jsonb_build_object('client_id', a, 'assigned_to', tm, 'title', 'ZZ')));
+      res := res || 'gst_main_closed_create=' || jsonb_array_length(out->'created') || ';';
+      UPDATE public.client_gst_registrations SET is_active = false WHERE id = r1;
+      out := public.create_deadline_tasks(sv, '2098-04', 'monthly', yr, 4, NULL, date '2098-05-11', 'medium', jsonb_build_array(jsonb_build_object('client_id', a, 'registration_id', r1, 'assigned_to', tm, 'title', 'ZZ')));
+      res := res || 'gst_closed_create=' || jsonb_array_length(out->'created') || ';';
+      ${back}
+    END;
+  END IF;
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -664,6 +875,7 @@ async function run(): Promise<void> {
 /** Expected results for checks that later migrations add through extraChecks(). */
 const EXTRA_EXPECTED: Record<string, string> = {
   notify_other: 'allowed',
+  ...TRACKER_EXPECTED, ...GST_EXPECTED,
   push_save: 'allowed',
   push_own_seen: '1',
   push_direct_write: 'blocked',

@@ -14,6 +14,10 @@ export type PeriodContext = {
   subService: { name: string; frequency?: string | null; period_type?: string | null } | null;
   clientName: string | null;
   gstFrequency: string | null;
+  /** The further GST registration the task is for, or null for the main one. */
+  registrationId?: string | null;
+  /** Why the registration given cannot be used. */
+  registrationProblem?: string | null;
 };
 
 export type ResolvedTaskPeriod =

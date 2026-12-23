@@ -15,7 +15,8 @@ import { buildDeadlinePlan, type PlanClientStatus } from '@/lib/services/deadlin
 import { createDeadlineTasks } from '@/lib/services/deadline-create';
 import { resolveDeadlineDueDate } from '@/lib/services/deadline-due-date';
 import { listPreviousAssignees } from '@/lib/repositories/previous-assignees';
-import type { PreviousAssignee } from '@/lib/services/previous-assignee';
+import { previousFor, type PreviousAssignee } from '@/lib/services/previous-assignee';
+import { rowKey } from '@/lib/services/gst-registrations';
 import {
   createDeadlineRowsRpc,
   getDeadlineOverride,
@@ -45,7 +46,11 @@ export type DeadlinePlanDTO = {
   extension_note: string | null;
   counts: { linked: number; applicable: number; exists: number; ready: number; notApplicable: number };
   clients: Array<{
+    /** The client, or one further GST registration of it. */
+    key: string;
     client_id: string;
+    registration_id: string | null;
+    gstin: string | null;
     business_name: string;
     group_name: string | null;
     default_assignee_id: string | null;
@@ -91,7 +96,7 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
     const previous = await listPreviousAssignees(sb, {
       subServiceId: parsed.data.sub_service_id, periodType: plan.period.type, periodKey: parsed.data.period_key,
       clientIds: plan.clients.filter((c) => c.status === 'ready').map((c) => c.client_id),
-    }).catch(() => new Map<string, PreviousAssignee>());
+    }).then((m) => Object.fromEntries(m)).catch((): Record<string, PreviousAssignee> => ({}));
 
     return ok({
       period_key: parsed.data.period_key,
@@ -102,11 +107,14 @@ export async function getDeadlinePlanAction(input: z.infer<typeof planSchema>): 
       extension_note: override?.extension_note ?? null,
       counts: plan.counts,
       clients: plan.clients.map((c) => ({
+        key: rowKey(c.client_id, c.registration_id),
         client_id: c.client_id,
+        registration_id: c.registration_id ?? null,
+        gstin: c.gstin ?? null,
         business_name: c.business_name,
         group_name: c.group_name,
         default_assignee_id: c.default_assignee_id,
-        previous: previous.get(c.client_id) ?? null,
+        previous: previousFor(previous, rowKey(c.client_id, c.registration_id)),
         status: c.status,
         reason: c.reason,
       })),
@@ -121,14 +129,14 @@ const createSchema = z.object({
   period_key: z.string().min(4).max(20),
   due_date: z.string().date().nullable(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
-  rows: z.array(z.object({ client_id: z.guid(), assigned_to: z.guid().nullable() })).min(1).max(2000),
+  rows: z.array(z.object({ client_id: z.guid(), registration_id: z.guid().nullable().optional(), assigned_to: z.guid().nullable() })).min(1).max(2000),
   remember_defaults: z.boolean().optional(),
 });
 
 export type DeadlineCreateDTO = {
-  created: Array<{ client_id: string; client_name: string; task_number: string }>;
-  skipped: Array<{ client_id: string; client_name: string; reason: string }>;
-  failed: Array<{ client_id: string; client_name: string | null; reason: string }>;
+  created: Array<{ key: string; client_id: string; client_name: string; task_number: string }>;
+  skipped: Array<{ key: string; client_id: string; client_name: string; reason: string }>;
+  failed: Array<{ key: string; client_id: string; client_name: string | null; reason: string }>;
   defaults_saved: number;
 };
 
@@ -170,8 +178,9 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
     // Optionally remember the chosen people as each client's default for next time.
     let defaultsSaved = 0;
     if (parsed.data.remember_defaults && r.result.created.length > 0) {
-      const chosen = new Map(parsed.data.rows.map((x) => [x.client_id, x.assigned_to]));
-      for (const c of r.result.created) {
+      // A default is kept for the client, so with several registrations the first one decides.
+      const chosen = new Map([...parsed.data.rows].reverse().map((x) => [x.client_id, x.assigned_to]));
+      for (const c of new Map(r.result.created.map((x) => [x.client_id, x])).values()) {
         try {
           defaultsSaved += await setDefaultAssignee(sb, c.client_id, parsed.data.sub_service_id, chosen.get(c.client_id) ?? null);
         } catch {
@@ -180,10 +189,10 @@ export async function createDeadlineTasksAction(input: z.infer<typeof createSche
       }
     }
 
-    const people = new Map(parsed.data.rows.map((x) => [x.client_id, x.assigned_to]));
+    const people = new Map(parsed.data.rows.map((x) => [rowKey(x.client_id, x.registration_id), x.assigned_to]));
     const counts = new Map<string, number>();
     for (const c of r.result.created) {
-      for (const id of peopleToTell([people.get(c.client_id)], me.id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+      for (const id of peopleToTell([people.get(c.key)], me.id)) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     const period = parsePeriodKey(parsed.data.period_key);
     await noticeTasksAssigned({ counts, by: me, label: period ? `${subService.name}, ${formatPeriod(period)}` : subService.name });

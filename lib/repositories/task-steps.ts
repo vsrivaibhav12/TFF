@@ -25,9 +25,8 @@ export async function listTaskSteps(taskId: string): Promise<TaskStepRow[]> {
   const sb = createClient();
   const { data, error } = await sb
     .from('task_steps')
-    .select(
-      'id, task_id, step_order, title, description, is_required, completed_at, completed_by, completion_note, source_sop_step_id, source_template_step_id, guidance_notes, users_profile:completed_by(full_name, email)',
-    )
+    // Every column, so the page works both before and after the tracker database update adds tracker_stage_id.
+    .select('*, users_profile:completed_by(full_name, email)')
     .eq('task_id', taskId)
     .order('step_order', { ascending: true });
   if (error) throw error;

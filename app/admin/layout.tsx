@@ -27,6 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/tasks', label: 'Tasks', icon: 'clipboard' as const },
 
     /* ── Work: what is due and what is owed ── */
+    { href: '/admin/trackers', label: 'Trackers', icon: 'table' as const, section: 'Work' },
     { href: '/admin/compliance', label: 'Compliance', icon: 'file-check' as const, section: 'Work' },
     { href: '/admin/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/admin/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },

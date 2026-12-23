@@ -8,7 +8,8 @@ import { importTargets, type ImportTarget } from '@/lib/services/open-file';
 export async function importTargetsAction(): Promise<ActionResult<{ role: 'admin' | 'team'; targets: ImportTarget[] }>> {
   try {
     const me = await requireRole(['admin', 'team']);
-    return ok({ role: me.role, targets: importTargets(me.role, await hasCapability(me, 'tasks.create')) });
+    const [tasks, credentials, dsc] = await Promise.all([hasCapability(me, 'tasks.create'), hasCapability(me, 'credentials.manage'), hasCapability(me, 'dsc.manage')]);
+    return ok({ role: me.role, targets: importTargets(me.role, { tasks, credentials, dsc }) });
   } catch (e: unknown) {
     return fail(e instanceof Error ? e.message : 'unknown', 'UNKNOWN');
   }

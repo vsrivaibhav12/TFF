@@ -1,3 +1,4 @@
+import { findClientIdsByGstin } from '@/lib/repositories/gst-registrations';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getCurrentUser } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
@@ -32,15 +33,18 @@ export async function GET(req: NextRequest) {
   const [clientsRes, tasksRes] = await Promise.all([
     // Clients: search across business_name, gstin, pan and merge.
     (async () => {
-      const [nameRes, gstinRes, panRes] = await Promise.all([
+      const further = /\d/.test(q) ? await findClientIdsByGstin(sb, like) : [];
+      const [nameRes, gstinRes, panRes, furtherRes] = await Promise.all([
         sb.from('clients').select('id, business_name, gstin, pan').eq('is_deleted', false).ilike('business_name', like).limit(8),
         sb.from('clients').select('id, business_name, gstin, pan').eq('is_deleted', false).ilike('gstin', like).limit(8),
         sb.from('clients').select('id, business_name, gstin, pan').eq('is_deleted', false).ilike('pan', like).limit(8),
+        sb.from('clients').select('id, business_name, gstin, pan').eq('is_deleted', false).in('id', further).limit(8),
       ]);
       if (nameRes.error) throw nameRes.error;
       if (gstinRes.error) throw gstinRes.error;
       if (panRes.error) throw panRes.error;
-      return mergeById([nameRes.data ?? [], gstinRes.data ?? [], panRes.data ?? []]).slice(0, 8);
+      if (furtherRes.error) throw furtherRes.error;
+      return mergeById([nameRes.data ?? [], gstinRes.data ?? [], panRes.data ?? [], furtherRes.data ?? []]).slice(0, 8);
     })(),
 
     sb.from('tasks')

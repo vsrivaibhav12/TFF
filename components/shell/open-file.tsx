@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardList, FileSpreadsheet, Users } from 'lucide-react';
+import { ClipboardList, FileSpreadsheet, KeyRound, Lock, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { readFile, sendToImport } from '@/lib/pwa/opened-file';
 import { importPath, TARGET_LABELS, type ImportTarget } from '@/lib/services/open-file';
 
 type Role = 'admin' | 'team';
-const ICON = { clients: Users, tasks: ClipboardList };
+const ICON = { clients: Users, tasks: ClipboardList, credentials: Lock, dsc: KeyRound };
 
 function TargetButtons({ role, targets, file, onDone }: { role: Role; targets: ImportTarget[]; file: File; onDone?: () => void }) {
   const router = useRouter();

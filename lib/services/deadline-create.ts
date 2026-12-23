@@ -3,6 +3,7 @@ import { periodToColumns } from '@/lib/periods';
 import { buildTaskTitle } from '@/lib/utils';
 import type { CalendarRule } from '@/lib/services/compliance-calendar-engine';
 import type { DeadlineSubService } from '@/lib/services/deadline-due-date';
+import { rowKey } from '@/lib/services/gst-registrations';
 import { buildDeadlinePlan, type DeadlinePlan, type PlanClientInput } from '@/lib/services/deadline-plan';
 
 export type CreateRowsArgs = {
@@ -14,12 +15,12 @@ export type CreateRowsArgs = {
   period_quarter: number | null;
   due_date: string;
   priority: 'low' | 'medium' | 'high' | 'urgent';
-  rows: Array<{ client_id: string; assigned_to: string; title: string }>;
+  rows: Array<{ client_id: string; registration_id?: string | null; assigned_to: string; title: string }>;
 };
 
 export type CreateRowsResult = {
-  created: Array<{ client_id: string; task_id: string; task_number: string }>;
-  failed: Array<{ client_id: string; reason: string }>;
+  created: Array<{ client_id: string; registration_id?: string | null; task_id: string; task_number: string }>;
+  failed: Array<{ client_id: string; registration_id?: string | null; reason: string }>;
 };
 
 export type CreateDeps = {
@@ -38,13 +39,13 @@ export type DeadlineCreateInput = {
   /** The date to put on the tasks. Defaults to the deadline's date. */
   due_date: string | null;
   priority: 'low' | 'medium' | 'high' | 'urgent';
-  rows: Array<{ client_id: string; assigned_to: string | null }>;
+  rows: Array<{ client_id: string; registration_id?: string | null; assigned_to: string | null }>;
 };
 
 export type DeadlineCreateSummary = {
-  created: Array<{ client_id: string; client_name: string; task_number: string }>;
-  skipped: Array<{ client_id: string; client_name: string; reason: string }>;
-  failed: Array<{ client_id: string; client_name: string | null; reason: string }>;
+  created: Array<{ key: string; client_id: string; client_name: string; task_number: string }>;
+  skipped: Array<{ key: string; client_id: string; client_name: string; reason: string }>;
+  failed: Array<{ key: string; client_id: string; client_name: string | null; reason: string }>;
   plan: DeadlinePlan;
 };
 
@@ -72,30 +73,32 @@ export async function createDeadlineTasks(deps: CreateDeps, input: DeadlineCreat
   // The statutory date may already have passed; the tasks are then due today.
   if (dueDate < deps.todayIso) dueDate = deps.todayIso;
 
-  const byId = new Map(plan.clients.map((c) => [c.client_id, c]));
+  const byKey = new Map(plan.clients.map((c) => [rowKey(c.client_id, c.registration_id), c]));
   const summary: DeadlineCreateSummary = { created: [], skipped: [], failed: [], plan };
   const toCreate: CreateRowsArgs['rows'] = [];
 
   for (const row of input.rows) {
-    const c = byId.get(row.client_id);
+    const key = rowKey(row.client_id, row.registration_id);
+    const c = byKey.get(key);
     if (!c) {
-      summary.failed.push({ client_id: row.client_id, client_name: null, reason: 'This client is not linked to the service' });
+      summary.failed.push({ key, client_id: row.client_id, client_name: null, reason: 'This client is not linked to the service' });
       continue;
     }
     if (c.status === 'exists') {
-      summary.skipped.push({ client_id: c.client_id, client_name: c.business_name, reason: 'This client already has a task for this period' });
+      summary.skipped.push({ key, client_id: c.client_id, client_name: c.business_name, reason: 'This client already has a task for this period' });
       continue;
     }
     if (c.status === 'not_applicable') {
-      summary.skipped.push({ client_id: c.client_id, client_name: c.business_name, reason: c.reason ?? 'Not applicable' });
+      summary.skipped.push({ key, client_id: c.client_id, client_name: c.business_name, reason: c.reason ?? 'Not applicable' });
       continue;
     }
     if (!row.assigned_to) {
-      summary.failed.push({ client_id: c.client_id, client_name: c.business_name, reason: 'Choose someone to assign' });
+      summary.failed.push({ key, client_id: c.client_id, client_name: c.business_name, reason: 'Choose someone to assign' });
       continue;
     }
     toCreate.push({
       client_id: c.client_id,
+      registration_id: c.registration_id ?? null,
       assigned_to: row.assigned_to,
       title: buildTaskTitle({ subServiceName: deps.subService.name, clientName: c.business_name, periodKey: input.period_key }),
     });
@@ -115,10 +118,12 @@ export async function createDeadlineTasks(deps: CreateDeps, input: DeadlineCreat
       rows: toCreate,
     });
     for (const x of res.created) {
-      summary.created.push({ client_id: x.client_id, client_name: byId.get(x.client_id)?.business_name ?? '', task_number: x.task_number });
+      const key = rowKey(x.client_id, x.registration_id);
+      summary.created.push({ key, client_id: x.client_id, client_name: byKey.get(key)?.business_name ?? '', task_number: x.task_number });
     }
     for (const x of res.failed) {
-      summary.failed.push({ client_id: x.client_id, client_name: byId.get(x.client_id)?.business_name ?? null, reason: x.reason });
+      const key = rowKey(x.client_id, x.registration_id);
+      summary.failed.push({ key, client_id: x.client_id, client_name: byKey.get(key)?.business_name ?? null, reason: x.reason });
     }
   }
 

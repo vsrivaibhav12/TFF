@@ -22,6 +22,8 @@ const GUARDED: Array<[string, string]> = [
   ['lib/actions/tasks.ts', 'updateTaskArnAction'],
   ['lib/actions/task-custom-fields.ts', 'toggleTaskLabelAction'],
   ['lib/actions/task-custom-fields.ts', 'upsertCustomFieldValueAction'],
+  ['lib/actions/task-steps.ts', 'toggleTaskStepAction'],
+  ['lib/actions/trackers.ts', 'setNotNeededAction'],
 ];
 
 // Edits to a completed task must leave an audit entry.
@@ -33,6 +35,14 @@ const AUDITED_WHEN_COMPLETED: Array<[string, string]> = [
 ];
 
 describe('task action guards', () => {
+  it('every tracker change goes through the completed-task rule', () => {
+    const src = readFileSync(join(process.cwd(), 'lib/services/tracker-service.ts'), 'utf-8');
+    for (const name of ['signStage', 'undoStage', 'setValue', 'setDetail', 'attachFile']) {
+      const body = src.slice(src.indexOf(`export async function ${name}(`)).split('\nexport ')[0];
+      assert.match(body, /await open\(|canEditTaskFields\(/, name);
+    }
+    assert.match(src, /async function open[\s\S]*?canEditTaskFields\(/);
+  });
   for (const [file, name] of GUARDED) {
     it(`${name} applies canEditTaskFields`, () => {
       assert.match(functionSource(file, name), /canEditTaskFields\(/);

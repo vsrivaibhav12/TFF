@@ -9,6 +9,7 @@ export const NAV_CAPABILITY_MAP: Record<string, string | string[]> = {
   // Team primary pages — read caps govern visibility; write caps are checked inside pages/actions
   '/team/clients': ['clients.read.all', 'clients.create', 'clients.edit', 'clients.delete', 'clients.assign_team'],
   '/team/tasks': ['tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign', 'tasks.complete', 'tasks.delete'],
+  '/team/trackers': ['tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign', 'tasks.complete', 'tasks.delete'],
   '/team/inbox': 'tasks.view',
   '/team/approvals': ['attendance.approve', 'leave.approve', 'permission.approve'],
   '/team/work-done': ['workdone.manage', 'view_workdone_reports'],

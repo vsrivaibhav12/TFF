@@ -20,6 +20,7 @@ import { HomeHero } from '@/components/dashboard/home-hero';
 import { StatCard } from '@/components/ui/stat-card';
 import { MyDay } from '@/components/dashboard/my-day';
 import { buildMyDay } from '@/lib/services/my-day';
+import { stagesWaitingFor } from '@/lib/services/tracker-jobs';
 import { listTasks } from '@/lib/repositories/tasks';
 import { PriorityList } from '@/components/dashboard/priority-list';
 import { AdminQuickActions } from '@/components/dashboard/admin-quick-actions';
@@ -59,6 +60,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     { billing, unbilled },
     myTasks,
     toCheck,
+    stages,
   ] = await Promise.all([
     getAdminDashboardData(),
     listExpiringDsc(90),
@@ -67,6 +69,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     getBillingHeadline().then(async (b) => ({ billing: b, unbilled: b ? null : await getUnbilledSummary() })),
     listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
     countTasksToCheck(),
+    stagesWaitingFor(meId),
   ]);
 
   const inPeriod = complianceTasks.filter((t) => t.due_date >= bounds.from && t.due_date <= bounds.to);
@@ -111,7 +114,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     })),
   ].slice(0, 5);
 
-  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck });
+  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck, stages });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';

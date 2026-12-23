@@ -25,7 +25,7 @@ export async function countLinkedClients(sb: SupabaseClient): Promise<Map<string
 
 /** Every task the service ever had. Deleted ones count: someone decided that client did not need it. */
 export async function listPastTasks(sb: SupabaseClient, subServiceId: string): Promise<PastTask[]> {
-  return fetchAll<PastTask>(() => sb.from('tasks').select('client_id, period_key, due_date, assigned_to, is_deleted, created_at').eq('sub_service_id', subServiceId).not('client_id', 'is', null));
+  return fetchAll<PastTask>(() => sb.from('tasks').select('client_id, gst_registration_id, period_key, due_date, assigned_to, is_deleted, created_at').eq('sub_service_id', subServiceId).not('client_id', 'is', null));
 }
 
 export async function listActiveStaffIds(sb: SupabaseClient): Promise<{ all: Set<string>; admins: string[] }> {

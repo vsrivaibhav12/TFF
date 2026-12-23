@@ -113,6 +113,13 @@ describe('review fixes', () => {
     const rowB = r.rows.find((x) => x.clients.some((c) => c.id === 'CB'));
     assert.equal(rowB?.tab, 'needs_decision');
   });
+  test('a client confirmed as a separate business is not held up by the ledger of the other one', () => {
+    const r = review(
+      [ledger('L1', { name: 'A', pan: 'AAAPA1111A', clientId: 'CA' })],
+      [client('CA', { name: 'A', pan: 'AAAPA1111A' }), client('CB', { pan: 'AAAPA1111A', sharesPan: true })],
+    );
+    assert.deepEqual(tabs(r), ['in_sync', 'not_in_tally']);
+  });
 });
 
 describe('syncedClientIds', () => {

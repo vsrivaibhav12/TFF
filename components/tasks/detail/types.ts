@@ -10,6 +10,8 @@ export interface Task {
   period_month?: number | null;
   period_quarter?: number | null;
   period_key?: string | null;
+  gst_registration_id?: string | null;
+  client_gst_registrations?: { gstin: string; label: string | null } | null;
   assigned_to?: string | null;
   reviewer_id?: string | null;
   client_id: string;
@@ -63,6 +65,7 @@ export interface TeamMember {
 
 export interface SubService {
   sub_service_id: string;
+  per_gst_registration?: boolean;
   period_type?: string | null;
   frequency?: string | null;
   sub_services?: { name?: string | null; services?: { name?: string | null } | null } | null;
@@ -101,6 +104,8 @@ export interface Props {
   canVerify: boolean;
   /** The client's GST filing frequency, used to resolve monthly or quarterly periods. */
   clientGstFrequency?: string | null;
+  /** The client's GST registrations to choose between. Empty when there is only one. */
+  registrations?: import('@/lib/services/gst-registrations').RegistrationChoice[];
   /** Open the panel with the edit form already showing. */
   startInEdit?: boolean;
   basePath: string;

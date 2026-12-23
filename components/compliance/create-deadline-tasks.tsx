@@ -48,7 +48,7 @@ export default function CreateDeadlineTasks({
   loads: Record<string, number>;
   canRememberDefaults: boolean;
   basePath: string;
-  /** Open on this service and period, with only this client ticked. */
+  /** Open on this service and period, with only this client (or client and GST registration) ticked. */
   start?: { sub: string; period: string; client: string | null } | null;
 }) {
   const [subId, setSubId] = useState(start?.sub ?? '');
@@ -106,16 +106,16 @@ export default function CreateDeadlineTasks({
     if (!r.success) { setPlan(null); setLoadError(r.error); return; }
     setPlan(r.data);
     const ready = r.data.clients.filter((c) => c.status === 'ready');
-    const onlyClient = start && start.sub === subId && start.period === periodKey && ready.some((c) => c.client_id === start.client) ? start.client : null;
-    setSelected((prev) => (keepChoices && prev.size > 0 ? new Set(ready.filter((c) => prev.has(c.client_id)).map((c) => c.client_id)) : new Set(ready.filter((c) => !onlyClient || c.client_id === onlyClient).map((c) => c.client_id))));
+    const onlyClient = start && start.sub === subId && start.period === periodKey && ready.some((c) => c.key === start.client) ? start.client : null;
+    setSelected((prev) => (keepChoices && prev.size > 0 ? new Set(ready.filter((c) => prev.has(c.key)).map((c) => c.key)) : new Set(ready.filter((c) => !onlyClient || c.key === onlyClient).map((c) => c.key))));
     // Pre-fill last period's person, else the default, if they are still active. Keep choices already made when only the date changed.
     setAssign((prev) => {
       const initial: Record<string, string> = {};
       for (const c of ready) {
-        if (keepChoices && prev[c.client_id]) initial[c.client_id] = prev[c.client_id];
+        if (keepChoices && prev[c.key]) initial[c.key] = prev[c.key];
         else {
           const s = suggestionFor(c);
-          if (s) initial[c.client_id] = s.userId;
+          if (s) initial[c.key] = s.userId;
         }
       }
       return initial;
@@ -138,8 +138,8 @@ export default function CreateDeadlineTasks({
   }, [plan]);
 
   const visible = (plan?.clients ?? []).filter((c) => groupFilter === 'all' || c.group_name === groupFilter);
-  const selectedReady = (plan?.clients ?? []).filter((c) => c.status === 'ready' && selected.has(c.client_id));
-  const missing = selectedReady.filter((c) => !assign[c.client_id]);
+  const selectedReady = (plan?.clients ?? []).filter((c) => c.status === 'ready' && selected.has(c.key));
+  const missing = selectedReady.filter((c) => !assign[c.key]);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -151,21 +151,21 @@ export default function CreateDeadlineTasks({
   function selectAllVisible(on: boolean) {
     setSelected((prev) => {
       const next = new Set(prev);
-      for (const c of visible) if (c.status === 'ready') { if (on) next.add(c.client_id); else next.delete(c.client_id); }
+      for (const c of visible) if (c.status === 'ready') { if (on) next.add(c.key); else next.delete(c.key); }
       return next;
     });
   }
   function assignLastPeriod() {
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) if (c.previous && activeIds.has(c.previous.userId)) next[c.client_id] = c.previous.userId;
+      for (const c of selectedReady) if (c.previous && activeIds.has(c.previous.userId)) next[c.key] = c.previous.userId;
       return next;
     });
   }
   function useDefaults() {
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) if (c.default_assignee_id) next[c.client_id] = c.default_assignee_id;
+      for (const c of selectedReady) if (c.default_assignee_id) next[c.key] = c.default_assignee_id;
       return next;
     });
   }
@@ -173,12 +173,12 @@ export default function CreateDeadlineTasks({
     if (!userId) return;
     setAssign((prev) => {
       const next = { ...prev };
-      for (const c of selectedReady) next[c.client_id] = userId;
+      for (const c of selectedReady) next[c.key] = userId;
       return next;
     });
   }
   function split() {
-    const map = splitByWorkload(selectedReady.map((c) => c.client_id), team.map((m) => ({ id: m.id, load: loads[m.id] ?? 0 })));
+    const map = splitByWorkload(selectedReady.map((c) => c.key), team.map((m) => ({ id: m.id, load: loads[m.id] ?? 0 })));
     setAssign((prev) => ({ ...prev, ...map }));
   }
 
@@ -190,7 +190,7 @@ export default function CreateDeadlineTasks({
         period_key: periodKey,
         due_date: dueDate || null,
         priority,
-        rows: selectedReady.map((c) => ({ client_id: c.client_id, assigned_to: assign[c.client_id] || null })),
+        rows: selectedReady.map((c) => ({ client_id: c.client_id, registration_id: c.registration_id, assigned_to: assign[c.key] || null })),
         remember_defaults: canRememberDefaults && remember,
       });
       if (!r.success) { toast.error(r.error); return; }
@@ -308,7 +308,7 @@ export default function CreateDeadlineTasks({
           <div className="tff-card overflow-hidden">
             <div className="grid grid-cols-[28px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center px-4 py-2 text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
               <Checkbox
-                checked={visible.some((c) => c.status === 'ready') && visible.filter((c) => c.status === 'ready').every((c) => selected.has(c.client_id))}
+                checked={visible.some((c) => c.status === 'ready') && visible.filter((c) => c.status === 'ready').every((c) => selected.has(c.key))}
                 onCheckedChange={(v) => selectAllVisible(v === true)}
                 aria-label="Select all clients"
               />
@@ -319,17 +319,17 @@ export default function CreateDeadlineTasks({
               {visible.map((c) => {
                 const ready = c.status === 'ready';
                 return (
-                  <div key={c.client_id} className={`grid grid-cols-[28px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center px-4 py-2 text-sm ${ready ? '' : 'opacity-60'}`} data-testid={`deadline-row-${c.client_id}`}>
-                    <Checkbox checked={ready && selected.has(c.client_id)} disabled={!ready} onCheckedChange={() => toggle(c.client_id)} aria-label={`Select ${c.business_name}`} />
+                  <div key={c.key} className={`grid grid-cols-[28px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center px-4 py-2 text-sm ${ready ? '' : 'opacity-60'}`} data-testid={`deadline-row-${c.key}`}>
+                    <Checkbox checked={ready && selected.has(c.key)} disabled={!ready} onCheckedChange={() => toggle(c.key)} aria-label={`Select ${c.business_name}`} />
                     <div className="min-w-0">
                       <div className="truncate text-slate-900">{c.business_name}</div>
-                      {c.group_name && <div className="text-xs text-slate-500 truncate">{c.group_name}</div>}
+                      {(c.group_name || c.gstin) && <div className="text-xs text-slate-500 truncate tabular-nums">{[c.gstin, c.group_name].filter(Boolean).join(' · ')}</div>}
                     </div>
                     {ready ? (
                       <>
                         <SuggestedCell suggestion={suggestionFor(c)} name={teamName} />
-                        <Select value={assign[c.client_id] ?? ''} onValueChange={(v) => setAssign((p) => ({ ...p, [c.client_id]: v }))} disabled={!selected.has(c.client_id)}>
-                          <SelectTrigger className={`h-8 text-xs ${selected.has(c.client_id) && !assign[c.client_id] ? 'border-amber-400' : ''}`} aria-label={`Assignee for ${c.business_name}`}>
+                        <Select value={assign[c.key] ?? ''} onValueChange={(v) => setAssign((p) => ({ ...p, [c.key]: v }))} disabled={!selected.has(c.key)}>
+                          <SelectTrigger className={`h-8 text-xs ${selected.has(c.key) && !assign[c.key] ? 'border-amber-400' : ''}`} aria-label={`Assignee for ${c.business_name}`}>
                             <SelectValue placeholder="Choose" />
                           </SelectTrigger>
                           <SelectContent>{team.map((t) => <SelectItem key={t.id} value={t.id}>{t.full_name}</SelectItem>)}</SelectContent>
@@ -366,7 +366,7 @@ export default function CreateDeadlineTasks({
             <p className="text-sm text-slate-500">Each task gets the checklist from the service. You can change a task afterwards.</p>
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            {Object.entries(selectedReady.reduce<Record<string, number>>((acc, c) => { const k = assign[c.client_id]; acc[k] = (acc[k] ?? 0) + 1; return acc; }, {}))
+            {Object.entries(selectedReady.reduce<Record<string, number>>((acc, c) => { const k = assign[c.key]; acc[k] = (acc[k] ?? 0) + 1; return acc; }, {}))
               .map(([id, n]) => <span key={id} className="text-slate-600"><b className="font-medium text-slate-900 tabular-nums">{n}</b> to {teamName(id)}</span>)}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg">
@@ -417,13 +417,13 @@ export default function CreateDeadlineTasks({
           {result.skipped.length > 0 && (
             <div>
               <h3 className="text-sm font-medium text-slate-900">Skipped ({result.skipped.length})</h3>
-              <ul className="text-sm text-slate-600 list-disc pl-5">{result.skipped.map((s) => <li key={s.client_id}>{s.client_name}: {s.reason}</li>)}</ul>
+              <ul className="text-sm text-slate-600 list-disc pl-5">{result.skipped.map((s) => <li key={s.key}>{s.client_name}: {s.reason}</li>)}</ul>
             </div>
           )}
           {result.failed.length > 0 && (
             <div>
               <h3 className="text-sm font-medium text-red-700">Not created ({result.failed.length})</h3>
-              <ul className="text-sm text-slate-600 list-disc pl-5">{result.failed.map((s) => <li key={s.client_id}>{s.client_name ?? s.client_id}: {s.reason}</li>)}</ul>
+              <ul className="text-sm text-slate-600 list-disc pl-5">{result.failed.map((s) => <li key={s.key}>{s.client_name ?? s.client_id}: {s.reason}</li>)}</ul>
             </div>
           )}
           <div className="flex gap-2">

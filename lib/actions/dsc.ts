@@ -38,22 +38,26 @@ export async function upsertDscAction(input: DscInput): Promise<ActionResult<{ i
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     const { id, pin, password, ...rest } = parsed.data;
     const sb = createClient();
-    // Prevent client_id mutation on update — vault records must stay bound to their client.
     const payload: any = {
       ...rest,
       updated_by: me.id,
       updated_at: new Date().toISOString(),
     };
-    delete payload.client_id;
-    if (rest.holder_contact_email === '') payload.holder_contact_email = null;
+    // A blank box means "not known". An empty text is not a date, and two empty serial numbers would clash.
+    for (const k of ['holder_contact_email', 'holder_phone', 'certificate_serial', 'certificate_issuer', 'issued_date'] as const) {
+      if (typeof payload[k] === 'string' && payload[k].trim() === '') payload[k] = null;
+    }
     if (pin) payload.encrypted_pin = encryptString(pin);
     if (password) payload.encrypted_password = encryptString(password);
 
     if (id) {
+      // A certificate stays with its client: only a new one takes the client from the form.
+      delete payload.client_id;
       const { error } = await sb.from('dsc_records').update(payload).eq('id', id);
       if (error) return fail(error.message, 'DB');
       await writeAudit({ action: 'dsc.update', entity_type: 'dsc', entity_id: id, performed_by: me.id, details: { client_id: rest.client_id, holder_name: rest.holder_name } });
       revalidatePath('/admin/dsc');
+      revalidatePath('/team/dsc');
       return ok({ id });
     }
     payload.created_by = me.id;
@@ -61,6 +65,7 @@ export async function upsertDscAction(input: DscInput): Promise<ActionResult<{ i
     if (error) return fail(error.message, 'DB');
     await writeAudit({ action: 'dsc.create', entity_type: 'dsc', entity_id: data.id, performed_by: me.id, details: { client_id: rest.client_id, holder_name: rest.holder_name } });
     revalidatePath('/admin/dsc');
+    revalidatePath('/team/dsc');
     return ok({ id: data.id });
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
@@ -76,6 +81,7 @@ export async function deleteDscAction(id: string): Promise<ActionResult<void>> {
     if (error) return fail(error.message, 'DB');
     await writeAudit({ action: 'dsc.delete', entity_type: 'dsc', entity_id: id, performed_by: me.id });
     revalidatePath('/admin/dsc');
+    revalidatePath('/team/dsc');
     return ok(undefined);
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');

@@ -43,7 +43,8 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
     
     // The period must fit what the sub-service declares (none, monthly, quarterly, ...).
-    const periodCtx = await getTaskPeriodContext(parsed.data.sub_service_id, parsed.data.client_id);
+    const periodCtx = await getTaskPeriodContext(parsed.data.sub_service_id, parsed.data.client_id, parsed.data.gst_registration_id ?? null);
+    if (periodCtx.registrationProblem) return fail(periodCtx.registrationProblem, 'VALIDATION');
     const resolvedPeriod = resolveTaskPeriod(periodCtx, {
       period_key: parsed.data.period_key,
       period_year: parsed.data.period_year,
@@ -80,6 +81,7 @@ export async function createTaskAction(input: CreateTaskInput, opts: { quiet?: b
     const data = await taskRepo.createTaskWithAutoNumber({
       ...taskFields,
       ...(resolvedPeriod.columns ?? {}),
+      gst_registration_id: periodCtx.registrationId ?? null,
       title: resolvedPeriod.title ?? parsed.data.title,
       status: 'pending',
       is_billable: isBillable,
@@ -673,6 +675,7 @@ const updateTaskSchema = z.object({
   period_quarter: z.number().int().min(1).max(4).optional().nullable(),
   period_key: z.string().max(20).optional().nullable(),
   sub_service_id: z.guid().optional().nullable(),
+  gst_registration_id: z.guid().optional().nullable(),
   task_template_id: z.guid().optional().nullable(),
   arn_reference: z.string().max(100).optional().nullable(),
   bill_reference: z.string().max(100).optional().nullable(),
@@ -718,8 +721,13 @@ export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>):
     const periodTouched = (['period_year', 'period_month', 'period_quarter', 'period_key'] as const)
       .some((k) => updates[k] !== undefined);
     const subServiceTouched = updates.sub_service_id !== undefined;
-    if ((periodTouched || subServiceTouched) && effectiveSubServiceId) {
-      const periodCtx = await getTaskPeriodContext(effectiveSubServiceId, task.client_id as string);
+    const registrationTouched = updates.gst_registration_id !== undefined;
+    if ((periodTouched || subServiceTouched || registrationTouched) && effectiveSubServiceId) {
+      const registration = registrationTouched ? updates.gst_registration_id ?? null : task.gst_registration_id ?? null;
+      const periodCtx = await getTaskPeriodContext(effectiveSubServiceId, task.client_id as string, registration);
+      // A task already on a registration that has since closed can still be corrected.
+      if (periodCtx.registrationProblem && registration !== (task.gst_registration_id ?? null)) return fail(periodCtx.registrationProblem, 'VALIDATION');
+      updates.gst_registration_id = periodCtx.registrationId ?? null;
       // A picked key is the whole truth. Otherwise combine the new columns with the stored ones.
       const periodInput = updates.period_key !== undefined
         ? { period_key: updates.period_key }
@@ -742,6 +750,8 @@ export async function updateTaskAction(input: z.infer<typeof updateTaskSchema>):
       const { data: sub } = await sb.from('sub_services').select('is_billable').eq('id', updates.sub_service_id).maybeSingle();
       if (sub && sub.is_billable !== null) updates.is_billable = sub.is_billable;
     }
+
+    if (!effectiveSubServiceId && (registrationTouched || subServiceTouched)) updates.gst_registration_id = null;
 
     // A task with no sub-service has no period type to check; keep its title consistent as before.
     if (!effectiveSubServiceId && !userTypedTitle && updates.title === undefined && (periodTouched || subServiceTouched)) {

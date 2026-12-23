@@ -19,6 +19,10 @@ import { loadClientOverview } from '@/lib/services/client-overview-service';
 import { createClient } from '@/lib/supabase/server';
 import { formatPeriodColumns, parsePeriodKey } from '@/lib/periods';
 import { listPreviousAssignees } from '@/lib/repositories/previous-assignees';
+import { previousFor } from '@/lib/services/previous-assignee';
+import { registrationChoices, rowKey } from '@/lib/services/gst-registrations';
+import { listClientRegistrations } from '@/lib/repositories/gst-registrations';
+import { getClientById } from '@/lib/repositories/clients';
 import { ok, fail } from '@/lib/actions/result';
 
 /**
@@ -32,6 +36,7 @@ async function listSubServicesForTaskPicker(clientId: string) {
   return (all as any[]).map((s) => ({
     sub_service_id: s.id,
     linked: linkedIds.has(s.id),
+    per_gst_registration: !!s.per_gst_registration,
     period_type: s.period_type ?? null,
     frequency: s.frequency ?? null,
     sub_services: { name: s.name, services: s.services ? { name: s.services.name } : null },
@@ -59,10 +64,10 @@ export async function getTaskDockData(id: string) {
     const period = task.period_key ? parsePeriodKey(task.period_key) : null;
     const previousLookup = task.sub_service_id && task.client_id && period
       ? listPreviousAssignees(createClient(), { subServiceId: task.sub_service_id, periodType: period.type, periodKey: task.period_key!, clientIds: [task.client_id] })
-          .then((found) => found.get(task.client_id!) ?? null).catch(() => null)
+          .then((found) => previousFor(Object.fromEntries(found), rowKey(task.client_id!, task.gst_registration_id))).catch(() => null)
       : null;
 
-    const [activity, notes, team, steps, cfDefs, cfValues, allLabels, assignedLabels, workdone, subServices, taskTemplates, clientGstFrequency, previous] = await Promise.all([
+    const [activity, notes, team, steps, cfDefs, cfValues, allLabels, assignedLabels, workdone, subServices, taskTemplates, clientGstFrequency, previous, further, taskClient] = await Promise.all([
       listTaskActivity(id),
       listTaskNotes(id),
       listTeamUsers(),
@@ -76,6 +81,8 @@ export async function getTaskDockData(id: string) {
       listTaskTemplates(),
       getClientGstFrequency(task.client_id!),
       previousLookup,
+      task.client_id ? listClientRegistrations(createClient(), task.client_id) : Promise.resolve([]),
+      task.client_id ? getClientById(task.client_id) : Promise.resolve(null),
     ]);
 
     const previousName = previous ? team.find((u) => u.id === previous.userId)?.full_name : null;
@@ -110,6 +117,7 @@ export async function getTaskDockData(id: string) {
       canAssign,
       canVerify: canCheckTask(task, { id: me.id, isAdmin, canVerify: taskCaps.has('verify_tasks') }).ok,
       clientGstFrequency,
+      registrations: registrationChoices(taskClient, further, task.gst_registration_id),
     });
   } catch (e: any) {
     return fail(e.message);

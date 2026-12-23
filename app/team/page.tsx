@@ -24,6 +24,7 @@ import EmptyState from '@/components/sophistication/empty-state';
 import { ClientsEmptyIllustration } from '@/components/ui/empty-illustrations';
 import { MyDay } from '@/components/dashboard/my-day';
 import { buildMyDay } from '@/lib/services/my-day';
+import { stagesWaitingFor } from '@/lib/services/tracker-jobs';
 import { addDaysIso } from '@/lib/services/home-metrics';
 import { todayIST } from '@/lib/utils';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
@@ -69,7 +70,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const canSeeApprovals = canApproveLeave || canApprovePermission || canApproveAttendance || isManager;
 
   const reportIdsForHome = directReports.map((r) => r.id);
-  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck, billing] = await Promise.all([
+  const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck, billing, stages] = await Promise.all([
     countTasksByStatus({ assignedTo: me.id }),
     countOverdueTasks({ assignedTo: me.id }),
     listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
@@ -81,6 +82,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     isManager ? getManagerHome(reportIdsForHome) : Promise.resolve(null),
     canVerify ? countTasksToCheck() : Promise.resolve(0),
     billingCaps.size > 0 ? getBillingHeadline() : Promise.resolve(null),
+    stagesWaitingFor(me.id),
   ]);
 
   const reportIds = directReports.map((r) => r.id);
@@ -95,7 +97,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     }
   }
 
-  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount, toCheck });
+  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount, toCheck, stages });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';

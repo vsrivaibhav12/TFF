@@ -15,6 +15,8 @@ export interface Step {
   completed_at: string | null;
   source_sop_step_id: string | null;
   source_template_step_id: string | null;
+  /** Set when the step is a stage of the service's tracker. */
+  tracker_stage_id?: string | null;
   guidance_notes?: string | null;
   users_profile?: { full_name: string } | null;
 }

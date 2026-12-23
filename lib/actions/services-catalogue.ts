@@ -113,6 +113,7 @@ const subServiceSchema = z.object({
   is_recurring: z.boolean().default(true),
   requires_client_input: z.boolean().default(true),
   is_compliance: z.boolean().default(false),
+  per_gst_registration: z.boolean().optional(),
   is_active: z.boolean().default(true),
 });
 export async function upsertSubServiceAction(input: z.infer<typeof subServiceSchema>): Promise<ActionResult<{ id: string }>> {

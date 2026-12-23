@@ -1,3 +1,4 @@
+import { nameWithRegistration } from '@/lib/services/gst-registrations';
 import { clsx, type ClassValue } from 'clsx';
 import { parsePeriodKey, formatPeriod } from '@/lib/periods';
 import { twMerge } from 'tailwind-merge';
@@ -173,9 +174,10 @@ export function deriveStateFromGstin(gstin: string): string | undefined { const 
  * Prefer the linked sub-service name; fall back to the first segment of the
  * generated title so that period/client suffixes are not shown.
  */
-export function displayTaskName(task?: { sub_services?: { name?: string } | null; title?: string | null } | null): string {
+export function displayTaskName(task?: { sub_services?: { name?: string } | null; title?: string | null; client_gst_registrations?: { gstin: string; label: string | null } | null } | null): string {
   if (!task) return 'Untitled task';
-  if (task.sub_services?.name) return task.sub_services.name;
+  // A client with several GST registrations has one task for each, so the name says which.
+  if (task.sub_services?.name) return nameWithRegistration(task.sub_services.name, task.client_gst_registrations?.gstin, task.client_gst_registrations?.label);
   if (task.title) return task.title.split(' — ')[0];
   return 'Untitled task';
 }

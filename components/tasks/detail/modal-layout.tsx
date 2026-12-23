@@ -6,13 +6,14 @@ import { ServiceTile } from '@/components/ui/service-tile';
 import { Timeline, TimelineRow } from '@/components/ui/timeline';
 import { describeTaskActivity } from '@/lib/services/activity-words';
 import { formatPeriodColumns } from '@/lib/periods';
+import { registrationName } from '@/lib/services/gst-registrations';
 import { DockLink } from '@/components/shell/dock-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Loader2, PencilLine, Plus } from 'lucide-react';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { formatDateIST, timeAgo, cn, todayIST } from '@/lib/utils';
+import { formatDateIST, timeAgo, cn, todayIST, displayTaskName } from '@/lib/utils';
 import TaskStepsPanel from '@/components/tasks/task-steps-panel';
 import CustomFieldsPanel from '@/components/tasks/custom-fields-panel';
 import { ReadField } from './helpers';
@@ -86,7 +87,7 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
                   {task.clients?.business_name}
                 </DockLink>
                 <h1 className="text-[17px] font-semibold leading-snug tracking-tight text-slate-900">
-                  {task.sub_services ? task.sub_services.name : task.title}
+                  {task.sub_services ? displayTaskName(task as never) : task.title}
                 </h1>
               </div>
             </div>
@@ -153,6 +154,7 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
               <ReadField label="Period">
                 {formatPeriodColumns(task) || '—'}
               </ReadField>
+              {task.client_gst_registrations && <ReadField label="GST registration">{registrationName(task.client_gst_registrations.gstin, task.client_gst_registrations.label)}<span className="block text-xs font-normal tabular-nums text-slate-500">{task.client_gst_registrations.gstin}</span></ReadField>}
               <ReadField label="Assignees">
                 {(task.assignees?.length ? task.assignees : task.assignee ? [task.assignee] : []).map((a) => a.full_name).join(', ') || '—'}
               </ReadField>
@@ -174,7 +176,7 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
 
           {/* Steps — always visible */}
           {steps.length > 0 && (
-            <TaskStepsPanel taskId={task.id} initial={steps} editable={canEditSteps} enforceSequence status={task.status as import('@/lib/validation/schemas').TaskStatus} currentUserName={team.find(u => u.id === currentUserId)?.full_name ?? 'You'} />
+            <TaskStepsPanel taskId={task.id} initial={steps} editable={canEditSteps} enforceSequence={!steps.some((s) => s.tracker_stage_id)} status={task.status as import('@/lib/validation/schemas').TaskStatus} currentUserName={team.find(u => u.id === currentUserId)?.full_name ?? 'You'} />
           )}
 
           {/* Description (edited through the edit form) */}

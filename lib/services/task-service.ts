@@ -5,6 +5,7 @@ import * as taskRepo from '@/lib/repositories/tasks';
 import { canTransition } from '@/lib/services/task-transitions';
 import { canModifyTask, canCheckTask, canCompleteTask } from '@/lib/services/task-modify-guard';
 import { notify } from '@/lib/services/notification-service';
+import { trackerHoldsBack } from '@/lib/services/tracker-jobs';
 import { displayTaskName, todayIST } from '@/lib/utils';
 
 export { canTransition, nextStatuses } from '@/lib/services/task-transitions';
@@ -32,7 +33,8 @@ export async function transitionTaskStatus(input: TransitionInput) {
   }
   
   if (input.toStatus === 'completed') {
-    const check = canCompleteTask(task);
+    // Bill details sent with the completion count, not only the ones already saved.
+    const check = canCompleteTask(task, { bill_reference: input.billReference, bill_amount: input.billAmount });
     if (!check.ok) throw new ServiceError(check.reason, 'BILLING_REQUIRED');
   }
   
@@ -54,6 +56,9 @@ export async function transitionTaskStatus(input: TransitionInput) {
         'STEPS_INCOMPLETE',
       );
     }
+    // A stage that applies only to some clients is not "required" on the task: the tracker knows whether this one needs it.
+    const held = await trackerHoldsBack(task);
+    if (held) throw new ServiceError(held, 'STEPS_INCOMPLETE');
   }
 
   const today = todayIST();

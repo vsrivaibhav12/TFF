@@ -20,6 +20,8 @@ export interface ClientRow {
   notBilledReason: string | null;
   taskCount: number;
   isDeleted: boolean;
+  /** Confirmed as a separate business from another client with the same PAN. */
+  sharesPan?: boolean;
 }
 
 export interface GroupRow {
@@ -183,7 +185,11 @@ export function buildReview(input: ReviewInput): { rows: ReviewRow[]; counts: Re
   for (const c of input.clients) {
     if (c.isDeleted || linked.has(c.id) || handledClients.has(c.id)) continue;
     const sharedPan = normalizePan(c.pan);
-    const elsewhere = sharedPan ? ledgersByPan.get(sharedPan) : undefined;
+    // Two clients confirmed as separate businesses: a ledger linked to the other one says nothing about this one.
+    const elsewhere = sharedPan ? ledgersByPan.get(sharedPan)?.filter((l) => {
+      const owner = l.clientId ? clientById.get(l.clientId) : undefined;
+      return !(owner && !owner.isDeleted && normalizePan(owner.pan) === sharedPan && (owner.sharesPan || c.sharesPan));
+    }) : undefined;
     if (elsewhere && elsewhere.length > 0) {
       rows.push({ tab: 'needs_decision', key: `needs_decision:client:${c.id}`, ledgers: elsewhere, clients: [c] });
       continue;

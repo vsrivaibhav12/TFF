@@ -108,6 +108,11 @@ describe('review fixes', () => {
     await assert.rejects(svc.createClientFromLedger(admin, { ledgerGuid: 'l1' }), (e: any) => e.code === 'PAN_EXISTS');
     assert.equal(calls.createClientFromLedger, undefined);
   });
+  test('a confirmed separate business gets its own client with the same PAN', async () => {
+    const { svc, calls } = fake({ ledgers: [L({ clientId: null })], clients: [C({ pan: 'AAAPA1111A' })] });
+    assert.equal(await svc.createClientFromLedger(admin, { ledgerGuid: 'l1', separateBusiness: true }), 'new-client');
+    assert.equal(calls.createClientFromLedger[0][0].sharesPan, true);
+  });
 });
 
 describe('bulk link and bulk group', () => {

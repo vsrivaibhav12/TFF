@@ -33,6 +33,7 @@ export default function SubServiceDialog({ serviceId, serviceName, initial, chil
     requires_verification: initial?.requires_verification ?? false,
     // A new sub-service that repeats is most likely a compliance item; the switch below overrides it.
     is_compliance: initial?.is_compliance ?? (subServicePeriodType({ frequency: 'monthly' }) !== 'none'),
+    per_gst_registration: initial?.per_gst_registration ?? false,
     is_active: initial?.is_active ?? true,
   });
   const [complianceChosen, setComplianceChosen] = useState(!!initial);
@@ -98,6 +99,10 @@ export default function SubServiceDialog({ serviceId, serviceName, initial, chil
           <div className="flex items-center justify-between border-t border-slate-100 pt-3">
             <div><Label>Compliance item</Label><p className="text-xs text-slate-500">Tracked on the compliance dashboard, such as GSTR-1 or TDS. Leave off for one-off work like registrations.</p></div>
             <Switch checked={f.is_compliance} onCheckedChange={(v) => { setComplianceChosen(true); set('is_compliance', !!v); }} data-testid="ss-is-compliance" />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <div><Label>Filed for each GST registration</Label><p className="text-xs text-slate-500">A client with several GSTINs gets a separate task for each one. Leave off for work done once for the PAN, such as income tax.</p></div>
+            <Switch checked={f.per_gst_registration} onCheckedChange={(v) => set('per_gst_registration', !!v)} data-testid="ss-per-gst-registration" />
           </div>
           <div className="flex items-center justify-between border-t border-slate-100 pt-3">
             <div><Label>Active</Label><p className="text-xs text-slate-500">Inactive sub-services don’t appear when assigning to clients.</p></div>

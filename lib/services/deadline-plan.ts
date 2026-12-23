@@ -15,6 +15,13 @@ import { resolveDeadlineDueDate, rulesForPeriod, type DeadlineDueDate, type Dead
 
 export type PlanClientInput = {
   client_id: string;
+  /** The further GST registration this row is for. Empty for the client itself, which is its main one. */
+  registration_id?: string | null;
+  /** The GSTIN, given only when the client has more than one to tell apart. */
+  gstin?: string | null;
+  /** The service is filed for each GST registration. */
+  per_registration?: boolean;
+  /** The client, with the registration's name after it when there is more than one. */
   business_name: string;
   group_name: string | null;
   default_assignee_id: string | null;
@@ -22,6 +29,8 @@ export type PlanClientInput = {
   /** The client's compliance profile. Without one, rule predicates cannot exclude the client. */
   profile: ClientProfile | null;
   existing_task_id: string | null;
+  /** Why the client does not need this service from the firm, when somebody marked it so on the tracker. */
+  not_needed_reason?: string | null;
 };
 
 export type PlanClientStatus = 'ready' | 'exists' | 'not_applicable';
@@ -71,6 +80,7 @@ export function buildDeadlinePlan(args: {
 
   const clients: PlanClient[] = args.clients.map((c) => {
     if (c.existing_task_id) return { ...c, status: 'exists' as const };
+    if (c.not_needed_reason) return { ...c, status: 'not_applicable' as const, reason: `Not needed: ${c.not_needed_reason}` };
 
     const clientType = resolveTaskPeriodType(declared, c.gst_filing_frequency);
     if (clientType !== period.type) {

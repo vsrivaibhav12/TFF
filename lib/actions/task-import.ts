@@ -10,6 +10,8 @@ import { parseTasksBuffer, type ParsedTaskRow } from '@/lib/services/task-import
 import { createTaskAction } from '@/lib/actions/tasks';
 import { noticeTasksAssigned, peopleToTell } from '@/lib/services/task-notices';
 import { buildTaskTitle } from '@/lib/utils';
+import { clientFinder } from '@/lib/services/vault-import';
+import { listOpenRegistrations } from '@/lib/repositories/gst-registrations';
 import { validateImportFile } from '@/lib/validation/file-import';
 
 export interface TaskImportPreview {
@@ -68,19 +70,17 @@ export async function commitTaskImportAction(input: {
     const sb = createClient();
 
     // Pre-load data for matching using fetchAll to bypass 1000 row limit
-    const clients = await fetchAll<any>(() => sb.from('clients').select('id, pan, business_name').eq('is_deleted', false));
+    const clients = await fetchAll<any>(() => sb.from('clients').select('id, pan, business_name, gstin').eq('is_deleted', false));
     const subServices = await fetchAll<any>(() => sb.from('sub_services').select('id, code, name').eq('is_deleted', false).eq('is_active', true));
     const teamMembers = await fetchAll<any>(() => sb.from('users_profile').select('id, full_name').eq('role', 'team').eq('is_active', true));
     
     // Pre-load active task templates to automatically assign the first one
     const templates = await fetchAll<any>(() => sb.from('task_templates').select('id, sub_service_id').eq('is_deleted', false).eq('is_active', true));
 
-    const clientPanMap = new Map<string, string>();
-    const clientNameMap = new Map<string, string>();
-    clients?.forEach((c: any) => {
-      if (c.pan) clientPanMap.set(c.pan.toUpperCase(), c.id);
-      if (c.business_name) clientNameMap.set(c.business_name.toLowerCase().trim(), c.id);
-    });
+    // Clients may share a PAN, so a PAN that fits several is settled by the name, and never guessed.
+    const findClient = clientFinder(clients);
+    const pans = new Set(clients.flatMap((c: any) => (c.pan ? [c.pan.toUpperCase()] : [])));
+    const registrations = [...(await listOpenRegistrations(sb)).values()].flat();
 
     const subServiceMap = new Map<string, string>();
     subServices?.forEach((ss: any) => {
@@ -116,13 +116,17 @@ export async function commitTaskImportAction(input: {
       }
 
       // Match Client
-      let clientId = r.client_pan ? clientPanMap.get(r.client_pan.toUpperCase()) : null;
-      if (!clientId && r.client_name) {
-        clientId = clientNameMap.get(r.client_name.toLowerCase().trim());
-      }
-      if (!clientId) {
+      const found = findClient(r.client_name ?? '', r.client_pan && pans.has(r.client_pan.toUpperCase()) ? r.client_pan : '');
+      if ('problem' in found) {
         failed++;
-        errors.push({ row_index: r.row_index, task_info: taskInfo, error: `Client not found: ${r.client_name} (PAN: ${r.client_pan || 'none'})` });
+        errors.push({ row_index: r.row_index, task_info: taskInfo, error: `${found.problem}: ${r.client_name} (PAN: ${r.client_pan || 'none'})` });
+        continue;
+      }
+      const clientId = found.client.id;
+      const registration = r.gstin ? registrations.find((g) => g.client_id === clientId && g.gstin === r.gstin) : undefined;
+      if (r.gstin && !registration && clients.find((c: any) => c.id === clientId)?.gstin !== r.gstin) {
+        failed++;
+        errors.push({ row_index: r.row_index, task_info: taskInfo, error: `${r.client_name} has no open GST registration ${r.gstin}` });
         continue;
       }
 
@@ -177,6 +181,7 @@ export async function commitTaskImportAction(input: {
       const payload: any = {
         client_id: clientId,
         sub_service_id: subServiceId,
+        gst_registration_id: registration?.id,
         task_template_id: taskTemplateId || undefined,
         title: newTitle,
         priority: (r.priority || 'medium') as any,

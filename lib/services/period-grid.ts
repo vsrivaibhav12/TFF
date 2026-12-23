@@ -2,6 +2,7 @@
 import { currentPeriodKey, defaultPeriodKey, formatPeriod, fyLabel, makeHalfYearly, makeMonthly, makeQuarterly, makeYearly, parsePeriodKey, periodEndIso, type Period, type PeriodType } from '@/lib/periods';
 
 export type GridStatus = 'done' | 'overdue' | 'stuck' | 'waiting' | 'in_progress' | 'not_started' | 'missing' | 'later' | 'none';
+/** `clientId` here and on a row is the filing row: the client, or the client and a further GST registration (see rowKey). */
 export interface GridTask { id: string; clientId: string; periodKey: string; status: string; isStuck: boolean; dueDate: string | null; owner: string | null }
 export interface GridColumn { key: string; label: string; current: boolean; ended: boolean }
 export interface GridCell { status: GridStatus; taskId: string | null; due: string | null; owner: string | null }

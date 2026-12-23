@@ -2,6 +2,7 @@
 
 export type TaskEditValues = {
   sub_service_id: string | null;
+  gst_registration_id: string | null;
   task_template_id: string | null;
   period_year: number | null;
   period_month: number | null;
@@ -19,6 +20,7 @@ export type TaskEditValues = {
 
 interface TaskLike {
   sub_service_id?: string | null;
+  gst_registration_id?: string | null;
   task_template_id?: string | null;
   period_year?: number | null;
   period_month?: number | null;
@@ -46,6 +48,7 @@ function legacyMonthlyKey(task: TaskLike): string | null {
 export function taskToEditValues(task: TaskLike): TaskEditValues {
   return {
     sub_service_id: task.sub_service_id ?? null,
+    gst_registration_id: task.gst_registration_id ?? null,
     task_template_id: task.task_template_id ?? null,
     period_year: task.period_year ?? null,
     period_month: task.period_month ?? null,

@@ -37,6 +37,8 @@ export interface TaskRow {
   clients: { id: string; business_name: string } | null;
   users_profile: { id: string; full_name: string; email: string } | null;
   sub_services: { id: string; code: string; name: string } | null;
+  gst_registration_id?: string | null;
+  client_gst_registrations?: { gstin: string; label: string | null } | null;
 }
 
 export interface TaskDetail extends TaskRow {
@@ -150,7 +152,7 @@ function applyTaskFilters(query: any, opts: TaskFilterOpts, ids: string[] | unde
   return applyStatusFilter(q, opts.status);
 }
 
-const TASK_LIST_SELECT = 'id, task_number, title, status, priority, due_date, period_year, period_month, period_quarter, period_key, assigned_to, reviewer_id, sub_service_id, client_id, is_blocked_on_client, is_stuck, stuck_reason_code, verification_status, is_billable, bill_reference, is_verified, created_at, updated_at, clients!tasks_client_id_fkey(id, business_name), users_profile!tasks_assigned_to_fkey(id, full_name, email), sub_services!tasks_sub_service_id_fkey(id, code, name)';
+const TASK_LIST_SELECT = 'id, task_number, title, status, priority, due_date, period_year, period_month, period_quarter, period_key, assigned_to, reviewer_id, sub_service_id, client_id, is_blocked_on_client, is_stuck, stuck_reason_code, verification_status, is_billable, bill_reference, is_verified, created_at, updated_at, clients!tasks_client_id_fkey(id, business_name), users_profile!tasks_assigned_to_fkey(id, full_name, email), sub_services!tasks_sub_service_id_fkey(id, code, name), gst_registration_id, client_gst_registrations(gstin, label)';
 
 async function fetchTaskRows(
   sb: ReturnType<typeof createClient>,
@@ -172,6 +174,7 @@ async function fetchTaskRows(
     normalizeFkArray(row, 'users_profile');
     normalizeFkArray(row, 'clients');
     normalizeFkArray(row, 'sub_services');
+    normalizeFkArray(row, 'client_gst_registrations');
   }
   return (data ?? []) as unknown as TaskRow[];
 }
@@ -275,7 +278,7 @@ export async function getTask(id: string): Promise<TaskDetail | null> {
     .from('tasks')
     .select(`
       id, task_number, title, description, status, priority,
-      client_id, sub_service_id, task_template_id,
+      client_id, sub_service_id, task_template_id, gst_registration_id, client_gst_registrations(gstin, label),
       assigned_to, reviewer_id,
       created_date, due_date, started_date, completed_date,
       period_month, period_year, period_quarter, period_key, period_type,
@@ -297,6 +300,7 @@ export async function getTask(id: string): Promise<TaskDetail | null> {
     normalizeFkArray(data, 'reviewer');
     normalizeFkArray(data, 'clients');
     normalizeFkArray(data, 'sub_services');
+    normalizeFkArray(data, 'client_gst_registrations');
     if (data.sub_services) {
       normalizeFkArray(data.sub_services as unknown as Record<string, unknown>, 'services');
     }

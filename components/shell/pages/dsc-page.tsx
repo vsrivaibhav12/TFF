@@ -1,5 +1,7 @@
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import Link from 'next/link';
+import { Upload } from 'lucide-react';
+import { hasCapability, requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { listDscRecords } from '@/lib/repositories/dsc';
 import { listAccessibleClients } from '@/lib/repositories/clients';
 import { PageHeader } from '@/components/ui/page-header';
@@ -25,7 +27,7 @@ export default async function DscPage({ searchParams: searchParamsPromise }: Pro
   const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'dsc.view');
-  const [items, clients] = await Promise.all([listDscRecords(), listAccessibleClients()]);
+  const [items, clients, canManage] = await Promise.all([listDscRecords(), listAccessibleClients(), hasCapability(me, 'dsc.manage')]);
   const today = new Date();
 
   let filteredItems = items;
@@ -72,6 +74,7 @@ export default async function DscPage({ searchParams: searchParamsPromise }: Pro
         actions={
           <>
             <ExportButton data={exportData} filename="dsc-export" format="csv" />
+            {canManage && <Button variant="outline" asChild><Link href={`/${me.role}/dsc/import`}><Upload className="h-4 w-4" /> Import</Link></Button>}
             <DscDialog clients={clients as any}><Button data-testid="dsc-new">New DSC</Button></DscDialog>
           </>
         }

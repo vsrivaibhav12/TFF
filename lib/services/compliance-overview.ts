@@ -1,5 +1,6 @@
 // Pure: the compliance overview for one window. Each filing (a compliance sub-service) is counted from its
 // tasks, plus the clients who are linked to it but have no task yet when that can be worked out.
+import { rowKey } from '@/lib/services/gst-registrations';
 import type { ProgressView } from '@/lib/services/compliance-progress';
 
 export type OverviewTask = {
@@ -15,6 +16,7 @@ export type OverviewTask = {
   status: string;
   is_stuck: boolean;
   completed_date: string | null;
+  gst_registration_id?: string | null;
 };
 
 export type LinkedClient = {
@@ -22,6 +24,9 @@ export type LinkedClient = {
   sub_service_name: string;
   period_type: string | null;
   client_id: string;
+  /** The further GST registration, for a service filed for each. */
+  registration_id?: string | null;
+  per_registration?: boolean;
   client_name: string;
 };
 
@@ -68,7 +73,7 @@ export type FilingSummary = {
   /** Linked clients who should have a task in this window but do not. Null when it cannot be worked out. */
   missing: number | null;
   /** Their names. */
-  missingClients: Array<{ id: string; name: string }>;
+  missingClients: Array<{ id: string; registrationId: string | null; name: string }>;
   /** Tasks plus missing: what the percentage is out of. */
   expected: number;
   pct: number;
@@ -87,6 +92,7 @@ export function buildFilings(tasks: OverviewTask[], linked: LinkedClient[], view
     return f;
   };
 
+  const each = new Set(linked.filter((l) => l.per_registration).map((l) => l.sub_service_id));
   const clientsWithTask = new Map<string, Set<string>>();
   for (const t of tasks) {
     const f = ensure(t.sub_service_id, t.sub_service_name, t.period_type);
@@ -104,7 +110,7 @@ export function buildFilings(tasks: OverviewTask[], linked: LinkedClient[], view
     else f.notStarted += 1;
     if (t.client_id) {
       const set = clientsWithTask.get(t.sub_service_id) ?? new Set<string>();
-      set.add(t.client_id);
+      set.add(rowKey(t.client_id, each.has(t.sub_service_id) ? t.gst_registration_id : null));
       clientsWithTask.set(t.sub_service_id, set);
     }
   }
@@ -122,7 +128,7 @@ export function buildFilings(tasks: OverviewTask[], linked: LinkedClient[], view
     const per = expectedPerClient(f.periodType, view);
     if (per !== null && links.length > 0) {
       const have = clientsWithTask.get(f.id) ?? new Set<string>();
-      f.missingClients = links.filter((l) => !have.has(l.client_id)).map((l) => ({ id: l.client_id, name: l.client_name })).sort((a, b) => a.name.localeCompare(b.name));
+      f.missingClients = links.filter((l) => !have.has(rowKey(l.client_id, l.registration_id))).map((l) => ({ id: l.client_id, registrationId: l.registration_id ?? null, name: l.client_name })).sort((a, b) => a.name.localeCompare(b.name));
       f.missing = f.missingClients.length;
     }
     f.expected = f.tasks + (f.missing ?? 0);
@@ -185,7 +191,7 @@ export function buildClientRows(tasks: OverviewTask[], filings: FilingSummary[],
   for (const f of filings) {
     if (filingId && f.id !== filingId) continue;
     for (const c of f.missingClients) {
-      rows.push({ key: `missing:${f.id}:${c.id}`, task_id: null, client_id: c.id, client_name: c.name, filing_id: f.id, filing_name: f.name, due_date: null, status: 'missing', assignee_name: null, completed_date: null });
+      rows.push({ key: `missing:${f.id}:${rowKey(c.id, c.registrationId)}`, task_id: null, client_id: c.id, client_name: c.name, filing_id: f.id, filing_name: f.name, due_date: null, status: 'missing', assignee_name: null, completed_date: null });
     }
   }
   const rank: Record<StatusKey, number> = { overdue: 0, missing: 1, waiting: 2, not_started: 3, in_progress: 4, done: 5 };

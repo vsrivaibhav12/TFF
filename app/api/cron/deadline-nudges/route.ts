@@ -76,7 +76,8 @@ export async function GET(request: NextRequest) {
         const full = buildDeadlinePlan({ subService: sub, periodKey: key, rules, override: dueGuess, clients });
         if (!full.ok || full.plan.counts.ready === 0) continue;
 
-        const ready = full.plan.counts.ready;
+        // A client with several GST registrations is one client here.
+        const ready = new Set(full.plan.clients.filter((c) => c.status === 'ready').map((c) => c.client_id)).size;
         const due = full.plan.due.dueDate;
         const title = `${sub.name}, ${formatPeriod(full.plan.period)}: ${ready} client${ready === 1 ? ' has' : 's have'} no task`;
         // A second run on the same day must not repeat the reminder.

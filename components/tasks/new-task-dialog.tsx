@@ -15,7 +15,9 @@ import { Plus, ChevronDown } from 'lucide-react';
 import { todayIST, buildTaskTitle } from '@/lib/utils';
 import { PeriodPicker } from '@/components/ui/period-picker';
 import { usePreviousAssignees } from '@/lib/hooks/use-previous-assignees';
-import { suggestAssignee } from '@/lib/services/previous-assignee';
+import { RegistrationSelect } from '@/components/tasks/registration-select';
+import { nameWithRegistration, rowKey, type RegistrationChoice } from '@/lib/services/gst-registrations';
+import { previousFor, suggestAssignee } from '@/lib/services/previous-assignee';
 import { defaultPeriodKey, parsePeriodKey, resolveTaskPeriodType, subServicePeriodType } from '@/lib/periods';
 
 interface Props {
@@ -56,6 +58,10 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
     period_key: '',
   });
   const [gstFrequency, setGstFrequency] = useState<string | null>(null);
+  const [gst, setGst] = useState<{ choices: RegistrationChoice[]; services: string[] }>({ choices: [], services: [] });
+  const [registration, setRegistration] = useState<string | null>(null);
+  const asksRegistration = gst.choices.length > 0 && gst.services.includes(f.sub_service_id);
+  const chosenRegistration = asksRegistration ? gst.choices.find((c) => c.id === registration) ?? gst.choices[0] : null;
   // Keep auto-generated title in a ref so we can pass it to createTaskAction
   // without showing an input field
   const [autoTitle, setAutoTitle] = useState('');
@@ -95,12 +101,12 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
     if (clientName && subName) {
       const newTitle = buildTaskTitle({
         subServiceName: subName,
-        clientName,
+        clientName: nameWithRegistration(clientName, chosenRegistration?.gstin, chosenRegistration?.name),
         periodKey: f.period_key || null,
       });
       setAutoTitle(newTitle);
     }
-  }, [f.client_id, f.sub_service_id, f.period_key, clientSubServices, clients, selectedClient, allSubServices]);
+  }, [f.client_id, f.sub_service_id, f.period_key, clientSubServices, clients, selectedClient, allSubServices, chosenRegistration]);
 
   // What kind of period this task takes: set by the sub-service, and for GST by the client's filing frequency.
   const chosenSub = allSubServices.find((s) => s.id === f.sub_service_id);
@@ -118,7 +124,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
   // Suggest whoever had this client's task last period. A person chosen by hand is never replaced.
   const [assigneeTouched, setAssigneeTouched] = useState(false);
   const autoAssignee = useRef(currentUserId ?? '');
-  const previous = usePreviousAssignees(open ? f.sub_service_id : '', f.period_key, f.client_id ? [f.client_id] : [])[f.client_id];
+  const previous = previousFor(usePreviousAssignees(open ? f.sub_service_id : '', f.period_key, f.client_id ? [f.client_id] : []), rowKey(f.client_id, chosenRegistration?.id));
   const defaultAssignee = clientSubServices.find((cs: any) => cs.sub_service_id === f.sub_service_id)?.default_assignee_id ?? null;
   const suggestion = f.sub_service_id ? suggestAssignee({ previous, defaultId: defaultAssignee, activeIds: new Set(team.map((t) => t.id)) }) : null;
   const suggestedId = suggestion?.userId ?? null;
@@ -139,11 +145,14 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
       .then((j) => {
         setClientSubServices(j.items ?? []);
         setGstFrequency(j.gstFrequency ?? null);
+        setGst({ choices: j.registrations ?? [], services: j.perRegistration ?? [] });
+        setRegistration(null);
         if (j.client) setSelectedClient(j.client);
       })
       .catch(() => {
         setClientSubServices([]);
         setSelectedClient(null);
+        setGst({ choices: [], services: [] });
       });
   }, [f.client_id]);
 
@@ -193,6 +202,7 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
         assigned_to: f.assigned_to || undefined,
         due_date: f.due_date || undefined,
         sub_service_id: f.sub_service_id || undefined,
+        gst_registration_id: chosenRegistration?.id ?? undefined,
         task_template_id: f.task_template_id || undefined,
         period_key: f.period_key || undefined,
         is_billable: false,
@@ -249,6 +259,13 @@ export default function NewTaskDialog({ clients = [], team, allSubServices = [],
               {clientSubServices.length === 0 && (
                 <p className="text-xs text-slate-500">This client has no linked sub-services yet. Pick one above and it will be linked when you create the task.</p>
               )}
+            </div>
+          )}
+
+          {chosenRegistration && (
+            <div className="space-y-2">
+              <Label>GST registration</Label>
+              <RegistrationSelect choices={gst.choices} value={chosenRegistration.id} onChange={setRegistration} />
             </div>
           )}
 

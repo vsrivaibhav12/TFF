@@ -255,6 +255,7 @@ function renderPanel(type: string, data: any, prefix: string, onRefresh?: () => 
           canAssign={data.canAssign ?? false}
           canVerify={data.canVerify ?? false}
           clientGstFrequency={data.clientGstFrequency ?? null}
+          registrations={data.registrations}
           startInEdit={startInEdit}
           basePath={`${prefix}/tasks`}
           clientPath={`${prefix}/clients/${data.task.client_id}`}

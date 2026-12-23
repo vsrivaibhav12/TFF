@@ -37,10 +37,14 @@ const ClientBaseSchema = z.object({
   notes: optionalStr(z.string()),
 });
 
-const CreateClientSchema = ClientBaseSchema;
+/** Set once the person has confirmed that a client sharing another's PAN is a different business. */
+const separate_business = z.boolean().optional();
+
+const CreateClientSchema = ClientBaseSchema.extend({ separate_business });
 
 const UpdateClientSchema = ClientBaseSchema.partial().extend({
-  id: z.guid()
+  id: z.guid(),
+  separate_business,
 });
 
 export type CreateClientInput = z.infer<typeof CreateClientSchema>;
@@ -62,7 +66,7 @@ export async function createClient(input: CreateClientInput): Promise<ActionResu
       ...parsedData.data,
       created_by: me.id
     });
-    await writeAudit({ action: 'client.create', entity_type: 'client', entity_id: newClient.id, performed_by: me.id, details: { business_name: parsedData.data.business_name } });
+    await writeAudit({ action: 'client.create', entity_type: 'client', entity_id: newClient.id, performed_by: me.id, details: { business_name: parsedData.data.business_name, ...(parsedData.data.separate_business && { shares_pan: true }) } });
     revalidatePath('/admin/clients');
     revalidatePath('/team/clients');
     return ok({ id: newClient.id });

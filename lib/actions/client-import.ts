@@ -2,17 +2,23 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapability } from '@/lib/auth/require-capability';
+import { hasCapability, requireCapability } from '@/lib/auth/require-capability';
 import { ok, fail, type ActionResult } from '@/lib/actions/result';
 import { parseClientsBuffer, type ParsedClientRow } from '@/lib/services/client-import-service';
 import { parseGstnPasteText } from '@/lib/services/gstn-paste-service';
 import { validateImportFile } from '@/lib/validation/file-import';
+import { listKnownClients } from '@/lib/repositories/client-import';
+import { freeLabel, planClientImport, rowClientId, type KnownClient, type RowChoice } from '@/lib/services/client-import-plan';
+import { checkSharedPan, clientWriteError, panOf } from '@/lib/services/client-service';
+import { addRegistration } from '@/lib/services/gst-registration-service';
 
 export interface ImportPreview {
   rows: ParsedClientRow[];
   summary: { total: number; ready: number; error: number };
   fileName: string;
   source?: 'file' | 'gstn_paste';
+  /** Clients already using a PAN or GSTIN in the file. */
+  known: KnownClient[];
 }
 
 export interface ImportErrorEntry {
@@ -45,7 +51,7 @@ export async function previewClientImportAction(formData: FormData): Promise<Act
       error: rows.filter((r) => r.errors.length > 0).length,
       ready: rows.length - rows.filter((r) => r.errors.length > 0).length,
     };
-    return ok({ rows, summary, fileName: file.name, source: 'file' });
+    return ok({ rows, summary, fileName: file.name, source: 'file', known: await listKnownClients(rows) });
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
   }
@@ -76,7 +82,7 @@ export async function previewGstnPasteAction(input: {
       error: rows.filter((r) => r.errors.length > 0).length,
       ready: rows.filter((r) => r.errors.length === 0).length,
     };
-    return ok({ rows, summary, fileName: `GSTN paste (${rows.length} rows)`, source: 'gstn_paste' });
+    return ok({ rows, summary, fileName: `GSTN paste (${rows.length} rows)`, source: 'gstn_paste', known: await listKnownClients(rows) });
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
   }
@@ -84,16 +90,17 @@ export async function previewGstnPasteAction(input: {
 
 /**
  * Commit the import: insert valid rows into `clients` and write an audit
- * batch record to `client_import_batches`. Supports update-existing mode.
+ * batch record to `client_import_batches`. A row whose PAN is already known follows
+ * planClientImport: another GSTIN of that client, a separate business, or skipped.
  */
 export async function commitClientImportAction(input: {
   file_name: string;
   rows: ParsedClientRow[];
-  update_existing?: boolean;
+  choices?: Record<number, RowChoice>;
 }): Promise<ActionResult<{
   batch_id: string;
   inserted: number;
-  updated: number;
+  gstins_added: number;
   skipped: number;
   failed: number;
   errors: ImportErrorEntry[];
@@ -105,24 +112,11 @@ export async function commitClientImportAction(input: {
       return fail('No rows to import', 'VALIDATION');
     }
     const sb = createClient();
-    const updateExisting = !!input.update_existing;
-
-    // Pre-load existing PAN/GSTIN → client id for dedup and optional update
-    const pans = input.rows.map((r) => r.pan).filter(Boolean) as string[];
-    const gstins = input.rows.map((r) => r.gstin).filter(Boolean) as string[];
-    const existingPanToId = new Map<string, string>();
-    const existingGstinToId = new Map<string, string>();
-    const LOOKUP_BATCH = 100;
-    for (let i = 0; i < pans.length; i += LOOKUP_BATCH) {
-      const batch = pans.slice(i, i + LOOKUP_BATCH);
-      const { data } = await sb.from('clients').select('id, pan').in('pan', batch).eq('is_deleted', false);
-      (data ?? []).forEach((r: any) => { if (r.pan) existingPanToId.set(r.pan, r.id); });
-    }
-    for (let i = 0; i < gstins.length; i += LOOKUP_BATCH) {
-      const batch = gstins.slice(i, i + LOOKUP_BATCH);
-      const { data } = await sb.from('clients').select('id, gstin').in('gstin', batch).eq('is_deleted', false);
-      (data ?? []).forEach((r: any) => { if (r.gstin) existingGstinToId.set(r.gstin, r.id); });
-    }
+    const known = await listKnownClients(input.rows);
+    const plan = planClientImport(input.rows, known, input.choices ?? {});
+    // Clients made by this import, so a later row can add its GSTIN to one.
+    const made = new Map<string, string>();
+    const canEdit = await hasCapability(me, 'clients.edit');
 
     // --- Group auto-create / lookup ---
     const groupNames = Array.from(new Set(input.rows.map((r) => r.group).filter(Boolean) as string[]));
@@ -150,12 +144,8 @@ export async function commitClientImportAction(input: {
       }
     }
 
-    // Track intra-file duplicates for clear messaging
-    const seenPans = new Set<string>();
-    const seenGstins = new Set<string>();
-
     let inserted = 0;
-    let updated = 0;
+    let gstinsAdded = 0;
     let skipped = 0;
     let failed = 0;
     const errors: ImportErrorEntry[] = [];
@@ -178,7 +168,7 @@ export async function commitClientImportAction(input: {
     function buildPayload(r: ParsedClientRow): ClientPayload {
       return {
         business_name: r.business_name,
-        pan: r.pan ?? null,
+        pan: panOf(r),
         gstin: r.gstin ?? null,
         category: r.category ?? null,
         industry: r.industry ?? null,
@@ -203,51 +193,32 @@ export async function commitClientImportAction(input: {
         continue;
       }
 
-      const dupPanId = r.pan ? existingPanToId.get(r.pan) : undefined;
-      const dupGstinId = r.gstin ? existingGstinToId.get(r.gstin) : undefined;
-      const existingId = dupPanId || dupGstinId;
-
-      if (existingId && updateExisting) {
-        const { error } = await sb.from('clients').update(buildPayload(r)).eq('id', existingId);
-        if (error) {
-          failed++;
-          errors.push({ row_index: r.row_index, business_name: r.business_name, error: error.message });
-        } else {
-          updated++;
+      const step = plan.get(r.row_index);
+      const problem = (error: string) => errors.push({ row_index: r.row_index, business_name: r.business_name, error });
+      if (step?.kind === 'skip' || step?.kind === 'ask') {
+        skipped++;
+        problem(step.kind === 'ask' ? `${step.reason}. Choose what to do with this row` : step.reason);
+        continue;
+      }
+      try {
+        if (step?.kind === 'add_gstin') {
+          if (!canEdit) throw new Error('You need permission to edit clients to add a GST registration');
+          const clientId = made.get(step.clientId) ?? step.clientId;
+          if (clientId.startsWith('row:')) throw new Error('The row this belongs to was not imported');
+          const now = (await listKnownClients([{ ...r, pan: undefined }], clientId))[0];
+          await addRegistration(clientId, r.gstin as string, now ? freeLabel(now, r.gstin as string) : null, me.id);
+          gstinsAdded++;
+          continue;
         }
-        continue;
-      }
-
-      if (r.pan && seenPans.has(r.pan)) {
-        skipped++;
-        errors.push({ row_index: r.row_index, business_name: r.business_name, error: `Duplicate PAN ${r.pan} in file` });
-        continue;
-      }
-      if (r.gstin && seenGstins.has(r.gstin)) {
-        skipped++;
-        errors.push({ row_index: r.row_index, business_name: r.business_name, error: `Duplicate GSTIN ${r.gstin} in file` });
-        continue;
-      }
-
-      if (r.pan && dupPanId) {
-        skipped++;
-        errors.push({ row_index: r.row_index, business_name: r.business_name, error: `PAN ${r.pan} already exists` });
-        continue;
-      }
-      if (r.gstin && dupGstinId) {
-        skipped++;
-        errors.push({ row_index: r.row_index, business_name: r.business_name, error: `GSTIN ${r.gstin} already exists` });
-        continue;
-      }
-
-      const { error } = await sb.from('clients').insert(buildPayload(r));
-      if (error) {
-        failed++;
-        errors.push({ row_index: r.row_index, business_name: r.business_name, error: error.message });
-      } else {
+        // Asked again here: the PAN may belong to a client this person cannot see, or one added since the preview.
+        const shared = await checkSharedPan(panOf(r), null, step?.kind === 'create' && step.sharesPan);
+        const { data, error } = await sb.from('clients').insert({ ...buildPayload(r), ...(shared && { shares_pan: true }) }).select('id').single();
+        if (error) throw clientWriteError(error);
+        made.set(rowClientId(r.row_index), data.id);
         inserted++;
-        if (r.pan) seenPans.add(r.pan);
-        if (r.gstin) seenGstins.add(r.gstin);
+      } catch (e: any) {
+        failed++;
+        problem(e?.message ?? 'Could not be imported');
       }
     }
 
@@ -257,7 +228,7 @@ export async function commitClientImportAction(input: {
         uploaded_by: me.id,
         source_filename: input.file_name,
         total_rows: input.rows.length,
-        successful_rows: inserted + updated,
+        successful_rows: inserted + gstinsAdded,
         skipped_rows: skipped,
         error_rows: failed,
         errors,
@@ -270,7 +241,7 @@ export async function commitClientImportAction(input: {
     revalidatePath('/admin/clients');
     revalidatePath('/team/clients');
     revalidatePath('/admin/clients/import');
-    return ok({ batch_id: batch.id, inserted, updated, skipped, failed, errors });
+    return ok({ batch_id: batch.id, inserted, gstins_added: gstinsAdded, skipped, failed, errors });
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
   }

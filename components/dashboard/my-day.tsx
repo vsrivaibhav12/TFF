@@ -14,8 +14,8 @@ import { displayTaskName, formatCurrencyINR } from '@/lib/utils';
 
 /** One list of what this person should act on today, each with its next step as a button. */
 export function MyDay({ day, base, canManageBills }: { day: Day; base: '/admin' | '/team'; canManageBills: boolean }) {
-  const { bills, tasks, approvals, toCheck, unheld } = day;
-  const total = day.billCount + day.taskCount + approvals + toCheck + unheld;
+  const { bills, tasks, approvals, toCheck, unheld, stages } = day;
+  const total = day.billCount + day.taskCount + approvals + toCheck + unheld + stages.reduce((n, s) => n + s.count, 0);
   return (
     <section aria-label="My day" className="tff-card">
       <div className="tff-card-head">
@@ -34,6 +34,11 @@ export function MyDay({ day, base, canManageBills }: { day: Day; base: '/admin' 
           {toCheck} finished {toCheck === 1 ? 'task' : 'tasks'} to check <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       )}
+      {stages.map((s) => (
+        <Link key={s.stageId} href={`${base}/trackers?service=${s.subServiceId}&period=all&view=mine&stage=${s.stageId}`} className="mb-1 flex items-center justify-between gap-3 rounded-xl tff-pill-accent px-3.5 py-2.5 text-sm font-medium">
+          {s.service}: {s.count} ready for you at {s.stage} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      ))}
       {tasks.length > 0 && (
         <Group title="Tasks" shown={tasks.length} count={day.taskCount} href={`${base}/tasks?assigned=${day.userId}`}>
           {tasks.map((t) => <TaskRow key={t.id} t={t} base={base} />)}

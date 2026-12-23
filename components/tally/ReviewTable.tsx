@@ -38,6 +38,21 @@ const EMPTY: Record<ReviewTab, string> = {
   in_sync: 'Nothing is in sync yet.',
 };
 
+/** A ledger with the PAN of a client becomes a client of its own only once it is confirmed to be another business. */
+function NewClientButton({ ledger, others, pending, create }: { ledger: { name: string }; others: string[]; pending: boolean; create: (separateBusiness: boolean) => void }) {
+  const [asking, setAsking] = React.useState(false);
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => (others.length > 0 ? setAsking(true) : create(false))}>New client</Button>
+      <ConfirmDialog
+        open={asking} onOpenChange={setAsking} title="Is this a separate business?" confirmText="Yes, separate business"
+        description={`${others.join(', ')} already ${others.length === 1 ? 'uses' : 'use'} this PAN. Create ${ledger.name} as its own client only if it is a different business. Income tax is filed once for a PAN, so link it to one of them.`}
+        onConfirm={() => { setAsking(false); create(true); }}
+      />
+    </>
+  );
+}
+
 function useRun() {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -97,9 +112,7 @@ function RowActions({ row }: { row: ReviewRow }) {
                   Link to {c.name.length > 22 ? `${c.name.slice(0, 22)}...` : c.name}
                 </Button>
               ))}
-              <Button size="sm" variant="outline" disabled={pending || row.clients.length > 0}
-                title={row.clients.length > 0 ? 'A client with this PAN already exists. Link the ledger to it instead.' : undefined}
-                onClick={() => run(() => createClientFromLedgerAction({ ledgerGuid: l.guid }), 'Client created')}>New client</Button>
+              <NewClientButton ledger={l} others={row.clients.map((c) => c.name)} pending={pending} create={(separateBusiness) => run(() => createClientFromLedgerAction({ ledgerGuid: l.guid, separateBusiness }), 'Client created')} />
               <Button size="sm" variant="ghost" disabled={pending}
                 onClick={() => run(() => ignoreLedgerAction({ ledgerGuid: l.guid, reason: 'Ignored during review' }), 'Ledger ignored')}>Ignore</Button>
             </div>

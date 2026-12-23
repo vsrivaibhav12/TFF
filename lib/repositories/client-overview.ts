@@ -6,7 +6,7 @@ import { fetchAll } from '@/lib/supabase/fetch-all';
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 
-export interface ClientOpenTask { id: string; title: string; status: string; due_date: string | null; is_stuck: boolean; period_key: string | null; sub_services: { name: string } | null; owner: string | null }
+export interface ClientOpenTask { id: string; title: string; status: string; due_date: string | null; is_stuck: boolean; period_key: string | null; sub_services: { name: string } | null; client_gst_registrations: { gstin: string; label: string | null } | null; owner: string | null }
 export interface ClientTaskEvent { id: string; taskId: string; taskName: string; action: string; field_name: string | null; old_value: string | null; new_value: string | null; at: string; who: string | null }
 export interface ClientBill { reference: string; status: string; billDate: string | null; dueDate: string | null; originalAmount: number; openAmount: number }
 export interface ClientWork { id: string; date: string; createdAt: string; minutes: number; note: string | null; who: string | null; taskName: string | null }
@@ -14,9 +14,9 @@ export interface ClientWork { id: string; date: string; createdAt: string; minut
 export async function listClientOpenTasks(clientId: string): Promise<ClientOpenTask[]> {
   const sb = createClient();
   const rows = await fetchAll<any>(() => sb.from('tasks')
-    .select('id, title, status, due_date, is_stuck, period_key, sub_services!tasks_sub_service_id_fkey(name), users_profile!tasks_assigned_to_fkey(full_name)')
+    .select('id, title, status, due_date, is_stuck, period_key, sub_services!tasks_sub_service_id_fkey(name), client_gst_registrations(gstin, label), users_profile!tasks_assigned_to_fkey(full_name)')
     .eq('client_id', clientId).eq('is_deleted', false).not('status', 'in', '(completed,cancelled)').order('due_date', { ascending: true, nullsFirst: false }));
-  return rows.map((r) => ({ id: r.id, title: r.title, status: r.status, due_date: r.due_date, is_stuck: !!r.is_stuck, period_key: r.period_key, sub_services: one(r.sub_services), owner: one<any>(r.users_profile)?.full_name ?? null }));
+  return rows.map((r) => ({ id: r.id, title: r.title, status: r.status, due_date: r.due_date, is_stuck: !!r.is_stuck, period_key: r.period_key, sub_services: one(r.sub_services), client_gst_registrations: one(r.client_gst_registrations), owner: one<any>(r.users_profile)?.full_name ?? null }));
 }
 
 export async function listClientTaskEvents(clientId: string, limit: number): Promise<ClientTaskEvent[]> {

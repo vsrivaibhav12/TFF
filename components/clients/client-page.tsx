@@ -16,6 +16,7 @@ import { hoursText, type TimelineItem, type TimelineKind } from '@/lib/services/
 import type { ClientOverview } from '@/lib/services/client-overview-service';
 import { displayTaskName, formatCurrencyINR, formatDateIST, formatTimeIST } from '@/lib/utils';
 import ClientProfileSection from './client-profile-section';
+import { GstRegistrationsCard, SamePanCard } from './gst-registrations-card';
 import ClientServiceManager from '@/app/admin/clients/[id]/service-manager';
 import ClientTeamManager from '@/app/admin/clients/[id]/team-manager';
 
@@ -101,6 +102,8 @@ export default function ClientPage({ data, isModal = false }: { data: ClientOver
   const details = (
     <>
       <ClientProfileSection client={c} groups={data.groups as any} owners={data.owners as any} canEdit={canEdit} canDelete={canDelete} />
+      <SamePanCard others={data.samePan} services={data.clientSubServices as any} base={basePath} />
+      <GstRegistrationsCard client={c as any} registrations={data.registrations} services={data.clientSubServices as any} notNeeded={data.notNeeded} canEdit={canEdit} isAdmin={isAdmin} />
       <section className="tff-card p-4">
         <h2 className="tff-section-title mb-3">Services</h2>
         {isAdmin && !isModal ? (
@@ -133,6 +136,7 @@ export default function ClientPage({ data, isModal = false }: { data: ClientOver
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {c.pan && <Pill icon={false} className="tabular-nums">PAN {c.pan}</Pill>}
             {c.gstin && <Pill icon={false} className="tabular-nums">GSTIN {c.gstin}</Pill>}
+            {data.registrations.some((r) => r.is_active) && <Pill icon={false}>{data.registrations.filter((r) => r.is_active).length + (c.main_gst_closed ? 0 : 1)} GST registrations</Pill>}
             {group && <Pill tone="accent" icon={Users}>{group}</Pill>}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-500">

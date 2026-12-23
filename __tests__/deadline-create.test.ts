@@ -88,7 +88,7 @@ describe('createDeadlineTasks', () => {
     });
     const r = await createDeadlineTasks(d, input([{ client_id: 'a', assigned_to: 'u1' }]));
     assert.ok(r.ok);
-    if (r.ok) assert.deepEqual(r.result.failed, [{ client_id: 'a', client_name: 'Client a', reason: 'boom' }]);
+    if (r.ok) assert.deepEqual(r.result.failed, [{ key: 'a', client_id: 'a', client_name: 'Client a', reason: 'boom' }]);
   });
 
   test('an explicit due date wins; with none anywhere it is an error', async () => {

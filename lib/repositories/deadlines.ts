@@ -3,19 +3,22 @@ import { fetchAll, chunkArray } from '@/lib/supabase/fetch-all';
 import type { CalendarRule, ClientProfile } from '@/lib/services/compliance-calendar-engine';
 import type { DeadlineSubService } from '@/lib/services/deadline-due-date';
 import type { PlanClientInput } from '@/lib/services/deadline-plan';
+import { notNeededReasons } from '@/lib/repositories/trackers';
+import { filingRows, nameWithRegistration, rowKey, taskKeyer } from '@/lib/services/gst-registrations';
+import { listOpenRegistrations } from '@/lib/repositories/gst-registrations';
 import type { CreateRowsArgs, CreateRowsResult } from '@/lib/services/deadline-create';
 
-export type SchedulableSubService = DeadlineSubService & {
-  period_type: string | null;
+export type DeadlineService = DeadlineSubService & { period_type: string | null; per_gst_registration?: boolean };
+export type SchedulableSubService = DeadlineService & {
   service_name: string | null;
 };
 
-const SUB_COLUMNS = 'id, code, name, frequency, period_type, due_day_of_month, due_day_of_quarter, due_month';
+const SUB_COLUMNS = 'id, code, name, frequency, period_type, due_day_of_month, due_day_of_quarter, due_month, per_gst_registration';
 
-export async function getSubServiceForDeadline(sb: SupabaseClient, id: string): Promise<(DeadlineSubService & { period_type: string | null }) | null> {
+export async function getSubServiceForDeadline(sb: SupabaseClient, id: string): Promise<DeadlineService | null> {
   const { data, error } = await sb.from('sub_services').select(SUB_COLUMNS).eq('id', id).eq('is_deleted', false).maybeSingle();
   if (error) throw error;
-  return (data as (DeadlineSubService & { period_type: string | null }) | null) ?? null;
+  return (data as DeadlineService | null) ?? null;
 }
 
 /** Active sub-services that have a period, for the deadline picker. */
@@ -59,6 +62,10 @@ export async function getDeadlineOverride(sb: SupabaseClient, subServiceId: stri
 
 type RpcClientRow = {
   client_id: string;
+  registration_id: string | null;
+  registration_gstin: string | null;
+  registration_label: string | null;
+  per_registration: boolean;
   business_name: string;
   group_name: string | null;
   default_assignee_id: string | null;
@@ -69,48 +76,63 @@ type RpcClientRow = {
 
 /** For people using the app: the database function checks the caller and returns the linked clients. */
 export async function listDeadlineClientsRpc(sb: SupabaseClient, subServiceId: string, periodKey: string): Promise<PlanClientInput[]> {
-  const { data, error } = await sb.rpc('list_deadline_clients', { p_sub_service_id: subServiceId, p_period_key: periodKey });
+  const [{ data, error }, notNeeded] = await Promise.all([sb.rpc('list_deadline_clients', { p_sub_service_id: subServiceId, p_period_key: periodKey }), notNeededReasons(sb, subServiceId)]);
   if (error) throw error;
   return ((data ?? []) as unknown as RpcClientRow[]).map((r) => ({
     client_id: r.client_id,
-    business_name: r.business_name,
+    registration_id: r.registration_id,
+    gstin: r.registration_gstin,
+    per_registration: r.per_registration,
+    business_name: nameWithRegistration(r.business_name, r.registration_gstin, r.registration_label),
     group_name: r.group_name,
     default_assignee_id: r.default_assignee_id,
     gst_filing_frequency: r.gst_filing_frequency,
     profile: r.profile,
     existing_task_id: r.existing_task_id,
+    not_needed_reason: notNeeded.get(rowKey(r.client_id, r.registration_id)) ?? null,
   }));
 }
 
 /** For the scheduled job (service role, no signed-in user): the same data by direct queries. */
 export async function listDeadlineClientsDirect(sb: SupabaseClient, subServiceId: string, periodKey: string): Promise<PlanClientInput[]> {
-  type LinkedClient = { id: string; business_name: string; is_deleted: boolean | null; client_groups: { name: string } | { name: string }[] | null; client_compliance_profiles: any };
-  const [links, tasks] = await Promise.all([
+  type LinkedClient = { id: string; business_name: string; gstin: string | null; main_gst_closed: boolean; is_deleted: boolean | null; client_groups: { name: string } | { name: string }[] | null; client_compliance_profiles: any };
+  const [links, tasks, notNeeded, sub] = await Promise.all([
     fetchAll<{ client_id: string; default_assignee_id: string | null; clients: LinkedClient | null }>(() =>
-      sb.from('client_sub_services').select('client_id, default_assignee_id, clients(id, business_name, is_deleted, client_groups(name), client_compliance_profiles(*))').eq('sub_service_id', subServiceId).neq('is_active', false),
+      sb.from('client_sub_services').select('client_id, default_assignee_id, clients(id, business_name, gstin, main_gst_closed, is_deleted, client_groups(name), client_compliance_profiles(*))').eq('sub_service_id', subServiceId).neq('is_active', false),
     ),
-    fetchAll<{ id: string; client_id: string }>(() =>
-      sb.from('tasks').select('id, client_id').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false),
+    fetchAll<{ id: string; client_id: string; gst_registration_id: string | null }>(() =>
+      sb.from('tasks').select('id, client_id, gst_registration_id').eq('sub_service_id', subServiceId).eq('period_key', periodKey).eq('is_deleted', false),
     ),
+    notNeededReasons(sb, subServiceId),
+    getSubServiceForDeadline(sb, subServiceId),
   ]);
+  const each = !!sub?.per_gst_registration;
+  const further = each ? await listOpenRegistrations(sb) : new Map();
   const clients = links.map((l) => l.clients).filter((c): c is LinkedClient => !!c && c.is_deleted === false);
-  const existing = new Map(tasks.map((t) => [t.client_id, t.id]));
+  const keyOf = taskKeyer([{ per_registration: each }]);
+  const existing = new Map(tasks.map((t) => [keyOf(t), t.id]));
 
   const defaults = new Map(links.map((l) => [l.client_id, l.default_assignee_id]));
   return clients
-    .map((c) => {
+    .flatMap((c) => {
+      const others = further.get(c.id) ?? [];
+      const rows = filingRows(c, others);
       const found = c.client_compliance_profiles;
       const p = ((Array.isArray(found) ? found[0] : found) ?? null) as (ClientProfile & { gst_filing_frequency?: string | null }) | null;
       const group = Array.isArray(c.client_groups) ? c.client_groups[0] : c.client_groups;
-      return {
+      return rows.map((g) => ({
         client_id: c.id,
-        business_name: c.business_name,
+        registration_id: g.registration_id,
+        gstin: g.gstin,
+        per_registration: each,
+        business_name: g.name,
         group_name: group?.name ?? null,
         default_assignee_id: defaults.get(c.id) ?? null,
         gst_filing_frequency: p?.gst_filing_frequency ?? null,
         profile: p,
-        existing_task_id: existing.get(c.id) ?? null,
-      };
+        existing_task_id: existing.get(rowKey(c.id, g.registration_id)) ?? null,
+        not_needed_reason: notNeeded.get(rowKey(c.id, g.registration_id)) ?? null,
+      }));
     })
     .sort((a, b) => a.business_name.localeCompare(b.business_name));
 }

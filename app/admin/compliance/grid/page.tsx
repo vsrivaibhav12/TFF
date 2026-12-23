@@ -6,6 +6,7 @@ import { listFilingTasks, listLinkedComplianceClients } from '@/lib/repositories
 import { getRulesForSubService, getSubServiceForDeadline, listDeadlineClientsDirect } from '@/lib/repositories/deadlines';
 import { buildDeadlinePlan } from '@/lib/services/deadline-plan';
 import { buildGrid, columnProgress, gridColumns, GRID_LABEL, needsAction, taskPeriodKey, trackingStart, type GridCell, type GridStatus } from '@/lib/services/period-grid';
+import { clientOfKey, rowKey, taskKeyer } from '@/lib/services/gst-registrations';
 import { fyLabel, fyStartYear, parsePeriodKey, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
 import { ComplianceTabs } from '@/components/compliance/compliance-tabs';
 import { DockLink } from '@/components/shell/dock-link';
@@ -53,10 +54,12 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
 
   // The filings with clients, most clients first.
   const filings = new Map<string, { id: string; name: string; periodType: string | null; clients: number }>();
+  const counted = new Set<string>();
   for (const l of await listLinkedComplianceClients()) {
     if (!l.period_type || l.period_type === 'none') continue;
     const f = filings.get(l.sub_service_id) ?? { id: l.sub_service_id, name: l.sub_service_name, periodType: l.period_type, clients: 0 };
-    f.clients += 1;
+    if (!counted.has(`${f.id}|${l.client_id}`)) f.clients += 1;
+    counted.add(`${f.id}|${l.client_id}`);
     filings.set(f.id, f);
   }
   const list = [...filings.values()].sort((a, b) => b.clients - a.clients || a.name.localeCompare(b.name));
@@ -89,6 +92,8 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
     listDeadlineClientsDirect(sb, sub.id, columns[0].key), getRulesForSubService(sb, sub.id), listFilingTasks(sub.id),
   ]);
   const filers = new Map(clients.map((c) => [c.client_id, resolveTaskPeriodType(declared, c.gst_filing_frequency)]));
+  // A service filed for each GST registration has a row for each, so rows go by filing row and not by client.
+  const keyOf = taskKeyer(clients);
   let guessed = 0;
   const tasks = allTasks.flatMap((t) => {
     // A task with no usable period belongs to the view its client files under, not to both.
@@ -97,18 +102,18 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
     const p = taskPeriodKey(type, t.periodKey, t.dueDate);
     if (!p) return [];
     if (p.guessed && columns.some((c) => c.key === p.key)) guessed += 1;
-    return [{ ...t, periodKey: p.key }];
+    return [{ ...t, clientId: keyOf({ client_id: t.clientId, gst_registration_id: t.registrationId }), periodKey: p.key }];
   });
   // The same test the create screen uses, so a plus here is always a task that can be created there.
   const needed = new Set<string>();
   for (const col of columns) {
     const planned = buildDeadlinePlan({ subService: sub, periodKey: col.key, rules, clients: clients.map((c) => ({ ...c, existing_task_id: null })) });
-    if (planned.ok) for (const c of planned.plan.clients) if (c.status === 'ready') needed.add(`${c.client_id}|${col.key}`);
+    if (planned.ok) for (const c of planned.plan.clients) if (c.status === 'ready') needed.add(`${rowKey(c.client_id, c.registration_id)}|${col.key}`);
   }
   const withTask = new Set(tasks.filter((t) => columns.some((c) => c.key === t.periodKey)).map((t) => t.clientId));
   const rows = buildGrid({
     columns, tasks, todayIso: today,
-    clients: clients.map((c) => ({ id: c.client_id, name: c.business_name, group: c.group_name })).filter((c) => withTask.has(c.id) || columns.some((col) => needed.has(`${c.id}|${col.key}`))),
+    clients: clients.map((c) => ({ id: rowKey(c.client_id, c.registration_id), name: c.business_name, group: c.group_name })).filter((c) => withTask.has(c.id) || columns.some((col) => needed.has(`${c.id}|${col.key}`))),
     needs: (id, key) => needed.has(`${id}|${key}`),
     firstKey: trackingStart(tasks),
   });
@@ -188,7 +193,7 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
                 {shown.map((r) => (
                   <tr key={r.clientId} className="tff-row group">
                     <th scope="row" className="sticky left-0 z-10 max-w-[16rem] bg-white px-4 py-1.5 text-left font-normal group-hover:bg-[#F8FBFB]">
-                      <DockLink item={{ type: 'client', id: r.clientId }} href={`/admin/clients/${r.clientId}`} className="block truncate text-[13px] font-medium text-slate-900 hover:text-teal-700">{r.name}</DockLink>
+                      <DockLink item={{ type: 'client', id: clientOfKey(r.clientId) }} href={`/admin/clients/${clientOfKey(r.clientId)}`} className="block truncate text-[13px] font-medium text-slate-900 hover:text-teal-700">{r.name}</DockLink>
                       {r.group && <span className="block truncate text-xs text-slate-500">{r.group}</span>}
                     </th>
                     {r.cells.map((cell, i) => (
@@ -211,7 +216,7 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
             })}
           </ul>
           <span className="flex items-center gap-3 tabular-nums">
-            {filtered.length.toLocaleString('en-IN')} {filtered.length === 1 ? 'client' : 'clients'}
+            {filtered.length.toLocaleString('en-IN')} {filtered.some((r) => r.clientId.includes(':')) ? 'rows' : filtered.length === 1 ? 'client' : 'clients'}
             {pages > 1 && <>
               {page > 1 && <Link href={href({ page: String(page - 1) })} className="font-medium text-teal-700 hover:underline">Previous</Link>}
               <span>Page {page} of {pages}</span>

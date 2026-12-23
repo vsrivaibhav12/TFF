@@ -15,11 +15,12 @@ import { diffFields } from '@/lib/services/field-diff';
 import { taskToEditValues } from '@/lib/services/task-edit-values';
 import { PeriodPicker } from '@/components/ui/period-picker';
 import { defaultPeriodKey, resolveTaskPeriodType, subServicePeriodType } from '@/lib/periods';
+import { RegistrationSelect } from '@/components/tasks/registration-select';
 import { todayIST } from '@/lib/utils';
 import type { TaskDetailCtx } from './use-task-detail';
 
 const LIMITED_KEYS = [
-  'sub_service_id', 'task_template_id', 'period_key',
+  'sub_service_id', 'gst_registration_id', 'task_template_id', 'period_key',
   'is_billable', 'bill_reference', 'bill_amount', 'arn_reference', 'is_arn_client_visible', 'description',
 ] as const;
 const FULL_KEYS = [...LIMITED_KEYS, 'priority', 'due_date'] as const;
@@ -35,7 +36,7 @@ function sameIds(a: string[], b: string[]): boolean {
 
 /** One form for every editable field of a task, with a single Save. */
 export function TaskEditForm({ ctx }: { ctx: TaskDetailCtx }) {
-  const { task, team, subServices, taskTemplates, editMode, canAssign, clientGstFrequency, saveField, setEditing, onRefresh } = ctx;
+  const { task, team, subServices, taskTemplates, editMode, canAssign, clientGstFrequency, registrations = [], saveField, setEditing, onRefresh } = ctx;
   const limited = editMode === 'limited';
 
   // Everything is compared against what the task looked like when the form opened, so a refresh of the
@@ -45,6 +46,7 @@ export function TaskEditForm({ ctx }: { ctx: TaskDetailCtx }) {
   const [originalReviewers] = useState<string[]>(() => task.reviewers?.map((r) => r.id) ?? (task.reviewer_id ? [task.reviewer_id] : []));
 
   const [subServiceId, setSubServiceId] = useState(task.sub_service_id ?? '');
+  const [registrationId, setRegistrationId] = useState<string | null>(task.gst_registration_id ?? null);
   const [templateId, setTemplateId] = useState(task.task_template_id ?? '');
   const [periodKey, setPeriodKey] = useState(snapshot.period_key ?? '');
   const [dueDate, setDueDate] = useState(task.due_date ? task.due_date.slice(0, 10) : '');
@@ -64,6 +66,7 @@ export function TaskEditForm({ ctx }: { ctx: TaskDetailCtx }) {
     return s ? resolveTaskPeriodType(subServicePeriodType(s), clientGstFrequency ?? null) : 'none';
   };
   const periodType = typeFor(subServiceId);
+  const perRegistration = !!subServices.find((x) => x.sub_service_id === subServiceId)?.per_gst_registration;
 
   function chooseService(next: string) {
     const nextType = typeFor(next);
@@ -83,6 +86,7 @@ export function TaskEditForm({ ctx }: { ctx: TaskDetailCtx }) {
     const before: Record<string, unknown> = snapshot;
     const after: Record<string, unknown> = {
       sub_service_id: subServiceId || null,
+      gst_registration_id: perRegistration ? registrationId : null,
       task_template_id: templateId || null,
       period_key: periodKey || null,
       is_billable: billable,
@@ -165,6 +169,13 @@ export function TaskEditForm({ ctx }: { ctx: TaskDetailCtx }) {
             <p className="text-xs text-slate-500">No templates for this service.</p>
           )}
         </div>
+
+        {perRegistration && registrations.length > 0 && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs text-slate-500">GST registration</Label>
+            <RegistrationSelect choices={registrations} value={registrationId} onChange={setRegistrationId} className="h-9 text-sm" />
+          </div>
+        )}
 
         <div className="space-y-1.5 sm:col-span-2">
           <Label className="text-xs text-slate-500">Period</Label>

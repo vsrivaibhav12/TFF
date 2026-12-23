@@ -167,12 +167,12 @@ export async function setExpectedCompany(name: string): Promise<void> {
 export async function listClientsForReview(): Promise<ClientRow[]> {
   const sb = createClient();
   const clients = await fetchAll<any>(() => sb.from('clients')
-    .select('id, business_name, pan, group_id, tally_not_billed_reason, is_deleted, client_groups!clients_group_id_fkey(name)'));
+    .select('id, business_name, pan, group_id, tally_not_billed_reason, is_deleted, shares_pan, client_groups!clients_group_id_fkey(name)'));
   // One grouped count in the database (includes tasks whose is_deleted is null), not every task row.
   const taskCounts = await fetchAll<any>(() => sb.rpc('tally_client_task_counts'), 50000, 1000, 'client_id');
   const counts = new Map<string, number>(taskCounts.map((t) => [t.client_id as string, Number(t.task_count)]));
   return clients.map((c) => ({
-    id: c.id, name: c.business_name, pan: c.pan, groupId: c.group_id,
+    id: c.id, name: c.business_name, pan: c.pan, sharesPan: !!c.shares_pan, groupId: c.group_id,
     groupName: c.client_groups?.name ?? null, notBilledReason: c.tally_not_billed_reason ?? null,
     taskCount: counts.get(c.id) ?? 0, isDeleted: !!c.is_deleted,
   }));
@@ -226,10 +226,10 @@ export async function findActiveClientIdByPan(pan: string): Promise<string | nul
   return data && data[0] ? (data[0].id as string) : null;
 }
 
-export async function createClientFromLedger(input: { name: string; pan: string | null; groupId: string | null }): Promise<string> {
+export async function createClientFromLedger(input: { name: string; pan: string | null; groupId: string | null; sharesPan: boolean }): Promise<string> {
   const sb = createClient();
   const { data, error } = await sb.from('clients')
-    .insert({ business_name: input.name, pan: input.pan, group_id: input.groupId }).select('id');
+    .insert({ business_name: input.name, pan: input.pan, group_id: input.groupId, ...(input.sharesPan && { shares_pan: true }) }).select('id');
   if (error) throw error;
   mustChange(data, 'create client');
   return data![0].id as string;

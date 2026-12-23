@@ -1,5 +1,5 @@
 import { requireRole } from '@/lib/auth/require-role';
-import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
+import { hasCapability, requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import Link from 'next/link';
 import { listCredentials } from '@/lib/repositories/credentials';
 import { listAccessibleClients } from '@/lib/repositories/clients';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import CredentialDialog from '@/components/credentials/credential-dialog';
 import CredentialReveal from '@/components/credentials/credential-reveal';
 import { formatDateIST } from '@/lib/utils';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Upload } from 'lucide-react';
 import EmptyState from '@/components/sophistication/empty-state';
 import FilterBar from '@/components/sophistication/filter-bar';
 
@@ -25,14 +25,14 @@ export default async function CredentialsPage({ searchParams: searchParamsPromis
   const searchParams = await searchParamsPromise;
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'credentials.view');
-  const [items, clients] = await Promise.all([listCredentials(), listAccessibleClients()]);
+  const [items, clients, canManage] = await Promise.all([listCredentials(), listAccessibleClients(), hasCapability(me, 'credentials.manage')]);
 
   let filteredItems = items;
   if (searchParams.query) {
     const q = searchParams.query.toLowerCase();
     filteredItems = items.filter((c: any) =>
       c.portal_name.toLowerCase().includes(q) ||
-      c.username.toLowerCase().includes(q) ||
+      (c.username ?? '').toLowerCase().includes(q) ||
       (c.clients?.business_name ?? '').toLowerCase().includes(q)
     );
   }
@@ -53,6 +53,7 @@ export default async function CredentialsPage({ searchParams: searchParamsPromis
         actions={
           <>
             <ExportButton data={exportData} filename="credentials-export" format="csv" />
+            {canManage && <Button variant="outline" asChild><Link href={`/${me.role}/credentials/import`}><Upload className="h-4 w-4" /> Import</Link></Button>}
             <CredentialDialog clients={clients as any}><Button data-testid="cred-new">New credential</Button></CredentialDialog>
           </>
         }

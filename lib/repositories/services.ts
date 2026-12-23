@@ -27,7 +27,7 @@ export async function listSubServices(serviceId?: string) {
   const sb = createClient();
   let q = sb
     .from('sub_services')
-    .select('id, code, name, frequency, period_type, due_day_of_month, is_billable, is_recurring, requires_client_input, is_compliance, is_active, service_id, services(code, name)')
+    .select('id, code, name, frequency, period_type, due_day_of_month, is_billable, is_recurring, requires_client_input, is_compliance, per_gst_registration, is_active, service_id, services(code, name)')
     .eq('is_deleted', false)
     .eq('is_active', true)
     .order('code');
@@ -35,6 +35,13 @@ export async function listSubServices(serviceId?: string) {
   const { data, error } = await q;
   if (error) throw error;
   return data ?? [];
+}
+
+/** Services filed separately for each GST registration. */
+export async function listPerRegistrationServiceIds(): Promise<string[]> {
+  const { data, error } = await createClient().from('sub_services').select('id').eq('per_gst_registration', true).eq('is_deleted', false).limit(500);
+  if (error) throw error;
+  return (data ?? []).map((r) => r.id as string);
 }
 
 export async function listClientServices(clientId: string) {
@@ -53,7 +60,7 @@ export async function listClientSubServices(clientId: string) {
   const sb = createClient();
   const { data, error } = await sb
     .from('client_sub_services')
-    .select('id, sub_service_id, is_active, default_assignee_id, sub_services(id, code, name, frequency, service_id, services(code, name))')
+    .select('id, sub_service_id, is_active, default_assignee_id, sub_services(id, code, name, frequency, is_compliance, per_gst_registration, service_id, services(code, name))')
     .eq('client_id', clientId)
     .eq('is_active', true)
     .eq('sub_services.is_deleted', false);

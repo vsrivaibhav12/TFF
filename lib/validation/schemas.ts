@@ -36,6 +36,7 @@ export const stuckReasonEnum = z.enum([
 export const createTaskSchema = z.object({
   client_id: z.guid(),
   sub_service_id: z.guid().optional().nullable(),
+  gst_registration_id: z.guid().optional().nullable(),
   task_template_id: z.guid().optional().nullable(),
   title: z.string().min(2).max(200),
   description: z.string().max(2000).optional().nullable(),

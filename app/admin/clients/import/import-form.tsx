@@ -1,5 +1,5 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChevronLeft, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, ClipboardList } from 'lucide-react';
 import { toast } from 'sonner';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { planClientImport, type RowChoice, type RowPlan } from '@/lib/services/client-import-plan';
 import { useOpenedFile } from '@/lib/pwa/opened-file';
 import {
   previewClientImportAction,
@@ -24,6 +26,11 @@ export default function ClientImportPage() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [pending, startTransition] = useTransition();
+  const [choices, setChoices] = useState<Record<number, RowChoice>>({});
+  // Worked out again as names are typed and choices made; saving works it out once more against the database.
+  const plan = useMemo(() => (preview ? planClientImport(preview.rows, preview.known, choices) : new Map<number, RowPlan>()), [preview, choices]);
+  const count = (kind: RowPlan['kind']) => [...plan.values()].filter((p) => p.kind === kind).length;
+  const willImport = count('create') + count('add_gstin');
 
   // A file opened from Windows or dropped on the portal goes straight to the preview.
   useOpenedFile('clients', (file) => {
@@ -43,6 +50,7 @@ export default function ClientImportPage() {
       const r = await previewClientImportAction(fd);
       if (!r.success) { toast.error(r.error); return; }
       setPreview(r.data);
+      setChoices({});
       toast.success(`Parsed ${r.data.summary.total} row${r.data.summary.total === 1 ? '' : 's'}`);
     });
   }
@@ -53,6 +61,7 @@ export default function ClientImportPage() {
       const r = await previewGstnPasteAction({ text: pasteText });
       if (!r.success) { toast.error(r.error); return; }
       setPreview(r.data);
+      setChoices({});
       toast.success(`Parsed ${r.data.summary.total} GSTIN${r.data.summary.total === 1 ? '' : 's'}`);
     });
   }
@@ -85,16 +94,16 @@ export default function ClientImportPage() {
 
   function commit() {
     if (!preview) return;
-    const ready = preview.rows.filter((r) => r.errors.length === 0);
-    if (ready.length === 0) { toast.error('No valid rows to import'); return; }
+    if (willImport === 0) { toast.error('No rows to import'); return; }
     startTransition(async () => {
       const r = await commitClientImportAction({
         file_name: preview.fileName,
         rows: preview.rows,
+        choices,
       });
       if (!r.success) { toast.error(r.error); return; }
       toast.success(
-        `Imported ${(r as any).data.inserted} client${(r as any).data.inserted === 1 ? '' : 's'} · skipped ${(r as any).data.skipped} · failed ${(r as any).data.failed}`,
+        `${r.data.inserted} added${r.data.gstins_added > 0 ? ` · ${r.data.gstins_added} more GST registrations` : ''} · ${r.data.skipped} skipped · ${r.data.failed} failed`,
       );
       setPreview(null);
       setPasteText('');
@@ -212,8 +221,9 @@ export default function ClientImportPage() {
               <div className="flex items-center gap-3">
                 <h3 className="font-semibold">{preview.fileName}</h3>
                 <Badge variant="success" className="gap-1">
-                  <CheckCircle2 className="h-3 w-3" /> {preview.summary.ready} ready
+                  <CheckCircle2 className="h-3 w-3" /> {willImport} ready
                 </Badge>
+                {count('ask') > 0 && <Badge variant="warning" className="gap-1"><AlertTriangle className="h-3 w-3" /> {count('ask')} to decide</Badge>}
                 {preview.summary.error > 0 && (
                   <Badge variant="warning" className="gap-1">
                     <AlertTriangle className="h-3 w-3" /> {preview.summary.error} with errors
@@ -225,11 +235,12 @@ export default function ClientImportPage() {
                 <Button variant="ghost" size="sm" onClick={() => setPreview(null)} disabled={pending}>
                   Cancel
                 </Button>
-                <Button onClick={commit} disabled={pending || preview.summary.ready === 0} data-testid="import-commit-btn">
-                  {pending ? 'Importing…' : `Import ${preview.summary.ready} client${preview.summary.ready === 1 ? '' : 's'}`}
+                <Button onClick={commit} disabled={pending || willImport === 0} data-testid="import-commit-btn">
+                  {pending ? 'Importing…' : `Import ${willImport} row${willImport === 1 ? '' : 's'}`}
                 </Button>
               </div>
             </div>
+            {count('ask') > 0 && <p className="text-xs text-slate-500 mt-3">Some rows have the PAN of another client. Say for each whether it is another GST registration of that client or a separate business. Rows left undecided are skipped.</p>}
             {isPasteMode && (
               <p className="text-xs text-slate-500 mt-3">
                 Tip: fill in <strong>Business name</strong> for each row — it&apos;s required.
@@ -304,7 +315,7 @@ export default function ClientImportPage() {
                           {hasErr ? (
                             <span className="text-xs text-amber-700">{r.errors.join('; ')}</span>
                           ) : (
-                            <Badge variant="success" className="text-xs">ready</Badge>
+                            <RowOutcome plan={plan.get(r.row_index)} choice={choices[r.row_index]} onChoose={(c) => setChoices((p) => ({ ...p, [r.row_index]: c }))} />
                           )}
                         </TableCell>
                       </TableRow>
@@ -318,4 +329,30 @@ export default function ClientImportPage() {
       )}
     </div>
   );
+}
+
+/** What will happen to a row, with the question when its PAN belongs to a client of another name. */
+function RowOutcome({ plan, choice, onChoose }: { plan: RowPlan | undefined; choice: RowChoice | undefined; onChoose: (c: RowChoice) => void }) {
+  // The options are kept once a choice is made, so it can be changed.
+  const [asked, setAsked] = useState<Extract<RowPlan, { kind: 'ask' }> | null>(null);
+  const ask = plan?.kind === 'ask' ? plan : choice ? asked : null;
+  if (plan?.kind === 'ask' && plan.reason !== asked?.reason) setAsked(plan);
+  if (ask) {
+    return (
+      <div className="w-56 space-y-1">
+        <p className="text-xs text-amber-700">{ask.reason}</p>
+        <Select value={choice ?? ''} onValueChange={onChoose}>
+          <SelectTrigger className="h-8 text-xs" aria-label="What to do with this row"><SelectValue placeholder="Decide" /></SelectTrigger>
+          <SelectContent>
+            {ask.options.map((o) => <SelectItem key={o.id} value={o.id}>Add this GSTIN to {o.name}</SelectItem>)}
+            <SelectItem value="separate">Separate business, new client</SelectItem>
+            <SelectItem value="skip">Skip</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
+  if (plan?.kind === 'add_gstin') return <span className="text-xs text-slate-600">Adds this GSTIN to {plan.clientName}</span>;
+  if (plan?.kind === 'skip') return <span className="text-xs text-slate-500">Skipped. {plan.reason}</span>;
+  return <Badge variant="success" className="text-xs">ready</Badge>;
 }

@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { createClient, updateClient, softDeleteClient } from '@/lib/actions/clients';
 import { Loader2, ChevronDown } from 'lucide-react';
 import { deriveStateFromGstin } from '@/lib/utils';
+import { saveAskingAboutPan } from '@/components/clients/shared-pan';
 import { useConfirm } from '@/components/ui/use-confirm';
 
 interface ClientFormProps {
@@ -58,10 +59,9 @@ export default function ClientForm({ groups, owners, initial, readOnly = false, 
     if (!payload.group_id) payload.group_id = null;
     if (!payload.primary_owner_id) payload.primary_owner_id = null;
     if (!payload.category) payload.category = null;
-    const result = isEdit
-      ? await updateClient({ id: initial.id, ...payload })
-      : await createClient(payload);
+    const result = await saveAskingAboutPan<any>((separate_business) => (isEdit ? updateClient({ id: initial.id, ...payload, separate_business }) : createClient({ ...payload, separate_business })), confirm);
     setLoading(false);
+    if (!result) return;
     if (!result.success) {
       toast.error(result.error);
       return;

@@ -70,7 +70,7 @@ export async function unlinkLedgerAction(input: unknown): Promise<ActionResult<v
 
 export async function createClientFromLedgerAction(input: unknown): Promise<ActionResult<string>> {
   const me = await requireRole(['admin']);
-  return guarded(() => tallySync.createClientFromLedger(me, parse(z.object({ ledgerGuid: guid }), input)), withClients);
+  return guarded(() => tallySync.createClientFromLedger(me, parse(z.object({ ledgerGuid: guid, separateBusiness: z.boolean().optional() }), input)), withClients);
 }
 
 export async function archiveClientsAction(input: unknown): Promise<ActionResult<void>> {

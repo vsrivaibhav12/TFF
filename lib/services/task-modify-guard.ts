@@ -17,6 +17,7 @@ export const CLOSED_TASK_EDITABLE_FIELDS: readonly string[] = [
   'period_key',
   'period_type',
   'sub_service_id',
+  'gst_registration_id',
   'task_template_id',
   'is_billable',
   'bill_reference',
@@ -25,6 +26,7 @@ export const CLOSED_TASK_EDITABLE_FIELDS: readonly string[] = [
   'is_arn_client_visible',
   'labels',
   'custom_fields',
+  'tracker_values',
 ];
 
 export type EditCheck =

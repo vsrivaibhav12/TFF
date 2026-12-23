@@ -29,6 +29,7 @@ import {
   CalendarOff,
   Timer,
   Crown,
+  Table2,
 } from 'lucide-react';
 
 export const ICONS: Record<string, LucideIcon> = {
@@ -62,6 +63,7 @@ export const ICONS: Record<string, LucideIcon> = {
   'calendar-off': CalendarOff,
   timer: Timer,
   crown: Crown,
+  table: Table2,
 };
 
 export type NavIconName = keyof typeof ICONS;

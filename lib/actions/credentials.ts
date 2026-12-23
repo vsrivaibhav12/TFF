@@ -42,6 +42,7 @@ export async function upsertCredentialAction(input: CredentialInput): Promise<Ac
       if (error) return fail(error.message, 'DB');
       await writeAudit({ action: 'credential.update', entity_type: 'credential', entity_id: id, performed_by: me.id, details: { client_id: rest.client_id, portal_name: rest.portal_name } });
       revalidatePath('/admin/credentials');
+      revalidatePath('/team/credentials');
       return ok({ id });
     }
     // Insert path: client_id must be included.
@@ -50,6 +51,7 @@ export async function upsertCredentialAction(input: CredentialInput): Promise<Ac
     if (error) return fail(error.message, 'DB');
     await writeAudit({ action: 'credential.create', entity_type: 'credential', entity_id: data.id, performed_by: me.id, details: { client_id: rest.client_id, portal_name: rest.portal_name } });
     revalidatePath('/admin/credentials');
+    revalidatePath('/team/credentials');
     return ok({ id: data.id });
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');
@@ -65,6 +67,7 @@ export async function deleteCredentialAction(id: string): Promise<ActionResult<v
     if (error) return fail(error.message, 'DB');
     await writeAudit({ action: 'credential.delete', entity_type: 'credential', entity_id: id, performed_by: me.id });
     revalidatePath('/admin/credentials');
+    revalidatePath('/team/credentials');
     return ok(undefined);
   } catch (e: any) {
     return fail(e?.message ?? 'unknown', e?.code ?? 'UNKNOWN');

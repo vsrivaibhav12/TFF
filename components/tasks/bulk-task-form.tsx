@@ -5,7 +5,9 @@ import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
 import { buildTaskTitle, todayIST } from '@/lib/utils';
 import { PeriodPicker } from '@/components/ui/period-picker';
 import { usePreviousAssignees } from '@/lib/hooks/use-previous-assignees';
-import { suggestAssignee } from '@/lib/services/previous-assignee';
+import { filingRowsAction } from '@/lib/actions/gst-registrations';
+import { clientOfKey, registrationOfKey, rowKey, type FilingRow } from '@/lib/services/gst-registrations';
+import { previousFor, suggestAssignee } from '@/lib/services/previous-assignee';
 import { defaultPeriodKey, resolveTaskPeriodType, type SubServicePeriodType } from '@/lib/periods';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -115,14 +117,20 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
   function set<K extends keyof typeof f>(k: K, v: any) { setF((p) => ({ ...p, [k]: v })); }
 
   // Assignees step helpers
+  // Clients with several GST registrations get a task for each, when the service is filed that way.
+  const [split, setSplit] = useState<Record<string, FilingRow[]>>({});
+  useEffect(() => {
+    if (!initialSubServiceId) return;
+    filingRowsAction(initialSubServiceId).then((r) => { if (r.success) setSplit(r.data); else toast.error(r.error); }).catch(() => toast.error('Could not check GST registrations. Reload the page'));
+  }, [initialSubServiceId]);
   const selectedClientsList = useMemo(() => {
-    return clients.filter((c) => selectedClients.has(c.id));
-  }, [clients, selectedClients]);
+    return clients.filter((c) => selectedClients.has(c.id)).flatMap((c) => (split[c.id] ? split[c.id].map((r) => ({ ...c, id: rowKey(c.id, r.registration_id), business_name: r.name })) : [c]));
+  }, [clients, selectedClients, split]);
 
   // Last period's person is used for every client nobody has chosen someone for. Choosing "Unassigned" counts as a choice.
-  const previous = usePreviousAssignees(step === 'assignees' || step === 'preview' ? f.sub_service_id : '', f.period_key, selectedClientsList.map((c) => c.id));
+  const previous = usePreviousAssignees(step === 'assignees' || step === 'preview' ? f.sub_service_id : '', f.period_key, selectedClientsList.map((c) => clientOfKey(c.id)));
   const activeIds = useMemo(() => new Set(team.map((t) => t.id)), [team]);
-  const suggestionFor = (clientId: string) => suggestAssignee({ previous: previous[clientId], defaultId: null, activeIds });
+  const suggestionFor = (clientId: string) => suggestAssignee({ previous: previousFor(previous, clientId), defaultId: null, activeIds });
   const assigneeOf = (clientId: string): string | undefined => {
     const chosen = assigneeMap[clientId];
     return chosen && 'assignee' in chosen ? chosen.assignee : suggestionFor(clientId)?.userId;
@@ -175,14 +183,15 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
     if (!f.due_date) { toast.error('Due date is required'); return; }
 
     startTransition(async () => {
-      setProgress({ done: 0, total: selectedClients.size });
+      setProgress({ done: 0, total: selectedClientsList.length });
       let success = 0;
       let failed = 0;
 
-      for (const clientId of selectedClients) {
+      for (const { id: clientId } of selectedClientsList) {
         const mapping = assigneeMap[clientId] || {};
         const payload: any = {
-          client_id: clientId,
+          client_id: clientOfKey(clientId),
+          gst_registration_id: registrationOfKey(clientId) ?? undefined,
           title: autoTitle.trim(),
           description: f.description || undefined,
           priority: f.priority,
@@ -443,7 +452,7 @@ export default function BulkTaskForm({ clients, team, groups, templates = [], in
           <div className="tff-card tff-card-pad space-y-3">
             <h3 className="font-semibold text-slate-900">Preview</h3>
             <div className="text-sm text-slate-600 space-y-1">
-              <p><strong>Total Tasks:</strong> {selectedClients.size}</p>
+              <p><strong>Total Tasks:</strong> {selectedClientsList.length}</p>
               <p><strong>Task name:</strong> {autoTitle || '—'}</p>
               <p><strong>Due:</strong> {f.due_date || '—'}</p>
               <p><strong>Priority:</strong> {f.priority}</p>
