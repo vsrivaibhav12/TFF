@@ -3,7 +3,8 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { isPushEndpoint, notificationPath, pushPayload, shortcutPath } from '@/lib/services/push-message';
+import { canAct, isPushEndpoint, notificationButtons, notificationPath, pushPayload, shortcutPath } from '@/lib/services/push-message';
+import { followUpNotices, type FollowUpRow } from '@/lib/services/billing-followup';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { peopleToTell } from '@/lib/services/task-notices';
 
@@ -32,7 +33,7 @@ describe('what a notification says and opens', () => {
   });
   it('opens the page in the person\'s own section', () => {
     assert.equal(notificationPath('team', { related_entity_type: 'task', related_entity_id: 'x' }), '/team/tasks/x');
-    assert.equal(notificationPath('admin', { related_entity_type: 'billing', related_entity_id: null }), '/admin/billing');
+    assert.equal(notificationPath('admin', { related_entity_type: 'billing', related_entity_id: null }), '/admin/billing?tab=followups');
     assert.equal(notificationPath('admin', { related_entity_type: 'something new', related_entity_id: null }), '/account/notifications');
     assert.equal(notificationPath('team', null), '/account/notifications');
   });
@@ -82,18 +83,27 @@ describe('saving a notification for somebody else', () => {
 });
 
 describe('the service worker', () => {
-  function load() {
+  function load(reply: () => Promise<unknown> = async () => ({ ok: true, message: null })) {
+    const sent: Array<{ url: string; body: { id: string; action: string } }> = [];
+    const badges: Array<number | undefined> = [];
     const handlers: Record<string, (e: unknown) => void> = {};
-    const shown: Array<{ title: string; options: { body: string; data: { id?: string } } }> = [];
+    const shown: Array<{ title: string; options: { body: string; data: { id?: string }; actions: Array<{ action: string }> } }> = [];
     const opened: string[] = [];
     const self = {
       addEventListener: (n: string, h: (e: unknown) => void) => { handlers[n] = h; },
-      skipWaiting() {}, navigator: {},
+      skipWaiting() {},
+      navigator: { setAppBadge: async (n?: number) => { badges.push(n); }, clearAppBadge: async () => { badges.push(0); } },
       registration: { showNotification: async (title: string, options: never) => { shown.push({ title, options }); } },
       clients: { claim: async () => {}, openWindow: async (u: string) => { opened.push(u); } },
     };
-    vm.runInNewContext(read('public/sw.js'), { self, encodeURIComponent, Promise });
-    return { handlers, shown, opened };
+    const fetch = async (url: string, o: { body: string }) => { sent.push({ url, body: JSON.parse(o.body) }); return { json: reply }; };
+    vm.runInNewContext(read('public/sw.js'), { self, encodeURIComponent, Promise, JSON, Array, fetch });
+    const click = async (action: string, id: string | undefined = 'n1') => {
+      let work: unknown;
+      handlers.notificationclick({ action, notification: { close() {}, data: { id } }, waitUntil(p: unknown) { work = p; } });
+      await work;
+    };
+    return { handlers, shown, opened, sent, badges, click };
   }
   it('shows the message and opens it when clicked', () => {
     const w = load();
@@ -109,7 +119,78 @@ describe('the service worker', () => {
     w.handlers.push({ data: { json: () => { throw new Error('bad'); } }, waitUntil() {} });
     assert.equal(w.shown.length, 1);
   });
+  it('a button that needs the portal opens it; the others do not', async () => {
+    const w = load();
+    await w.click('open');
+    await w.click('start-timer');
+    assert.deepEqual(w.opened, ['/account/open?notification=n1', '/account/open?notification=n1&timer=1']);
+    assert.equal(w.sent.length, 0);
+  });
+  it('does the action, says how it went and updates the icon', async () => {
+    const w = load(async () => ({ ok: true, message: 'Follow-up logged.', unread: 0, actions: [{ action: 'undo-followed-up', title: 'Undo' }] }));
+    await w.click('followed-up');
+    assert.deepEqual(w.sent, [{ url: '/api/notifications/act', body: { id: 'n1', action: 'followed-up' } }]);
+    assert.equal(w.shown[0].title, 'Done');
+    assert.equal(w.shown[0].options.actions[0].action, 'undo-followed-up');
+    assert.deepEqual(w.badges, [0]);
+    assert.equal(w.opened.length, 0);
+  });
+  it('marking as read says nothing more', async () => {
+    const w = load();
+    await w.click('read');
+    assert.equal(w.shown.length, 0);
+  });
+  it('never fails silently', async () => {
+    const w = load(async () => { throw new Error('not json'); });
+    await w.click('check-out');
+    assert.equal(w.shown[0].title, 'That did not work');
+  });
   it('keeps no copy of any page', () => {
     assert.doesNotMatch(read('public/sw.js'), /caches|addEventListener\('fetch'/);
+  });
+});
+
+describe('notification buttons', () => {
+  const kinds = ['task', 'task_list', 'leave_request', 'leave_approval', 'permission_approval', 'attendance', 'bill', 'billing', 'dsc_record', 'sub_service', null];
+  it('never more than the two Windows shows', () => {
+    for (const k of kinds) assert.ok(notificationButtons(k).length <= 2, String(k));
+  });
+  it('the server only does what that kind of notification offers', () => {
+    assert.equal(canAct('attendance', 'check-out'), true);
+    assert.equal(canAct('task', 'check-out'), false);
+    assert.equal(canAct('bill', 'followed-up'), true);
+    assert.equal(canAct('bill', 'undo-followed-up'), true);
+    assert.equal(canAct('billing', 'followed-up'), false);
+    assert.equal(canAct('task', 'undo-followed-up'), false);
+    assert.equal(canAct('task', 'start-timer'), false);
+    for (const k of kinds) assert.equal(canAct(k, 'open') || canAct(k, 'approve') || canAct(k, ''), false);
+  });
+  it('approvals are only opened, never decided, from a notification', () => {
+    for (const k of ['leave_approval', 'permission_approval']) assert.deepEqual(notificationButtons(k).map((b) => b.action), ['open', 'read']);
+    assert.equal(notificationPath('admin', { related_entity_type: 'leave_approval', related_entity_id: 'x' }), '/admin/approvals');
+  });
+  it('the route checks who is asking, whose notification it is and what it allows', () => {
+    const src = read('app/api/notifications/act/route.ts');
+    assert.match(src, /sec-fetch-site'\) !== 'same-origin'/);
+    assert.match(src, /getOwnNotification\(me\.id, id\)/);
+    assert.match(src, /!canAct\(n\.related_entity_type, action\)/);
+    assert.doesNotMatch(src, /createServiceClient/);
+  });
+});
+
+describe('morning bill notifications', () => {
+  const row = (o: Partial<FollowUpRow> = {}): FollowUpRow => ({ assignedTo: 'a', nextFollowUpDate: '2026-12-23', status: 'open', billId: 'b1', clientName: 'Example Mills', reference: 'INV-1', amount: 11800, ...o });
+  it('names each bill when there are a few', () => {
+    const n = followUpNotices([row(), row({ billId: 'b2', reference: 'INV-2' }), row({ billId: 'b3', nextFollowUpDate: '2026-12-24' })], ['adm'], '2026-12-23');
+    assert.deepEqual(n.map((x) => [x.userId, x.entityType, x.billId]), [['a', 'bill', 'b1'], ['a', 'bill', 'b2']]);
+    assert.match(n[0].title, /Example Mills/);
+    assert.match(n[0].message, /INV-1.*11,800/);
+  });
+  it('sums them up when there are many, and tells admins about bills nobody holds', () => {
+    const many = [1, 2, 3, 4].map((i) => row({ billId: `b${i}` }));
+    const n = followUpNotices([...many, row({ assignedTo: null, billId: 'u' })], ['adm1', 'adm2'], '2026-12-23');
+    assert.equal(n.length, 3);
+    assert.match(n[0].message, /^4 bills are due/);
+    assert.deepEqual(n.slice(1).map((x) => x.userId), ['adm1', 'adm2']);
   });
 });

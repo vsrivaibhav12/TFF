@@ -38,6 +38,8 @@ export async function requestPermissionAction(input: z.infer<typeof requestSchem
         type: 'team_alert',
         title: 'Permission / OD request',
         message: `${me.full_name ?? me.email} requested permission for ${parsed.data.request_date}.`,
+        related_entity_type: 'permission_approval',
+        related_entity_id: data.id,
       });
     }
 

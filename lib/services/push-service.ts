@@ -12,7 +12,7 @@ export const pushPublicKey = (): string | null => (process.env.VAPID_PRIVATE_KEY
  * Show these notifications on the desktops of the people they are for. Never throws: the notification is already saved
  * and in the bell, so a push that fails only loses the pop-up.
  */
-export async function pushNotifications(sb: SupabaseClient, items: Array<{ id: string; title: string; message: string }>): Promise<void> {
+export async function pushNotifications(sb: SupabaseClient, items: Array<{ id: string; title: string; message: string; related_entity_type?: string | null }>): Promise<void> {
   const publicKey = pushPublicKey();
   if (!publicKey || items.length === 0) return;
   try {

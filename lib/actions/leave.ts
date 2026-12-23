@@ -60,7 +60,7 @@ export async function requestLeaveAction(input: z.infer<typeof leaveSchema>): Pr
         type: 'team_alert',
         title: 'Leave request',
         message: `${me.full_name ?? me.email} requested ${half ? 'a half day' : `${days} day(s)`} of ${parsed.data.leave_type} leave (${parsed.data.from_date} to ${parsed.data.to_date}).`,
-        related_entity_type: 'leave_request',
+        related_entity_type: 'leave_approval',
         related_entity_id: data.id,
       });
     }

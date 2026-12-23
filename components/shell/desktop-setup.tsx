@@ -62,6 +62,43 @@ const NOTIFY_TEXT: Record<DesktopState, string> = {
   unsupported: 'Not available in this browser.',
 };
 
+/** Only the browser may switch this on, so a website can do no more than say where. */
+const STARTUP_STEPS = {
+  edge: { address: 'edge://apps', steps: 'Find TFF Portal, choose Details, then turn on Auto-start on device login.' },
+  chrome: { address: 'chrome://apps', steps: 'Right-click TFF Portal, then choose Start app when you sign in.' },
+};
+
+function StartWithWindows() {
+  const [browser, setBrowser] = useState<keyof typeof STARTUP_STEPS | null>(null);
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    if (/Windows/.test(ua)) setBrowser(/Edg\//.test(ua) ? 'edge' : /Chrome\//.test(ua) ? 'chrome' : null);
+  }, []);
+  if (!browser) return null;
+  const { address, steps } = STARTUP_STEPS[browser];
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success('Address copied. Paste it into the browser address bar.');
+    } catch {
+      toast.error(`Could not copy. Type ${address} in the address bar.`);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="start-with-windows">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-slate-900">Start with Windows</div>
+        <p className="mt-1 text-xs text-slate-500">
+          Install the portal first. Then open a browser tab at <span className="font-mono text-slate-700">{address}</span>. {steps} Notifications then arrive from the moment you sign in to Windows.
+        </p>
+      </div>
+      <Button size="sm" variant="outline" onClick={copy}>Copy address</Button>
+    </div>
+  );
+}
+
 /** Install and notification settings for the computer the person is using. */
 export function DesktopSettings({ userId }: { userId: string }) {
   const canInstall = useCanInstall();
@@ -112,6 +149,7 @@ export function DesktopSettings({ userId }: { userId: string }) {
         {state === 'on' && <Button size="sm" variant="ghost" onClick={test} disabled={pending}>Send a test</Button>}
         <Switch id="desktop-notifications" data-testid="desktop-notifications" checked={state === 'on'} onCheckedChange={toggle} disabled={pending || (state !== 'on' && state !== 'off')} />
       </div>
+      <StartWithWindows />
     </div>
   );
 }

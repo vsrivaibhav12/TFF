@@ -17,6 +17,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import NotificationsBell from './notifications-bell';
 import { QuickActionsDropdown } from './quick-actions';
 import { GlobalTimer } from './global-timer';
+import { TimerHost } from './floating-timer';
+import { closeFloatingWindow } from '@/lib/timer/floating-window';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DesktopSetupStrip } from './desktop-setup';
 import { forgetThisDesktop, restoreDesktopNotifications } from '@/lib/pwa/push-client';
@@ -121,6 +123,7 @@ export default function AppShell({
   async function logout() {
     // Before signing out, while the server still knows who this is: the next person here must not get these notifications.
     await forgetThisDesktop();
+    closeFloatingWindow();
     const sb = createClient();
     await sb.auth.signOut();
     router.replace('/login');
@@ -338,6 +341,7 @@ export default function AppShell({
 
         {/* Detail dock */}
         <UniversalDetailDock />
+        <TimerHost userId={user.id} />
 
         {/* Global overlays */}
         <ErrorBoundary>
