@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ interface Props {
 
 export default function ClientServicesReportClient({ fy, clients, groups, selectedClient, selectedGroup }: Props) {
   const router = useRouter();
+  const path = usePathname();
 
   function applyFilters(formData: FormData) {
     const params = new URLSearchParams();
@@ -22,16 +23,16 @@ export default function ClientServicesReportClient({ fy, clients, groups, select
     const clientVal = formData.get('client') as string;
     const groupVal = formData.get('group') as string;
     if (fyVal) params.set('fy', fyVal);
-    if (clientVal) params.set('client_id', clientVal);
-    if (groupVal) params.set('group_id', groupVal);
-    router.push(`/admin/reports/client-services?${params.toString()}`);
+    if (clientVal && clientVal !== 'all') params.set('client_id', clientVal);
+    if (groupVal && groupVal !== 'all') params.set('group_id', groupVal);
+    router.push(`${path}?${params.toString()}`);
   }
 
   return (
     <form action={applyFilters} className="flex items-end gap-3 flex-wrap">
       <div className="space-y-1">
-        <Label className="text-xs">FY ending</Label>
-        <Input name="fy" type="number" defaultValue={fy} className="w-28 h-9" />
+        <Label htmlFor="fy" className="text-xs">FY starting</Label>
+        <Input id="fy" name="fy" type="number" min="2000" max="2099" defaultValue={fy} className="w-28 h-9" />
       </div>
       <div className="space-y-1">
         <Label className="text-xs">Client</Label>

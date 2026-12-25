@@ -50,7 +50,7 @@ export default async function ReportsPage({ rolePrefix }: Props) {
     {
       href: `${rolePrefix}/reports/pending-billing`,
       title: 'Pending billing',
-      description: 'Billable tasks and work items awaiting invoicing.',
+      description: 'Completed billable tasks not yet billed.',
       icon: Receipt,
       color: 'bg-amber-50 text-amber-600',
     },

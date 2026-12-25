@@ -1,10 +1,8 @@
 import { DataList } from '@/components/list/DataList';
-import { TASK_STATUSES } from '@/lib/services/task-list';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import { Badge } from '@/components/ui/badge';
 import EmptyState from '@/components/sophistication/empty-state';
 
 import BackButton from '@/components/sophistication/back-button';
@@ -13,7 +11,6 @@ interface BillingTask {
   id: string;
   task_number?: string | null;
   title: string;
-  status: string;
   bill_amount?: number | null;
   bill_reference?: string | null;
   completed_date?: string | null;
@@ -30,7 +27,8 @@ export default async function PendingBillingReportPage(_props: unknown, rolePref
 
   const typedTasks = await fetchAll<BillingTask>(() => sb
     .from('tasks')
-    .select('id, task_number, title, status, bill_amount, bill_reference, completed_date, client_id, clients!tasks_client_id_fkey(business_name), sub_services!tasks_sub_service_id_fkey(name, services!sub_services_service_id_fkey(name))')
+    .select('id, task_number, title, bill_amount, bill_reference, completed_date, client_id, clients!tasks_client_id_fkey(business_name), sub_services!tasks_sub_service_id_fkey(name, services!sub_services_service_id_fkey(name))')
+    .eq('status', 'completed')
     .eq('is_billable', true)
     .eq('billed', false)
     .eq('is_deleted', false)
@@ -52,7 +50,7 @@ export default async function PendingBillingReportPage(_props: unknown, rolePref
       <div className="tff-page-header">
         <div>
           <h1 className="tff-page-title">Pending billing report</h1>
-          <p className="tff-page-subtitle">Billable tasks where invoice has not yet been raised externally.</p>
+          <p className="tff-page-subtitle">Completed billable tasks that have not been billed yet.</p>
         </div>
       </div>
 
@@ -74,7 +72,7 @@ export default async function PendingBillingReportPage(_props: unknown, rolePref
       {typedTasks.length === 0 ? (
         <EmptyState
           title="Nothing pending"
-          body="All billable tasks have been marked as billed. Great work."
+          body="Every completed billable task has been marked as billed."
           variant="all-clear"
         />
       ) : (
@@ -87,12 +85,10 @@ export default async function PendingBillingReportPage(_props: unknown, rolePref
             { id: 'sub', label: 'Sub-service', kind: 'text', width: 110 },
             { id: 'amount', label: 'Amount', kind: 'amount', width: 95, money: true, total: true },
             { id: 'completed', label: 'Completed', kind: 'date', width: 100 },
-            { id: 'status', label: 'Status', kind: 'choice', width: 125, options: TASK_STATUSES },
           ]}
           rows={typedTasks.map((t) => ({
             id: t.id, href: `${rolePrefix}/tasks/${t.id}`,
-            values: { task: t.title, number: t.task_number ?? null, client: t.clients?.business_name ?? null, service: t.sub_services?.services?.name ?? null, sub: t.sub_services?.name ?? null, amount: t.bill_amount || null, completed: t.completed_date?.slice(0, 10) ?? null, status: t.status },
-            cells: { status: <Badge variant={t.status === 'completed' ? 'success' : 'warning'}>{TASK_STATUSES.find((s) => s.value === t.status)?.label ?? t.status}</Badge> },
+            values: { task: t.title, number: t.task_number ?? null, client: t.clients?.business_name ?? null, service: t.sub_services?.services?.name ?? null, sub: t.sub_services?.name ?? null, amount: t.bill_amount || null, completed: t.completed_date?.slice(0, 10) ?? null },
           }))} />
       )}
     </div>

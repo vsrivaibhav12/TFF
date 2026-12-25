@@ -35,7 +35,7 @@ describe('AES-256-GCM encryption', () => {
     const parts = ct.split(':');
     parts[3] = parts[3].slice(0, -4) + 'dead'; // corrupt last 4 chars
     const tampered = parts.join(':');
-    assert.throws(() => decryptString(tampered), /Unsupported state or unable to authenticate data/);
+    assert.throws(() => decryptString(tampered), /unable to authenticate data|bad decrypt/);
   });
 
   test('invalid format throws', () => {

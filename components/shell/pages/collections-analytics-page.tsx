@@ -46,6 +46,8 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
             <StatCard label="Promises kept" value={keptRate === null ? 'None yet' : `${keptRate}%`} icon={<CheckCircle2 className="h-4 w-4" />} hint={`${promises.kept} kept, ${promises.missed} missed, ${promises.pending} pending`} />
           </div>
 
+          <p className="text-xs text-slate-500">Advances and payments not yet matched to a bill are taken off here, oldest bills first. The Billing page shows every open bill in full, so its totals can be higher.</p>
+
           <section className="space-y-2 tff-card p-4">
             <h2 className="text-sm font-medium text-slate-900">Trend</h2>
             <TrendChart points={history.map((h) => ({ asOf: h.asOf, owed: h.owed, overdue: h.overdue, d90Plus: h.d90Plus }))} />

@@ -1,4 +1,6 @@
 import { DataList } from '@/components/list/DataList';
+import { reportYear } from '@/lib/services/report-year';
+import { todayIST } from '@/lib/utils';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
@@ -15,7 +17,7 @@ export default async function ClientServicesReportPage({ searchParams: searchPar
   await requireCapabilityOrRedirect(me, 'view_workdone_reports');
   const sb = createClient();
 
-  const fy = searchParams.fy ? parseInt(searchParams.fy, 10) : new Date().getFullYear();
+  const fy = reportYear(searchParams.fy, todayIST());
   const fyStart = `${fy}-04-01`;
   const fyEnd = `${fy + 1}-03-31`;
 

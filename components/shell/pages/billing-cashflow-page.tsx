@@ -37,8 +37,12 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams: se
   const forecast = buildForecast({ today, openingCash, minCash, weeks: 13, weeklyOutflow: weeklyOutflow ?? 0, receipts });
   const doubtfulTotal = doubtful.reduce((s, b) => s + b.openAmount, 0);
 
-  const max = Math.max(1, ...forecast.weeks.map((w) => Math.abs(w.closing)), openingCash);
+  // The zero line sits at the bottom, and rises only as far as a week below zero needs.
+  const top = Math.max(0, ...forecast.weeks.map((w) => w.closing));
+  const bottom = Math.min(0, ...forecast.weeks.map((w) => w.closing));
   const width = 640, height = 160, step = width / forecast.weeks.length;
+  const perRupee = (height - 12) / Math.max(1, top - bottom);
+  const zero = 6 + top * perRupee;
 
   return (
     <div className="space-y-6">
@@ -80,10 +84,10 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams: se
 
           <figure className="tff-card p-4">
             <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={`Expected closing cash by week, from ${formatCurrencyINR(forecast.weeks[0].closing)} to ${formatCurrencyINR(forecast.weeks[forecast.weeks.length - 1].closing)}`}>
-              <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="#e4e4e7" />
+              <line x1="0" y1={zero} x2={width} y2={zero} stroke="#e4e4e7" />
               {forecast.weeks.map((w, i) => {
-                const h = (Math.abs(w.closing) / max) * (height / 2 - 6);
-                const y = w.closing >= 0 ? height / 2 - h : height / 2;
+                const h = Math.abs(w.closing) * perRupee;
+                const y = w.closing >= 0 ? zero - h : zero;
                 return <rect key={w.start} x={i * step + 4} y={y} width={step - 8} height={Math.max(1, h)} rx="2" fill={w.closing < minCash ? '#dc2626' : '#0d9488'} />;
               })}
             </svg>
