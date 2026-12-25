@@ -10,6 +10,7 @@ import TaskDetailShell from '@/components/tasks/task-detail-shell';
 import ClientPage from '@/components/clients/client-page';
 import TeamDetailShell from '@/components/team/team-detail-shell';
 import useSWR from 'swr';
+import { ResizeEdge } from './resize-edge';
 import { ENABLE_STREAMED_DOCK } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
@@ -82,11 +83,12 @@ export function UniversalDetailDock() {
       <div
         className={cn(
           'tff-side-panel fixed right-0 top-0 bottom-0 z-[101] flex w-full max-w-full flex-col border-l border-[#E8EAEE] bg-white shadow-[0_30px_70px_-20px_rgba(11,47,45,0.45)] transition-transform duration-200 ease-out',
-          topItem.type === 'task' ? 'md:w-[540px]' : 'md:w-[50vw] md:min-w-[640px] md:max-w-[90vw]',
-          beside && 'is-beside xl:bottom-4 xl:right-7 xl:top-[76px] xl:z-30 xl:w-[456px] xl:overflow-hidden xl:rounded-2xl xl:border xl:shadow-card',
+          topItem.type === 'task' ? 'md:w-[var(--pane-w,540px)]' : 'md:w-[50vw] md:min-w-[640px] md:max-w-[90vw]',
+          beside && 'is-beside xl:bottom-4 xl:right-7 xl:top-[76px] xl:z-30 xl:w-[min(var(--pane-w,456px),50vw)] xl:overflow-hidden xl:rounded-2xl xl:border xl:shadow-card',
         )}
         style={{ transform: 'translateX(0)' }}
       >
+        {topItem.type === 'task' && <ResizeEdge edge="left" name="--pane-w" min={400} max={860} start={456} label="Drag to resize the panel" className="hidden md:block" />}
         <div className="h-14 flex items-center justify-between px-4 border-b border-[#E8EAEE] bg-white shrink-0">
           <div className="flex items-center gap-2">
             {isStacked && (
@@ -258,7 +260,6 @@ function renderPanel(type: string, data: any, prefix: string, onRefresh?: () => 
           registrations={data.registrations}
           startInEdit={startInEdit}
           basePath={`${prefix}/tasks`}
-          clientPath={`${prefix}/clients/${data.task.client_id}`}
           isModal={true}
           onRefresh={onRefresh}
         />

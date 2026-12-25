@@ -1,16 +1,4 @@
-// The work done list, grouped by day with a total for each day. Keeps the order it is given. Pure.
-export interface DayGroup<T> { date: string; minutes: number; entries: T[] }
-
-export function groupByDay<T extends { work_date: string; duration_minutes: number }>(logs: T[]): DayGroup<T>[] {
-  const days = new Map<string, DayGroup<T>>();
-  for (const l of logs) {
-    const d = days.get(l.work_date) ?? { date: l.work_date, minutes: 0, entries: [] };
-    d.minutes += l.duration_minutes;
-    d.entries.push(l);
-    days.set(l.work_date, d);
-  }
-  return [...days.values()];
-}
+// Times of work done entries. Pure.
 
 /** A time as the clock in India shows it, for a time field: "09:46". */
 export function clockIST(iso: string | Date): string {

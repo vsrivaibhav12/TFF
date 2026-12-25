@@ -1,3 +1,4 @@
+import { DataList } from '@/components/list/DataList';
 import { requireRole } from '@/lib/auth/require-role';
 import Link from 'next/link';
 import { Upload } from 'lucide-react';
@@ -5,10 +6,8 @@ import { hasCapability, requireCapabilityOrRedirect } from '@/lib/auth/require-c
 import { listDscRecords } from '@/lib/repositories/dsc';
 import { listAccessibleClients } from '@/lib/repositories/clients';
 import { PageHeader } from '@/components/ui/page-header';
-import ExportButton from '@/components/sophistication/export-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import DscDialog from '@/components/dsc/dsc-dialog';
 import EmptyState from '@/components/sophistication/empty-state';
 import { formatDateIST } from '@/lib/utils';
@@ -55,15 +54,6 @@ export default async function DscPage({ searchParams: searchParamsPromise }: Pro
     return s ? `?${s}` : '?';
   };
 
-  const exportData = (filteredItems ?? []).map((d: any) => ({
-    client: d.clients?.business_name ?? '',
-    holder: d.holder_name,
-    class: d.dsc_class,
-    type: d.dsc_type,
-    expiry: d.expiry_date ?? '',
-    status: d.status,
-  }));
-
   return (
     <div className="space-y-4">
       <PageHeader
@@ -71,7 +61,6 @@ export default async function DscPage({ searchParams: searchParamsPromise }: Pro
         subtitle="Digital signature certificates across the firm. Alerts fire 30 days before expiry."
         actions={
           <>
-            <ExportButton data={exportData} filename="dsc-export" format="csv" />
             {canManage && <Button variant="outline" asChild><Link href={`/${me.role}/dsc/import`}><Upload className="h-4 w-4" /> Import</Link></Button>}
             <DscDialog clients={clients as any}><Button data-testid="dsc-new">New DSC</Button></DscDialog>
           </>
@@ -96,45 +85,29 @@ export default async function DscPage({ searchParams: searchParamsPromise }: Pro
           variant="key"
         />
       ) : (
-        <div className="tff-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Client</TableHead><TableHead>Holder</TableHead>
-                <TableHead>Class / Type</TableHead><TableHead>Expiry</TableHead>
-                <TableHead>Status</TableHead><TableHead></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredItems.map((d: any) => {
-                const days = d.expiry_date ? differenceInDays(parseISO(d.expiry_date), today) : null;
-                let chip: 'success' | 'warning' | 'danger' | 'outline' = 'outline';
-                if (days !== null) {
-                  chip = days < 0 ? 'danger' : days <= 30 ? 'warning' : 'success';
-                }
-                return (
-                  <TableRow key={d.id} data-testid={`dsc-row-${d.id}`}>
-                    <TableCell className="font-medium">{d.clients?.business_name}</TableCell>
-                    <TableCell>{d.holder_name}</TableCell>
-                    <TableCell><span className="text-xs">{d.dsc_class} · {d.dsc_type}</span></TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span>{formatDateIST(d.expiry_date)}</span>
-                        {days !== null && (
-                          <Badge variant={chip}>{days < 0 ? `${Math.abs(days)}d ago` : `${days}d left`}</Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell><Badge variant={d.status === 'active' ? 'success' : 'outline'}>{d.status}</Badge></TableCell>
-                    <TableCell><DscDialog clients={clients as any} initial={d}><button className="text-xs text-[#0D9488] hover:underline font-medium">Edit</button></DscDialog></TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+        <DataList id="dsc" label="DSC" noun={{ one: 'certificate', many: 'certificates' }} fileName="dsc-export" actionsWidth={60}
+          start={{ sort: { columnId: 'expiry', dir: 'asc' } }}
+          columns={[
+            { id: 'client', label: 'Client', kind: 'text', width: 230, fixed: true, grow: true },
+            { id: 'holder', label: 'Holder', kind: 'text', width: 180, grow: true },
+            { id: 'class', label: 'Class', kind: 'text', width: 100 },
+            { id: 'type', label: 'Type', kind: 'text', width: 110 },
+            { id: 'expiry', label: 'Expiry', kind: 'date', width: 185 },
+            { id: 'days', label: 'Days left', kind: 'amount', width: 100, off: true, hint: 'days' },
+            { id: 'status', label: 'Status', kind: 'text', width: 95 },
+          ]}
+          rows={filteredItems.map((d: any) => {
+            const days = daysTo(d);
+            return {
+              id: d.id as string,
+              values: { client: d.clients?.business_name ?? null, holder: d.holder_name, class: d.dsc_class, type: d.dsc_type, expiry: d.expiry_date, days, status: d.status },
+              cells: {
+                expiry: d.expiry_date ? <span className="flex items-center gap-2">{formatDateIST(d.expiry_date)}{days !== null && <Badge variant={days < 0 ? 'danger' : days <= 30 ? 'warning' : 'success'}>{days < 0 ? `${Math.abs(days)}d ago` : `${days}d left`}</Badge>}</span> : undefined,
+                status: <Badge variant={d.status === 'active' ? 'success' : 'outline'}>{d.status}</Badge>,
+              },
+              actions: <DscDialog clients={clients as any} initial={d}><button className="text-xs font-medium text-[#0D9488] hover:underline">Edit</button></DscDialog>,
+            };
+          })} />
       )}
     </div>
   );

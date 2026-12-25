@@ -1,24 +1,19 @@
+import { DataList } from '@/components/list/DataList';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Clock, IndianRupee, Info, TrendingDown, TrendingUp } from 'lucide-react';
 import { requireRole } from '@/lib/auth/require-role';
 import { loadClientProfit } from '@/lib/services/client-profit-service';
-import { sortProfit, type ProfitRow, type ProfitSort } from '@/lib/services/client-profit';
+import { sortProfit, type ProfitRow } from '@/lib/services/client-profit';
 import { hoursText } from '@/lib/services/client-timeline';
 import { BillingNav } from '@/components/billing/BillingNav';
 import EmptyState from '@/components/sophistication/empty-state';
-import FilterBar from '@/components/sophistication/filter-bar';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { StatCard } from '@/components/ui/stat-card';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
-
-const SORTS: Array<{ value: ProfitSort; label: string }> = [
-  { value: 'low', label: 'Lowest profit first' }, { value: 'high', label: 'Highest profit first' }, { value: 'hours', label: 'Most hours first' },
-];
-const LIMIT = 200;
 
 function ProfitCell({ r }: { r: ProfitRow }) {
   if (r.profit === null) return <span className="text-slate-500">{r.linked ? 'Not known yet' : 'Not linked to Tally'}</span>;
@@ -30,8 +25,7 @@ function ProfitCell({ r }: { r: ProfitRow }) {
   );
 }
 
-export default async function ClientProfitPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
-  const searchParams = await searchParamsPromise;
+export default async function ClientProfitPage() {
   const me = await requireRole('admin');
   // Fees and pay together: super admin only, and a plain 404 for anyone else.
   if (me.is_prime_admin !== true) notFound();
@@ -39,9 +33,7 @@ export default async function ClientProfitPage({ searchParams: searchParamsPromi
   const today = todayIST();
   const fy = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 4 ? 1 : 0);
   const report = await loadClientProfit(me, `${fy}-04-01`, today);
-  const sort = SORTS.find((s) => s.value === searchParams.sort)?.value ?? 'low';
-  const q = (searchParams.q ?? '').trim().toLowerCase();
-  const rows = sortProfit(report.rows, sort).filter((r) => !q || r.name.toLowerCase().includes(q) || r.groupName?.toLowerCase().includes(q));
+  const rows = sortProfit(report.rows, 'low');
   const noFees = !report.feesRead;
 
   return (
@@ -60,46 +52,33 @@ export default async function ClientProfitPage({ searchParams: searchParamsPromi
         <StatCard label="Clients at a loss" value={noFees ? 'Not known' : report.losses} icon={<TrendingDown className="h-4 w-4" />} tone={noFees ? 'zinc' : 'red'} hint={noFees ? undefined : `of ${report.total.clients.toLocaleString('en-IN')} clients`} />
       </div>
 
-      <FilterBar inputs={[{ key: 'q', placeholder: 'Search client or group' }]} selects={[{ key: 'sort', placeholder: 'Lowest profit first', options: SORTS }]} />
-
       {rows.length === 0 ? (
-        <EmptyState variant="chart" title={q ? 'No client matches' : 'Nothing to compare yet'} body={q ? 'Try another name or group.' : 'Clients appear once hours are logged or an invoice is synced from Tally.'} />
+        <EmptyState variant="chart" title="Nothing to compare yet" body="Clients appear once hours are logged or an invoice is synced from Tally." />
       ) : (
-        <div className="tff-card overflow-x-auto">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead><tr>
-              <th className="px-4 py-3 text-left text-xs font-medium">Client</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Billed with GST</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Fees</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Hours</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Cost of hours</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Profit</th>
-              <th className="px-4 py-3 text-right text-xs font-medium">Margin</th>
-            </tr></thead>
-            <tbody>
-              {rows.slice(0, LIMIT).map((r) => (
-                <tr key={r.clientId} className="tff-row tabular-nums">
-                  <td className="px-4 py-3">
-                    <Link href={`/admin/clients/${r.clientId}`} className="text-[13px] font-medium text-slate-900 hover:underline">{r.name}</Link>
-                    {r.groupName && <span className="block text-xs text-slate-500">{r.groupName}</span>}
-                  </td>
-                  <td className="px-3 py-3 text-right text-slate-500">{formatCurrencyINR(r.billed)}</td>
-                  <td className="px-3 py-3 text-right text-slate-700">{r.fee === null ? 'Not known' : formatCurrencyINR(r.fee)}</td>
-                  <td className="px-3 py-3 text-right text-slate-700">{r.minutes > 0 ? hoursText(r.minutes) : 'None'}</td>
-                  <td className="px-3 py-3 text-right text-slate-700">
-                    {formatCurrencyINR(r.cost)}
-                    {r.unpricedMinutes > 0 && <span className="mt-1 block"><Pill tone="warn" icon={false}>{hoursText(r.unpricedMinutes)} without pay set</Pill></span>}
-                  </td>
-                  <td className="px-3 py-3 text-right"><ProfitCell r={r} /></td>
-                  <td className="px-4 py-3 text-right text-slate-700">{r.margin === null ? '' : `${r.margin}%`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataList id="profit" label="Profit by client" noun={{ one: 'client', many: 'clients' }} search="Search client or group" fileName="profit-by-client"
+          start={{ sort: { columnId: 'profit', dir: 'asc' }, density: 'comfortable' }}
+          columns={[
+            { id: 'client', label: 'Client', kind: 'text', width: 180, fixed: true, grow: true },
+            { id: 'group', label: 'Group', kind: 'text', width: 110 },
+            { id: 'billed', label: 'Billed with GST', kind: 'amount', width: 112, money: true, total: true },
+            { id: 'fee', label: 'Fees', kind: 'amount', width: 92, money: true, total: true },
+            { id: 'hours', label: 'Hours', kind: 'amount', width: 74, time: true, hint: 'minutes', total: true },
+            { id: 'cost', label: 'Cost of hours', kind: 'amount', width: 100, money: true, total: true },
+            { id: 'unpriced', label: 'Without pay set', kind: 'amount', width: 105, time: true, hint: 'minutes', off: report.unpricedPeople === 0 },
+            { id: 'profit', label: 'Profit', kind: 'amount', width: 135, money: true },
+            { id: 'margin', label: 'Margin', kind: 'amount', width: 72, hint: '%' },
+          ]}
+          rows={rows.map((r) => ({
+            id: r.clientId, href: `/admin/clients/${r.clientId}`,
+            values: { client: r.name, group: r.groupName ?? null, billed: r.billed, fee: r.fee, hours: r.minutes || null, cost: r.cost, unpriced: r.unpricedMinutes || null, profit: r.profit, margin: r.margin },
+            cells: {
+              client: <Link href={`/admin/clients/${r.clientId}`} className="block truncate font-medium text-slate-900 hover:underline">{r.name}</Link>,
+              fee: r.fee === null ? <span className="text-slate-500">Not known</span> : undefined,
+              profit: <ProfitCell r={r} />, margin: r.margin === null ? undefined : <span>{r.margin}%</span>,
+            },
+          }))} />
       )}
       <p className="text-xs text-slate-500">
-        {rows.length > LIMIT && `Showing ${LIMIT} of ${rows.length.toLocaleString('en-IN')} clients. Search to find the rest. `}
         Hours cost each person{'’'}s current monthly pay over the month{'’'}s paid days and their hours a day. Credit notes are not taken off. A client billed once a year can look low until the invoice is raised.
         {report.unpricedPeople > 0 && ` ${report.unpricedPeople === 1 ? 'One person who logs hours has' : `${report.unpricedPeople} people who log hours have`} no pay set in Payroll, so their hours are not costed.`}
       </p>

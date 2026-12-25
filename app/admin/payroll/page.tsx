@@ -1,3 +1,4 @@
+import { DataList } from '@/components/list/DataList';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
@@ -9,7 +10,6 @@ import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PayrollNav } from '@/components/payroll/PayrollNav';
 import { FinaliseAllButton } from '@/components/payroll/PayrollForms';
 import { Wallet, TrendingDown, UserCheck, Lock } from 'lucide-react';
@@ -76,47 +76,33 @@ export default async function PayrollPage({ searchParams: searchParamsPromise }:
         <StatCard label="Finalised" value={`${rows.filter((r) => r.status === 'final').length} of ${rows.length}`} icon={<Lock className="h-4 w-4" />} />
       </div>
 
-      <div className="tff-card overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Person</TableHead>
-              <TableHead className="text-right">Monthly pay</TableHead>
-              <TableHead className="text-right">Present</TableHead>
-              <TableHead className="text-right">Leave</TableHead>
-              <TableHead className="text-right">Hours short</TableHead>
-              <TableHead className="text-right">Deductions</TableHead>
-              <TableHead className="text-right">Additions</TableHead>
-              <TableHead className="text-right">Net pay</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => {
-              const m = r.result?.metrics;
-              return (
-                <TableRow key={r.person.id}>
-                  <TableCell className="font-medium text-slate-900">
-                    <Link href={r.status === 'not_set_up' ? `/admin/payroll/${r.person.id}/setup?month=${month}` : `/admin/payroll/${r.person.id}?month=${month}`} className="hover:text-teal-700">{r.person.name}</Link>
-                    {r.warnings.length > 0 && <span title={r.warnings.join(' ')} className="ml-2 inline-flex align-middle text-amber-600"><AlertTriangle className="h-3.5 w-3.5" aria-label="Has warnings" /></span>}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-slate-500">{r.profile ? formatCurrencyINR(r.profile.monthlyPay) : ''}</TableCell>
-                  <TableCell className="text-right tabular-nums">{m ? m.days_present : ''}</TableCell>
-                  <TableCell className="text-right tabular-nums">{m ? `${m.leaves_taken}${m.leaves_excess > 0 ? ` (${m.leaves_excess} over)` : ''}` : ''}</TableCell>
-                  <TableCell className="text-right tabular-nums">{m && m.hours_shortfall > 0 ? m.hours_shortfall : ''}</TableCell>
-                  <TableCell className="text-right tabular-nums text-red-600">{r.result && r.result.deductions > 0 ? formatCurrencyINR(r.result.deductions) : ''}</TableCell>
-                  <TableCell className="text-right tabular-nums text-green-700">{r.result && r.result.additions > 0 ? formatCurrencyINR(r.result.additions) : ''}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">{r.result ? formatCurrencyINR(r.result.net) : ''}</TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>
-                    {r.finalisedAt && <span className="ml-2 text-xs text-slate-400">{formatDateIST(r.finalisedAt.slice(0, 10))}</span>}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList id="payroll" label="Payroll" noun={{ one: 'person', many: 'people' }} start={{ density: 'comfortable' }}
+        columns={[
+          { id: 'person', label: 'Person', kind: 'text', width: 190, fixed: true, grow: true, group: false },
+          { id: 'pay', label: 'Monthly pay', kind: 'amount', width: 115, money: true, total: true },
+          { id: 'present', label: 'Present', kind: 'amount', width: 85 },
+          { id: 'leave', label: 'Leave', kind: 'amount', width: 125 },
+          { id: 'short', label: 'Hours short', kind: 'amount', width: 100 },
+          { id: 'less', label: 'Deductions', kind: 'amount', width: 110, money: true, total: true },
+          { id: 'more', label: 'Additions', kind: 'amount', width: 110, money: true, total: true },
+          { id: 'net', label: 'Net pay', kind: 'amount', width: 115, money: true, total: true },
+          { id: 'status', label: 'Status', kind: 'text', width: 180 },
+        ]}
+        rows={rows.map((r) => {
+          const m = r.result?.metrics;
+          const href = `/admin/payroll/${r.person.id}${r.status === 'not_set_up' ? '/setup' : ''}?month=${month}`;
+          return {
+            id: r.person.id, href,
+            values: { person: r.person.name, pay: r.profile?.monthlyPay ?? null, present: m?.days_present ?? null, leave: m?.leaves_taken ?? null, short: m?.hours_shortfall || null, less: r.result?.deductions || null, more: r.result?.additions || null, net: r.result?.net ?? null, status: STATUS[r.status].label },
+            cells: {
+              person: <span className="flex items-center"><Link href={href} className="truncate font-medium text-slate-900 hover:text-teal-700">{r.person.name}</Link>{r.warnings.length > 0 && <span title={r.warnings.join(' ')} className="ml-2 inline-flex shrink-0 text-amber-600"><AlertTriangle className="h-3.5 w-3.5" aria-label="Has warnings" /></span>}</span>,
+              ...(m && m.leaves_excess > 0 ? { leave: <span>{m.leaves_taken} ({m.leaves_excess} over)</span> } : {}),
+              ...(r.result && r.result.deductions > 0 ? { less: <span className="text-red-600">{formatCurrencyINR(r.result.deductions)}</span> } : {}),
+              ...(r.result && r.result.additions > 0 ? { more: <span className="text-green-700">{formatCurrencyINR(r.result.additions)}</span> } : {}),
+              status: <span><Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>{r.finalisedAt && <span className="ml-2 text-xs text-slate-400">{formatDateIST(r.finalisedAt.slice(0, 10))}</span>}</span>,
+            },
+          };
+        })} />
       <p className="text-xs text-slate-500">Comp-off does not use the leave allowance. Sundays and listed holidays are paid days off and never count as absence. Rules, holidays and leave plans are under their tabs above.</p>
     </div>
   );

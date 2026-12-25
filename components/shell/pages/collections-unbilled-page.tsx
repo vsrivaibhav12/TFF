@@ -1,13 +1,13 @@
+import { DataList } from '@/components/list/DataList';
 import { requireRole } from '@/lib/auth/require-role';
 import { notFound } from 'next/navigation';
 import { loadUnbilledInputs } from '@/lib/repositories/unbilled';
 import { findUnbilled, DEFAULT_GAP_DAYS, DEFAULT_MIN_TASKS } from '@/lib/services/unbilled';
-import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
+import { formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
 import { BillingNav } from '@/components/billing/BillingNav';
 import { Badge } from '@/components/ui/badge';
 import { StatCard } from '@/components/ui/stat-card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FileWarning, Briefcase } from 'lucide-react';
 
 /** The financial year starts on 1 April. */
@@ -61,31 +61,26 @@ export default async function CollectionsUnbilledPage({ rolePrefix, searchParams
           {rows.length === 0 ? (
             <p className="py-10 text-center text-sm text-slate-500">Nothing to check. Every client with completed work has a recent invoice.</p>
           ) : (
-            <div className="overflow-x-auto tff-card">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Client</TableHead><TableHead>Group</TableHead><TableHead>Why</TableHead>
-                    <TableHead className="text-right">Tasks completed</TableHead><TableHead>Last completed</TableHead>
-                    <TableHead className="text-right">Invoices</TableHead><TableHead>Last invoice</TableHead><TableHead className="text-right">Tasks since</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((r) => (
-                    <TableRow key={r.clientId}>
-                      <TableCell className="font-medium text-slate-900">{r.name}</TableCell>
-                      <TableCell className="text-slate-500">{r.groupName ?? 'None'}</TableCell>
-                      <TableCell><Badge variant={r.flag === 'never_invoiced' ? 'danger' : 'warning'}>{r.flag === 'never_invoiced' ? 'No invoice this year' : 'Work after last invoice'}</Badge></TableCell>
-                      <TableCell className="text-right tabular-nums">{r.tasksCompleted}</TableCell>
-                      <TableCell className="text-slate-500">{formatDateIST(r.lastCompleted)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-slate-500">{r.invoicesCount ? `${r.invoicesCount}, ${formatCurrencyINR(r.invoicedTotal)}` : 'None'}</TableCell>
-                      <TableCell className="text-slate-500">{r.lastInvoice ? `${formatDateIST(r.lastInvoice)} (${r.daysSinceLastInvoice} days ago)` : 'None'}</TableCell>
-                      <TableCell className="text-right tabular-nums">{r.tasksSinceLastInvoice}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataList id="unbilled" label="Unbilled work" noun={{ one: 'client', many: 'clients' }} fileName="unbilled-work"
+              columns={[
+                { id: 'client', label: 'Client', kind: 'text', width: 180, fixed: true, grow: true },
+                { id: 'group', label: 'Group', kind: 'text', width: 125 },
+                { id: 'why', label: 'Why', kind: 'text', width: 170 },
+                { id: 'done', label: 'Tasks done', kind: 'amount', width: 85 },
+                { id: 'last', label: 'Last completed', kind: 'date', width: 115 },
+                { id: 'invoices', label: 'Invoices', kind: 'amount', width: 80, off: true },
+                { id: 'invoiced', label: 'Invoiced', kind: 'amount', width: 85, money: true, total: true },
+                { id: 'invoice', label: 'Last invoice', kind: 'date', width: 180 },
+                { id: 'since', label: 'Tasks since', kind: 'amount', width: 88 },
+              ]}
+              rows={rows.map((r) => ({
+                id: r.clientId, href: `${rolePrefix}/clients/${r.clientId}`,
+                values: { client: r.name, group: r.groupName ?? null, why: r.flag === 'never_invoiced' ? 'No invoice this year' : 'Work after last invoice', done: r.tasksCompleted, last: r.lastCompleted, invoices: r.invoicesCount, invoiced: r.invoicedTotal || null, invoice: r.lastInvoice, since: r.tasksSinceLastInvoice },
+                cells: {
+                  why: <Badge variant={r.flag === 'never_invoiced' ? 'danger' : 'warning'}>{r.flag === 'never_invoiced' ? 'No invoice this year' : 'Work after last invoice'}</Badge>,
+                  invoice: r.lastInvoice ? <span>{formatDateIST(r.lastInvoice)} ({r.daysSinceLastInvoice} days ago)</span> : undefined,
+                },
+              }))} />
           )}
           <p className="text-xs text-slate-500">
             This compares completed tasks with Tally sales invoices for each client. It is a prompt to check, not a verdict: a client may be

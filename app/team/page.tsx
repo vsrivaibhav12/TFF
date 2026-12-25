@@ -23,6 +23,8 @@ import {
 import { StaggerContainer, StaggerItem } from '@/components/motion/stagger-container';
 import EmptyState from '@/components/sophistication/empty-state';
 import { ClientsEmptyIllustration } from '@/components/ui/empty-illustrations';
+import { HomeBoard } from '@/components/dashboard/home-board';
+import { WorkBeam } from '@/components/dashboard/work-beam';
 import { MyDay } from '@/components/dashboard/my-day';
 import { buildMyDay } from '@/lib/services/my-day';
 import { stagesWaitingFor } from '@/lib/services/tracker-jobs';
@@ -128,31 +130,22 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
       </StaggerItem>
 
       <StaggerItem>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <HomeBoard id="team" panels={[
+          { id: 'beam', title: 'My work by due date', zone: 'top', node: <WorkBeam title="My work by due date" due={memberHome.due} todayIso={memberHome.todayIso} href={`/team/tasks?assigned=${me.id}`} /> },
+          { id: 'numbers', title: 'Key numbers', zone: 'top', node: (<div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
           <StatCard label="Assigned" value={totalAssigned} icon={<Briefcase className="h-5 w-5" />} href="/team/tasks" />
           <StatCard label="Pending" value={counts.pending ?? 0} icon={<Clock className="h-5 w-5" />} href="/team/tasks" />
           <StatCard label="In progress" value={counts.in_progress ?? 0} icon={<CalendarDays className="h-5 w-5" />} href="/team/tasks" />
           <StatCard label="Overdue" value={overdueCount} icon={<AlertTriangle className="h-5 w-5" />} href="/team/tasks" tone="red" />
-        </div>
-      </StaggerItem>
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-        <StaggerItem className="xl:col-span-2">
-          <MyDay day={day} base="/team" canManageBills={billingCaps.has('collections.manage')} />
-        </StaggerItem>
-        <StaggerItem className="space-y-4">
-          <WeekStrip days={memberHome.strip} href={`/team/tasks?assigned=${me.id}`} />
-          <div className="tff-card p-4 flex items-center justify-between text-sm">
+        </div>) },
+          { id: 'my-day', title: 'My day', zone: 'main', node: <MyDay day={day} base="/team" canManageBills={billingCaps.has('collections.manage')} /> },
+          { id: 'week', title: 'My week', zone: 'side', node: <WeekStrip days={memberHome.strip} href={`/team/tasks?assigned=${me.id}`} /> },
+          { id: 'hours', title: 'Hours logged today', zone: 'side', node: (<div className="tff-card p-4 flex items-center justify-between text-sm">
             <span className="text-slate-500">Hours logged today</span>
             <span className="font-medium text-slate-900 tabular-nums">{Math.floor(memberHome.minutesToday / 60)}h {memberHome.minutesToday % 60}m</span>
-          </div>
-          <WaitingList tasks={memberHome.waiting} todayIso={memberHome.todayIso} href={`/team/tasks?status=blocked&assigned=${me.id}`} />
-        </StaggerItem>
-      </div>
-
-      {managerHome && (
-        <StaggerItem>
-          <div className="space-y-3" data-testid="manager-home">
+          </div>) },
+          { id: 'waiting', title: 'Waiting on client', zone: 'side', node: <WaitingList tasks={memberHome.waiting} todayIso={memberHome.todayIso} href={`/team/tasks?status=blocked&assigned=${me.id}`} /> },
+          ...(managerHome ? [{ id: 'my-team', title: 'Your team', zone: 'bottom' as const, node: (<div className="space-y-3" data-testid="manager-home">
             <div>
               <h2 className="tff-section-title">Your team</h2>
               <p className="text-sm text-slate-500 mt-1">
@@ -160,12 +153,8 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
               </p>
             </div>
             <WorkloadBars rows={managerHome.workload} title="Workload of your reports" tasksHref="/team/tasks" />
-          </div>
-        </StaggerItem>
-      )}
-
-      <StaggerItem>
-        <div className="tff-card tff-card-pad">
+          </div>) }] : []),
+          { id: 'clients', title: 'My clients', zone: 'bottom', node: (<div className="tff-card tff-card-pad">
           <div className="flex items-center justify-between mb-5">
             <div>
               <h2 className="tff-section-title">My clients</h2>
@@ -178,7 +167,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
               All <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
             {clients.slice(0, 8).map((c) => (
               <DockLink
                 key={c.id}
@@ -203,7 +192,8 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
               </div>
             )}
           </div>
-        </div>
+        </div>) },
+        ]} />
       </StaggerItem>
     </StaggerContainer>
   );

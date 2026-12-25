@@ -1,3 +1,5 @@
+import { DataList } from '@/components/list/DataList';
+import { FullText } from '@/components/list/FullText';
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
@@ -11,7 +13,6 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/sophistication/empty-state';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ReportFilters, type FilterSelect } from '@/components/reports/report-filters';
 import { ReportExport } from '@/components/reports/report-export';
 import { Pager } from '@/components/reports/report-bits';
@@ -27,7 +28,7 @@ interface SearchParams {
   page?: string;
 }
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 1000;
 const STATUS_VARIANT: Record<string, 'success' | 'teal' | 'warning' | 'danger'> = {
   present: 'success',
   work_from_home: 'teal',
@@ -181,113 +182,66 @@ export default async function AttendanceReportPage({ searchParams: searchParamsP
       </div>
 
       {view === 'summary' ? (
-        <section className="tff-card overflow-hidden" aria-label="Summary by member">
+        <section className="space-y-2" aria-label="Summary by member">
           {summary.length === 0 ? (
             <EmptyState title="No team members" body="There is nobody to report on." variant="clients" />
           ) : (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[860px]">
-                <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                    <TableHead>Member</TableHead>
-                    <TableHead className="text-right">Present</TableHead>
-                    <TableHead className="text-right">Work from home</TableHead>
-                    <TableHead className="text-right">Leave</TableHead>
-                    <TableHead className="text-right">Absent</TableHead>
-                    <TableHead className="text-right">Not marked</TableHead>
-                    <TableHead className="w-44">Attendance rate</TableHead>
-                    <TableHead className="text-right">Average day</TableHead>
-                    <TableHead className="text-right">Total hours</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {summary.map((s) => (
-                    <TableRow key={s.user_id} className="hover:bg-[#F8FBFB]">
-                      <TableCell className="text-sm font-medium text-slate-900">
-                        <Link href={memberLogHref(s.user_id)} className="hover:text-teal-700" title="See this person's daily log">{s.name}</Link>
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-slate-700">{s.present}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-slate-700">{s.work_from_home}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-slate-700">{s.leave}</TableCell>
-                      <TableCell className={cn('text-right text-sm tabular-nums', s.absent > 0 ? 'font-semibold text-red-600' : 'text-slate-500')}>{s.absent}</TableCell>
-                      <TableCell className={cn('text-right text-sm tabular-nums', s.not_marked > 0 ? 'font-semibold text-amber-600' : 'text-slate-500')}>{s.not_marked}</TableCell>
-                      <TableCell>
-                        {s.rate === null ? (
-                          <span className="text-sm text-slate-500">—</span>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label={`${s.rate} percent`}>
-                              <div className={cn('h-full rounded-full', s.rate >= 90 ? 'bg-green-500' : s.rate >= 70 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${s.rate}%` }} />
-                            </div>
-                            <span className="w-10 text-right text-sm tabular-nums text-slate-700">{s.rate}%</span>
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-slate-700">{fmtHours(s.avg_hours)}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-slate-700">{fmtHours(s.total_hours)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow className="bg-slate-50/70 font-semibold">
-                    <TableCell className="text-sm text-slate-900">Everyone</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{totals.present}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{totals.work_from_home}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{totals.leave}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{totals.absent}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{totals.not_marked}</TableCell>
-                    <TableCell className="text-sm tabular-nums">{totals.rate === null ? '—' : `${totals.rate}%`}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{fmtHours(totals.avg_hours)}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums">{fmtHours(totals.total_hours)}</TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            </div>
+            <DataList id="report-attendance" label="Attendance by member" noun={{ one: 'person', many: 'people' }} start={{ sort: { columnId: 'name', dir: 'asc' } }}
+              columns={[
+                { id: 'name', label: 'Member', kind: 'text', width: 170, fixed: true, grow: true, group: false },
+                { id: 'present', label: 'Present', kind: 'amount', width: 90, total: true },
+                { id: 'wfh', label: 'Work from home', kind: 'amount', width: 125, total: true },
+                { id: 'leave', label: 'Leave', kind: 'amount', width: 80, total: true },
+                { id: 'absent', label: 'Absent', kind: 'amount', width: 85, total: true },
+                { id: 'unmarked', label: 'Not marked', kind: 'amount', width: 100, total: true },
+                { id: 'rate', label: 'Attendance rate', kind: 'amount', width: 175, hint: '%' },
+                { id: 'average', label: 'Average day', kind: 'amount', width: 105, hint: 'hours' },
+                { id: 'hours', label: 'Total hours', kind: 'amount', width: 105, hint: 'hours', total: true },
+              ]}
+              rows={summary.map((s) => ({
+                id: s.user_id, href: memberLogHref(s.user_id),
+                values: { name: s.name, present: s.present, wfh: s.work_from_home, leave: s.leave, absent: s.absent, unmarked: s.not_marked, rate: s.rate, average: s.avg_hours || null, hours: s.total_hours || null },
+                cells: {
+                  name: <Link href={memberLogHref(s.user_id)} className="block truncate font-medium text-slate-900 hover:text-teal-700" title="See this person's daily log">{s.name}</Link>,
+                  ...(s.absent > 0 ? { absent: <span className="font-semibold text-red-600">{s.absent}</span> } : {}),
+                  ...(s.not_marked > 0 ? { unmarked: <span className="font-semibold text-amber-600">{s.not_marked}</span> } : {}),
+                  ...(s.rate !== null ? { rate: <span className="flex w-36 items-center gap-2"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={cn('block h-full rounded-full', s.rate >= 90 ? 'bg-green-500' : s.rate >= 70 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${s.rate}%` }} /></span><span className="w-10 text-right">{s.rate}%</span></span> } : {}),
+                  ...(s.avg_hours > 0 ? { average: <span>{fmtHours(s.avg_hours)}</span> } : {}),
+                  ...(s.total_hours > 0 ? { hours: <span>{fmtHours(s.total_hours)}</span> } : {}),
+                },
+              }))} />
           )}
-          <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-            Working days are Monday to Saturday, counted up to today. Attendance rate is present plus work from home, out of working days that were not leave. Not marked means a working day with no record.
+          <p className="text-xs text-slate-500">
+            Everyone together: average day {fmtHours(totals.avg_hours)}. Working days are Monday to Saturday, counted up to today. Attendance rate is present plus work from home, out of working days that were not leave. Not marked means a working day with no record.
           </p>
         </section>
       ) : (
-        <section className="tff-card overflow-hidden" aria-label="Daily log">
+        <section className="space-y-2" aria-label="Daily log">
           {logRows.length === 0 ? (
             <EmptyState title="No attendance records" body="Nothing matches these filters. Try a wider date range or clear the filters." variant="document" />
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <Table className="min-w-[820px]">
-                  <TableHeader>
-                    <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                      <TableHead className="w-32">Date</TableHead>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Check in</TableHead>
-                      <TableHead>Check out</TableHead>
-                      <TableHead className="text-right">Hours</TableHead>
-                      <TableHead>Note</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pageRows.map((l) => {
-                      const h = hoursWorked(l.check_in_time, l.check_out_time);
-                      return (
-                        <TableRow key={l.id} className="hover:bg-[#F8FBFB]">
-                          <TableCell className="text-sm tabular-nums text-slate-700 whitespace-nowrap">{formatDateIST(l.attendance_date)}</TableCell>
-                          <TableCell className="text-sm font-medium text-slate-900">{l.user_name}</TableCell>
-                          <TableCell><Badge variant={STATUS_VARIANT[l.status] ?? 'default'}>{STATUS_LABELS[l.status] ?? l.status}</Badge></TableCell>
-                          <TableCell className="text-sm tabular-nums text-slate-700">{l.check_in_time ? formatTimeIST(l.check_in_time) : '—'}</TableCell>
-                          <TableCell className="text-sm tabular-nums text-slate-700">{l.check_out_time ? formatTimeIST(l.check_out_time) : '—'}</TableCell>
-                          <TableCell className="text-right text-sm tabular-nums text-slate-700">{h !== null ? fmtHours(h) : '—'}</TableCell>
-                          <TableCell className="text-sm text-slate-500 max-w-[18rem] truncate" title={l.override_reason ?? ''}>
-                            {l.is_manually_created && <span className="mr-1 text-xs font-medium text-slate-600">Entered by admin.</span>}
-                            {l.override_reason || (l.is_manually_created ? '' : '—')}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList id="report-attendance-log" label="Daily log" noun={{ one: 'day', many: 'days' }} of={logRows.length} start={{ sort: { columnId: 'date', dir: 'desc' } }}
+                columns={[
+                  { id: 'date', label: 'Date', kind: 'date', width: 115, fixed: true, group: true },
+                  { id: 'member', label: 'Member', kind: 'text', width: 160, grow: true },
+                  { id: 'status', label: 'Status', kind: 'text', width: 140 },
+                  { id: 'in', label: 'Check in', kind: 'text', width: 100 },
+                  { id: 'out', label: 'Check out', kind: 'text', width: 100 },
+                  { id: 'hours', label: 'Hours', kind: 'amount', width: 90, hint: 'hours', total: true },
+                  { id: 'note', label: 'Note', kind: 'text', width: 240, grow: true },
+                ]}
+                rows={pageRows.map((l) => {
+                  const h = hoursWorked(l.check_in_time, l.check_out_time);
+                  const note = [l.is_manually_created && 'Entered by admin.', l.override_reason].filter(Boolean).join(' ') || null;
+                  return {
+                    id: l.id,
+                    values: { date: l.attendance_date, member: l.user_name, status: STATUS_LABELS[l.status] ?? l.status, in: l.check_in_time ? formatTimeIST(l.check_in_time) : null, out: l.check_out_time ? formatTimeIST(l.check_out_time) : null, hours: h !== null ? Math.round(h * 10) / 10 : null, note },
+                    // Times sort by the clock, not by the letters.
+                    sorts: { in: l.check_in_time ? new Date(l.check_in_time).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' }) : null, out: l.check_out_time ? new Date(l.check_out_time).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' }) : null },
+                    cells: { status: <Badge variant={STATUS_VARIANT[l.status] ?? 'default'}>{STATUS_LABELS[l.status] ?? l.status}</Badge>, ...(note ? { note: <FullText text={note} /> } : {}) },
+                  };
+                })} />
               <Pager page={page} pages={pages} total={logRows.length} pageSize={PAGE_SIZE} hrefFor={hrefFor} />
             </>
           )}

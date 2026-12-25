@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { DataList, type ListRow } from '@/components/list/DataList';
+import { FullText } from '@/components/list/FullText';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Checkbox } from '@/components/ui/checkbox';
-import { formatDateIST } from '@/lib/utils';
 import ReviewLeave from '../leave/review-leave';
 import ReviewPermission from '../attendance/review-permission';
 import BulkActionsBar from '@/components/sophistication/bulk-actions-bar';
@@ -17,23 +17,18 @@ interface ReviewTableProps {
   type: 'leave' | 'permission';
 }
 
+type Row = ListRow & { item: any };
+const NOUN = { one: 'request', many: 'requests' };
+const START: ListStart = { density: 'comfortable' };
+const MEMBER: ListColumn = { id: 'member', label: 'Member', kind: 'text', width: 170, fixed: true, grow: true };
+const REASON: ListColumn = { id: 'reason', label: 'Reason', kind: 'text', width: 220, grow: true };
+const COLUMNS: Record<ReviewTableProps['type'], ListColumn[]> = {
+  leave: [MEMBER, { id: 'type', label: 'Type', kind: 'text', width: 110 }, { id: 'from', label: 'From', kind: 'date', width: 110 }, { id: 'to', label: 'To', kind: 'date', width: 110 }, { id: 'days', label: 'Days', kind: 'amount', width: 80 }, REASON],
+  permission: [MEMBER, { id: 'from', label: 'Date', kind: 'date', width: 110 }, { id: 'time', label: 'Time', kind: 'text', width: 150 }, REASON],
+};
+
 export default function ReviewTableClient({ items, type }: ReviewTableProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-
-  const toggleAll = () => {
-    if (selectedIds.size === items.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(items.map(r => r.id)));
-    }
-  };
-
-  const toggleOne = (id: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedIds(next);
-  };
 
   const handleBulkApprove = async (ids: string[]) => {
     let success = 0;
@@ -59,6 +54,12 @@ export default function ReviewTableClient({ items, type }: ReviewTableProps) {
     return { success, failed };
   };
 
+  const rows = useMemo(() => items.map((r): Row => ({
+    id: r.id, item: r,
+    values: { member: r.users_profile?.full_name ?? null, type: r.leave_type ?? null, from: r.from_date ?? r.request_date, to: r.to_date ?? null, days: r.half_day ? 0.5 : r.number_of_days ?? null, time: r.from_time ?? null, reason: r.reason ?? null },
+    actions: type === 'leave' ? <ReviewLeave id={r.id} /> : <ReviewPermission id={r.id} />,
+  })), [items, type]);
+
   return (
     <div className="space-y-4">
       <BulkActionsBar
@@ -81,64 +82,9 @@ export default function ReviewTableClient({ items, type }: ReviewTableProps) {
           }
         ]}
       />
-      <div className="tff-card overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-12">
-                <Checkbox 
-                  checked={selectedIds.size > 0 && selectedIds.size === items.length}
-                  onCheckedChange={toggleAll}
-                />
-              </TableHead>
-              <TableHead>Member</TableHead>
-              {type === 'leave' ? (
-                <>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Range</TableHead>
-                  <TableHead>Days</TableHead>
-                </>
-              ) : (
-                <>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Time</TableHead>
-                </>
-              )}
-              <TableHead>Reason</TableHead>
-              <TableHead></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((r: any) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  <Checkbox 
-                    checked={selectedIds.has(r.id)}
-                    onCheckedChange={() => toggleOne(r.id)}
-                  />
-                </TableCell>
-                <TableCell className="font-medium">{r.users_profile?.full_name}</TableCell>
-                {type === 'leave' ? (
-                  <>
-                    <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
-                    <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                    <TableCell>{r.number_of_days}</TableCell>
-                  </>
-                ) : (
-                  <>
-                    <TableCell>{formatDateIST(r.request_date)}</TableCell>
-                    <TableCell className="text-xs">{r.from_time ?? '—'} → {r.to_time ?? '—'}</TableCell>
-                  </>
-                )}
-                <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
-                <TableCell>
-                  {type === 'leave' ? <ReviewLeave id={r.id} /> : <ReviewPermission id={r.id} />}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <DataList<Row> id={`approvals-${type}`} label={type === 'leave' ? 'Leave requests' : 'Permission requests'} noun={NOUN} columns={COLUMNS[type]} rows={rows} start={START} actionsWidth={210}
+        selected={selectedIds} onSelect={setSelectedIds}
+        cell={({ item: r }, col) => (col === 'type' ? <Badge variant="outline" className="capitalize">{r.leave_type}</Badge> : col === 'time' ? `${r.from_time ?? '—'} to ${r.to_time ?? '—'}` : col === 'reason' ? <FullText text={r.reason} /> : undefined)} />
     </div>
   );
 }

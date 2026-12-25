@@ -24,6 +24,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { DesktopSetupStrip } from './desktop-setup';
 import { forgetThisDesktop, restoreDesktopNotifications } from '@/lib/pwa/push-client';
 import MobileBottomNavTeam from './mobile-bottom-nav-team';
+import { useMenuOrder } from '@/lib/hooks/use-menu-order';
 import { PersistentSidebar, isNavActive } from './persistent-sidebar';
 import { ICONS, type NavItem } from './nav-icons';
 export { type NavItem } from './nav-icons';
@@ -65,7 +66,7 @@ function getRoleBadge(role: string) {
 export default function AppShell({
   user,
   userRole,
-  nav,
+  nav: usualNav,
   children,
 }: {
   user: { id: string; email: string; full_name: string | null; role: string };
@@ -73,6 +74,7 @@ export default function AppShell({
   nav: NavItem[];
   children: React.ReactNode;
 }) {
+  const { nav, move, changed, reset } = useMenuOrder(usualNav);
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -150,7 +152,7 @@ export default function AppShell({
     .slice(1); // Skip role prefix (admin/team/portal)
 
   // Desktop content margin for persistent sidebar
-  const desktopMargin = 'md:ml-[232px]';
+  const desktopMargin = 'md:ml-[var(--menu-w,232px)]';
 
   return (
     <div className="tff-portal flex flex-col min-h-screen bg-[#F6F7F9]">
@@ -161,7 +163,7 @@ export default function AppShell({
 
       <div className="flex flex-1">
         {/* Desktop Navigation */}
-        <PersistentSidebar role={userRole} nav={nav} user={user} onLogout={logout} />
+        <PersistentSidebar role={userRole} nav={nav} user={user} onLogout={logout} onMove={move} onReset={changed ? reset : undefined} />
 
         {/* Mobile header */}
         <div className="tff-mobile-bar md:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">

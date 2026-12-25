@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { exportTableDataToExcelAction } from '@/lib/actions/export';
-import { arrange, OP_LABEL, totalsOf } from '@/lib/services/sheet/arrange';
+import { saveExcel } from '@/lib/save-file';
+import { arrange, filterText as inWords, tally, totalsOf } from '@/lib/services/sheet/arrange';
 import { plainCell, type CellValue, type SheetColumn } from '@/lib/services/sheet/cells';
 import { planPaste, type Box, type PlannedCell } from '@/lib/services/sheet/clipboard';
 import type { ImportRules } from '@/lib/services/sheet/import';
@@ -158,17 +159,12 @@ export function Sheet<R extends SheetRecord>(props: SheetProps<R>) {
     const data = shown.map((r) => Object.fromEntries(columns.map((c) => { const v = props.exportOf ? props.exportOf(r, c.id, valueOf(r, c.id)) : valueOf(r, c.id); return [c.label, typeof v === 'number' ? v : plainCell(c, v)]; })));
     const r = await exportTableDataToExcelAction(data, props.label.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31)).catch(() => null);
     if (!r?.success) { toast.error(r?.error ?? 'Could not export. Try again'); return; }
-    const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data.base64), (c) => c.charCodeAt(0))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${props.fileName}-${today}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveExcel(r.data.base64, `${props.fileName}-${today}.xlsx`);
   }
 
   const current = shown[selection.focus.r];
   const nameOfPerson = (id: string | null) => people.find((p) => p.value === id)?.label ?? 'Someone else';
-  const filterText = (id: string) => { const f = layout.filters.find((x) => x.columnId === id)!; const c = byId.get(id); return c ? `${c.label} ${c.kind === 'date' && f.op === 'above' ? 'is after' : c.kind === 'date' && f.op === 'below' ? 'is before' : OP_LABEL[f.op]}${f.value ? ` ${f.value}` : ''}` : null; };
+  const filterText = (id: string) => { const f = layout.filters.find((x) => x.columnId === id)!; const c = byId.get(id); return c ? inWords(c, f) : null; };
   const status = saving.size > 0 ? 'Saving…' : errors.size > 0 ? `${errors.size} ${errors.size === 1 ? 'cell is' : 'cells are'} not saved, shown in red`
     : `${shown.length === rows.length ? '' : `${shown.length} of `}${rows.length}${props.which ? ` ${props.which}` : ''} ${rows.length === 1 ? noun.one : noun.many}. ${canChange ? 'Everything is saved' : 'You can look but not change'}`;
 
@@ -235,7 +231,7 @@ export function Sheet<R extends SheetRecord>(props: SheetProps<R>) {
         onResize={(id, w) => changeLayout({ widths: { ...layout.widths, [id]: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(w))) } })}
         menu={(c, i, close) => {
           const own = ownOf(c.id);
-          return <ColumnMenu column={c} index={i} last={columns.length - 1} layout={layout} canGroup={layoutRules.groupBy === null ? c.kind !== 'action' && c.kind !== 'amount' : layoutRules.groupBy.includes(c.id)} onLayout={changeLayout} onMove={(by) => move(i, by)} onEdit={own && isAdmin ? () => setEditing(own) : undefined} close={close} />;
+          return <ColumnMenu tally={tally(arrange({ rows, columns: all, valueOf, search, searchIn: props.searchIn, filters: layout.filters.filter((f) => f.columnId !== c.id), sort: null, groupBy: null }).rows, c, valueOf)} column={c} index={i} last={columns.length - 1} layout={layout} canGroup={layoutRules.groupBy === null ? c.kind !== 'action' && c.kind !== 'amount' : layoutRules.groupBy.includes(c.id)} onLayout={changeLayout} onMove={(by) => move(i, by)} onEdit={own && isAdmin ? () => setEditing(own) : undefined} close={close} />;
         }}
         status={status} empty={rows.length === 0 ? `No ${props.which ? `${props.which} ` : ''}${noun.many}.` : `No ${noun.many} match. Change the search or the filters.`}
       />

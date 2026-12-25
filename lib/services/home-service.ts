@@ -4,6 +4,7 @@ import { listOpenSlimTasks, listUnbilledCompleted, listWaitingTasks, minutesLogg
 import {
   addDaysIso,
   ageingBuckets,
+  dueSpread,
   isAboveAverage,
   sumUnbilled,
   weekStrip,
@@ -49,6 +50,7 @@ export async function getAdminHome() {
     overdue,
     waiting: ageing.d0_3 + ageing.d4_7 + ageing.d8_plus,
     ageing,
+    due: dueSpread(tasks, todayIso),
     workload: await namedWorkload(tasks, todayIso),
   };
 }
@@ -64,7 +66,7 @@ export async function getMemberHome(userId: string) {
     listWaitingTasks(userId),
     minutesLoggedOn(userId, todayIso),
   ]);
-  return { todayIso, strip: weekStrip(tasks, todayIso, 6), waiting, minutesToday: minutes };
+  return { todayIso, strip: weekStrip(tasks, todayIso, 6), due: dueSpread(tasks, todayIso), waiting, minutesToday: minutes };
 }
 
 /** Finished tasks that wait for a check. */

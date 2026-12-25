@@ -1,62 +1,30 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 import { PhoneCall, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { quickBillsUpdateAction, undoQuickBillsUpdateAction } from '@/lib/actions/billing';
 
-export interface BillKeyLite { ledgerGuid: string; reference: string }
+import { useLogBills, type BillKeyLite } from '@/components/billing/use-log-bills';
+
+export type { BillKeyLite };
 const keyOf = (b: BillKeyLite) => `${b.ledgerGuid}~${b.reference}`;
-/** Bills per request, so a long selection never runs into the server's time limit. */
-const CHUNK = 25;
 
 const Ctx = React.createContext<{ picked: Set<string>; set: (next: Set<string>) => void; all: string[]; busy: boolean } | null>(null);
 
-/** Tick bills in the list inside and update them together. Wraps server-rendered rows; put a BillTick in each. */
+/** The ticked bills of the wrapper around a list. */
+export const useBulkBills = () => React.useContext(Ctx);
+
+/** Tick bills in the list inside and update them together. Wraps server-rendered rows; put a BillTick in each, or use a BillList. */
 export function BulkBills({ bills, children }: { bills: BillKeyLite[]; children: React.ReactNode }) {
   const outer = React.useContext(Ctx);
-  const router = useRouter();
   const [picked, set] = React.useState<Set<string>>(new Set());
-  const [progress, setProgress] = React.useState<string | null>(null);
-  const [refreshing, startRefresh] = React.useTransition();
-  const busy = progress !== null || refreshing;
-  const refresh = () => startRefresh(() => router.refresh());
+  const { log: logBills, progress, busy } = useLogBills();
 
   // Only what is on screen counts: a filter can take a ticked bill out of the list.
   const chosen = bills.filter((b) => picked.has(keyOf(b)));
   const value = React.useMemo(() => ({ picked, set, all: bills.map(keyOf), busy }), [picked, bills, busy]);
 
-  async function undo(done: BillKeyLite[]) {
-    let undone = 0;
-    for (let i = 0; i < done.length; i += CHUNK) {
-      const r = await undoQuickBillsUpdateAction({ bills: done.slice(i, i + CHUNK) }).catch(() => null);
-      if (r?.success) undone += r.data.undone;
-    }
-    if (undone === done.length) toast.success(`${undone} ${undone === 1 ? 'bill is' : 'bills are'} back as they were`);
-    else toast.error(`${undone} of ${done.length} undone. Open the others to correct them`);
-    refresh();
-  }
-
-  async function log(kind: 'sent' | 'followed_up') {
-    const done: BillKeyLite[] = [];
-    let skipped = 0; let failed = 0;
-    for (let i = 0; i < chosen.length; i += CHUNK) {
-      setProgress(`Saving ${Math.min(i + CHUNK, chosen.length)} of ${chosen.length}`);
-      const part = chosen.slice(i, i + CHUNK).map(({ ledgerGuid, reference }) => ({ ledgerGuid, reference }));
-      const r = await quickBillsUpdateAction({ bills: part, kind }).catch(() => null);
-      if (r?.success) { done.push(...r.data.done); skipped += r.data.skipped; failed += r.data.failed; } else failed += part.length;
-    }
-    setProgress(null);
-    const rest = [skipped && `${skipped} already logged today`, failed && `${failed} could not be saved`].filter(Boolean).join(', ');
-    const what = kind === 'sent' ? 'logged as sent' : 'followed up';
-    if (done.length > 0) {
-      toast.success(`${done.length} ${done.length === 1 ? 'bill' : 'bills'} ${what}`, { description: rest || 'The next follow-up is planned', duration: 12000, action: { label: 'Undo', onClick: () => void undo(done) } });
-    } else toast.error(rest ? `Nothing changed: ${rest}` : 'Nothing changed');
-    if (failed === 0) set(new Set());
-    refresh();
-  }
+  const log = async (kind: 'sent' | 'followed_up') => { if (await logBills(chosen, kind)) set(new Set()); };
 
   // Two lists on one tab share the selection of the wrapper around them, so there is only ever one bar.
   if (outer) return <>{children}</>;

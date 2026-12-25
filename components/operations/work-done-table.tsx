@@ -1,11 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataList, type ListRow } from '@/components/list/DataList';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDateIST, formatTimeIST, displayTaskName } from '@/lib/utils';
 import { WorkDoneRowActions } from '@/components/operations/work-done-actions';
-import { groupByDay } from '@/lib/services/work-done-days';
 import { formatMinutes } from '@/lib/services/workdone-report';
 
 interface Props {
@@ -18,80 +18,44 @@ interface Props {
   userRole: 'admin' | 'team';
 }
 
+type Row = ListRow & { log: any };
+const NOUN = { one: 'entry', many: 'entries' };
+const HEIGHTS = { compact: 44, comfortable: 56 };
+const START: ListStart = { sort: { columnId: 'date', dir: 'desc' }, groupBy: 'date', density: 'compact' };
+
 export default function WorkDoneTable({ logs, clients, tasks, canViewAll, canManage, currentUserId, userRole }: Props) {
-  const days = groupByDay<any>(logs);
-  const cols = canViewAll ? 5 : 4;
   // The list stops at 200, which can cut the oldest day short; its total would then be wrong.
   const capped = logs.length >= 200;
   const [selected, setSelected] = React.useState<any>(null);
 
+  const columns = React.useMemo((): ListColumn[] => [
+    { id: 'note', label: 'Activity', kind: 'text', width: 190, fixed: true, grow: true, group: false },
+    { id: 'client', label: 'Client', kind: 'text', width: 115, grow: true },
+    { id: 'task', label: 'Task', kind: 'text', width: 90, grow: true },
+    ...(canViewAll ? [{ id: 'staff', label: 'Staff', kind: 'text' as const, width: 88 }] : []),
+    { id: 'time', label: 'Time', kind: 'text', width: 78, group: false },
+    { id: 'minutes', label: 'Spent', kind: 'amount', width: 72, time: true, hint: 'minutes', total: true },
+    { id: 'date', label: 'Date', kind: 'date', width: 105, group: true, off: true },
+  ], [canViewAll]);
+  const rows = React.useMemo(() => logs.map((l): Row => ({
+    id: l.id, log: l,
+    values: {
+      note: l.note, client: l.client_id ? l.clients?.business_name ?? 'Archived client' : null, task: l.task_id ? (l.tasks ? displayTaskName(l.tasks) : 'Archived task') : null, staff: l.users_profile?.full_name ?? null,
+      time: l.started_at ? `${formatTimeIST(l.started_at)}${l.ended_at ? ` – ${formatTimeIST(l.ended_at)}` : ''}` : null, minutes: l.duration_minutes, date: l.work_date,
+    },
+    sorts: { time: l.started_at },
+    actions: <WorkDoneRowActions entry={l} canEdit={canManage && (userRole === 'admin' || l.user_id === currentUserId)} clients={clients} tasks={tasks} />,
+  })), [logs, clients, tasks, canManage, userRole, currentUserId]);
+
   return (
     <>
-      <div className="tff-card overflow-hidden">
-        <Table className="max-md:block">
-          <TableHeader className="max-md:hidden">
-            <TableRow>
-              <TableHead className="w-44">Time</TableHead>
-              {canViewAll && <TableHead className="w-36">Staff</TableHead>}
-              <TableHead>Activity</TableHead>
-              <TableHead className="w-20 text-right">Duration</TableHead>
-              <TableHead className="w-20"><span className="sr-only">Actions</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="max-md:block">
-            {days.map((d, i) => (
-              <React.Fragment key={d.date}>
-                <TableRow className="bg-slate-50 hover:bg-slate-50 max-md:block max-md:[&>td]:block">
-                  <TableCell colSpan={cols} className="py-1.5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[13px] font-semibold text-slate-900">{formatDateIST(d.date)}</span>
-                      <span className="text-xs tabular-nums text-slate-500">{capped && i === days.length - 1 ? 'Part of the day' : `${d.entries.length} ${d.entries.length === 1 ? 'entry' : 'entries'}, ${formatMinutes(d.minutes)}`}</span>
-                    </div>
-                  </TableCell>
-                </TableRow>
-                {d.entries.map((l) => (
-                  <TableRow key={l.id} className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:p-3 max-md:[&>td]:p-0">
-                    <TableCell className="whitespace-nowrap align-top text-[13px] tabular-nums text-slate-600">
-                      {l.started_at ? `${formatTimeIST(l.started_at)}${l.ended_at ? ` – ${formatTimeIST(l.ended_at)}` : ''}` : 'No time'}
-                    </TableCell>
-                    {canViewAll && <TableCell className="align-top text-[13px] text-slate-700">{l.users_profile?.full_name ?? '—'}</TableCell>}
-                    <TableCell className="align-top max-md:order-1 max-md:w-full">
-                      <button
-                        type="button"
-                        onClick={() => setSelected(l)}
-                        className="line-clamp-2 w-full break-words rounded text-left text-slate-900 hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30"
-                        title="Open the full entry"
-                      >
-                        {l.note || 'No note'}
-                      </button>
-                      {(l.client_id || l.task_id) && (
-                        <span className="mt-0.5 block text-xs text-slate-500">
-                          {[l.client_id && (l.clients?.business_name ?? 'Archived client'), l.task_id && (l.tasks ? displayTaskName(l.tasks) : 'Archived task')].filter(Boolean).join(' · ')}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right align-top tabular-nums max-md:ml-auto">{formatMinutes(l.duration_minutes)}</TableCell>
-                    <TableCell className="align-top">
-                      <WorkDoneRowActions
-                        entry={l}
-                        canEdit={canManage && (userRole === 'admin' || l.user_id === currentUserId)}
-                        clients={clients}
-                        tasks={tasks}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </React.Fragment>
-            ))}
-            {logs.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={cols} className="py-12 text-center text-slate-500">No work logged for this selection.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-        {capped && <p className="border-t border-[#E8EAEE] p-3 text-xs text-slate-500">Showing the latest 200 entries. Choose a shorter range to see the rest, or use Export for everything.</p>}
-      </div>
+      <DataList<Row> id="work-done" label="Work done" noun={NOUN} columns={columns} rows={rows} start={START} heights={HEIGHTS} actionsWidth={72} empty="No work logged for this selection."
+        cell={({ log: l }, col) => {
+          if (col === 'time') return l.started_at ? <span className="block whitespace-nowrap text-xs tabular-nums">{formatTimeIST(l.started_at)}{l.ended_at && <span className="block text-slate-500">{formatTimeIST(l.ended_at)}</span>}</span> : <span className="text-slate-500">No time</span>;
+          if (col === 'note') return <button type="button" onClick={() => setSelected(l)} className="line-clamp-2 w-full break-words rounded text-left text-slate-900 hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/30" title="Open the full entry">{l.note || 'No note'}</button>;
+          return undefined;
+        }} />
+      {capped && <p className="text-xs text-slate-500">Showing the latest 200 entries, so the oldest day may be cut short. Choose a shorter range to see the rest, or use Export for everything.</p>}
 
       {selected && (
         <Dialog open onOpenChange={(open) => !open && setSelected(null)}>

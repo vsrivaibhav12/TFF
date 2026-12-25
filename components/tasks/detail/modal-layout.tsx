@@ -7,7 +7,6 @@ import { Timeline, TimelineRow } from '@/components/ui/timeline';
 import { describeTaskActivity } from '@/lib/services/activity-words';
 import { formatPeriodColumns } from '@/lib/periods';
 import { registrationName } from '@/lib/services/gst-registrations';
-import { DockLink } from '@/components/shell/dock-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -42,7 +41,6 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
     taskTemplates,
     currentUserId,
     canEditSteps,
-    clientPath,
     isClosed,
     editMode,
     editing,
@@ -83,9 +81,7 @@ export default function TaskDetailModalLayout({ ctx }: { ctx: TaskDetailCtx }) {
             <div className="flex items-start gap-3">
               <ServiceTile name={task.sub_services?.name ?? task.title} />
               <div className="min-w-0">
-                <DockLink item={{ type: 'client', id: task.client_id }} href={clientPath} className="text-xs font-medium text-slate-500 hover:text-teal-700">
-                  {task.clients?.business_name}
-                </DockLink>
+                <div className="text-xs font-medium text-slate-500">{task.clients?.business_name}</div>
                 <h1 className="text-[17px] font-semibold leading-snug tracking-tight text-slate-900">
                   {task.sub_services ? displayTaskName(task as never) : task.title}
                 </h1>

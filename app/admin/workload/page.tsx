@@ -1,9 +1,9 @@
+import { DataList } from '@/components/list/DataList';
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { listOpenTaskLoad } from '@/lib/repositories/tasks';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { PageHeader } from '@/components/ui/page-header';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import EmptyState from '@/components/sophistication/empty-state';
 import { todayIST } from '@/lib/utils';
 
@@ -53,48 +53,30 @@ export default async function WorkloadPage() {
       {list.length === 0 ? (
         <EmptyState title="No open tasks" body="There is no pending or in-progress work to balance." variant="tasks" />
       ) : (
-        <div className="tff-card overflow-x-auto">
-          <Table className="min-w-[760px]">
-            <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                <TableHead>Team member</TableHead>
-                <TableHead className="w-[28%]">Open tasks</TableHead>
-                <TableHead className="text-right">Overdue</TableHead>
-                <TableHead className="text-right">This week</TableHead>
-                <TableHead className="text-right">Next week</TableHead>
-                <TableHead className="text-right">Later</TableHead>
-                <TableHead className="text-right">No date</TableHead>
-                <TableHead className="text-right">Stuck</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.map((r) => {
-                const href = r.id ? `/admin/tasks?assigned=${r.id}&status=pending,in_progress` : '/admin/tasks?assigned=unassigned&status=pending,in_progress';
-                return (
-                  <TableRow key={r.id ?? 'unassigned'} className="hover:bg-[#F8FBFB]">
-                    <TableCell className="text-sm font-medium text-slate-900">
-                      <Link href={href} className="hover:text-teal-700">{r.name}</Link>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden" role="img" aria-label={`${r.total} open tasks`}>
-                          <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.round((r.total / max) * 100)}%` }} />
-                        </div>
-                        <span className="w-8 text-right text-sm font-semibold tabular-nums text-slate-900">{r.total}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell className={`text-right text-sm tabular-nums ${r.overdue > 0 ? 'font-semibold text-red-600' : 'text-slate-500'}`}>{r.overdue}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums text-slate-700">{r.thisWeek}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums text-slate-700">{r.nextWeek}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums text-slate-500">{r.later}</TableCell>
-                    <TableCell className="text-right text-sm tabular-nums text-slate-500">{r.noDate}</TableCell>
-                    <TableCell className={`text-right text-sm tabular-nums ${r.stuck > 0 ? 'font-semibold text-amber-600' : 'text-slate-500'}`}>{r.stuck}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <DataList id="workload" label="Workload" noun={{ one: 'person', many: 'people' }} fileName="workload" start={{ sort: { columnId: 'open', dir: 'desc' }, density: 'comfortable' }}
+          columns={[
+            { id: 'name', label: 'Team member', kind: 'text', width: 180, fixed: true, grow: true, group: false },
+            { id: 'open', label: 'Open tasks', kind: 'amount', width: 240, total: true },
+            { id: 'overdue', label: 'Overdue', kind: 'amount', width: 95, total: true },
+            { id: 'thisWeek', label: 'This week', kind: 'amount', width: 95, total: true },
+            { id: 'nextWeek', label: 'Next week', kind: 'amount', width: 95, total: true },
+            { id: 'later', label: 'Later', kind: 'amount', width: 90, total: true },
+            { id: 'noDate', label: 'No date', kind: 'amount', width: 90, total: true },
+            { id: 'stuck', label: 'Stuck', kind: 'amount', width: 90, total: true },
+          ]}
+          rows={list.map((r) => {
+            const href = `/admin/tasks?assigned=${r.id ?? 'unassigned'}&status=pending,in_progress`;
+            return {
+              id: r.id ?? 'unassigned', href,
+              values: { name: r.name, open: r.total, overdue: r.overdue, thisWeek: r.thisWeek, nextWeek: r.nextWeek, later: r.later, noDate: r.noDate, stuck: r.stuck },
+              cells: {
+                name: <Link href={href} className="block truncate font-medium text-slate-900 hover:text-teal-700">{r.name}</Link>,
+                open: <span className="flex w-52 items-center gap-3"><span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-teal-500" style={{ width: `${Math.round((r.total / max) * 100)}%` }} /></span><span className="w-8 text-right font-semibold text-slate-900">{r.total}</span></span>,
+                ...(r.overdue > 0 ? { overdue: <span className="font-semibold text-red-600">{r.overdue}</span> } : {}),
+                ...(r.stuck > 0 ? { stuck: <span className="font-semibold text-amber-600">{r.stuck}</span> } : {}),
+              },
+            };
+          })} />
       )}
     </div>
   );

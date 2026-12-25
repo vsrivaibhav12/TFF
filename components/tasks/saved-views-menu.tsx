@@ -37,12 +37,12 @@ export function SavedViewsMenu({ views, currentUserId, isAdmin }: { views: Saved
   const [pending, startTransition] = useTransition();
 
   const currentQuery = sanitizeQuery(params.toString());
-  const active = views.find((v) => v.query === currentQuery && (v.query !== '' || params.toString() === ''));
+  const active = views.find((v) => v.query === currentQuery && (v.query !== '' || [...params.keys()].every((k) => k === 'dock')));
   const mine = views.filter((v) => v.owner_id === currentUserId);
   const shared = views.filter((v) => v.owner_id !== currentUserId && v.is_shared);
 
   function apply(v: SavedViewItem) {
-    if (v.layout.order.length > 0 || Object.keys(v.layout.visible).length > 0) writeTableLayout(TASK_TABLE_ID, v.layout);
+    if (v.layout.order.length > 0 || Object.keys(v.layout.visible).length > 0 || v.layout.list) writeTableLayout(TASK_TABLE_ID, v.layout);
     router.push(v.query ? `${pathname}?${v.query}` : pathname);
     setOpen(false);
   }
@@ -131,7 +131,7 @@ export function SavedViewsMenu({ views, currentUserId, isAdmin }: { views: Saved
             Share with everyone
           </label>
           <Button type="button" size="sm" className="w-full" onClick={save} disabled={pending || !name.trim()}>Save view</Button>
-          <p className="text-xs text-slate-500">Saves the filters you have on and your column layout. Saving a name you already use replaces it.</p>
+          <p className="text-xs text-slate-500">Saves the filters, sorting and grouping you have on and your column layout. Saving a name you already use replaces it.</p>
         </div>
       </PopoverContent>
     </Popover>

@@ -3,22 +3,20 @@ import { requireRole } from '@/lib/auth/require-role';
 import { getAdminDashboardData } from '@/lib/services/dashboard-service';
 import { listComplianceTasks } from '@/lib/repositories/compliance-tasks';
 import { listExpiringDsc } from '@/lib/repositories/dsc';
-import { DeadlineProgress, WorkloadBars } from '@/components/dashboard/home-widgets';
+import { HomeBoard } from '@/components/dashboard/home-board';
+import { summarizeByClient } from '@/lib/services/billing-view';
+import { DeadlineProgress, LargestDues, TeamToday, WorkloadBars } from '@/components/dashboard/home-widgets';
 import { getAdminHome, getUnbilledSummary, countTasksToCheck } from '@/lib/services/home-service';
 import { getFirmSettings } from '@/lib/repositories/firm-settings';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { addDaysIso, formatInrCompact } from '@/lib/services/home-metrics';
 import Link from 'next/link';
-import {
-  AlertTriangle,
-  CalendarClock,
-  Wallet,
-  ShieldCheck,
-  LogIn } from 'lucide-react';
+import { CalendarClock, Wallet, ShieldCheck, LogIn } from 'lucide-react';
 import { todayIST } from '@/lib/utils';
 import { Pill } from '@/components/ui/pill';
 import { HomeHero } from '@/components/dashboard/home-hero';
 import { StatCard } from '@/components/ui/stat-card';
+import { WorkBeam } from '@/components/dashboard/work-beam';
 import { MyDay } from '@/components/dashboard/my-day';
 import { buildMyDay } from '@/lib/services/my-day';
 import { stagesWaitingFor } from '@/lib/services/tracker-jobs';
@@ -113,7 +111,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
       color: 'red' as AttentionItem['color'],
       href: `/admin/tasks/${t.id}`,
     })),
-  ].slice(0, 5);
+  ];
 
   const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck, stages, soonDays: (await getFirmSettings()).soon_days });
 
@@ -137,20 +135,21 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      <HomeBoard id="admin" panels={[
+        { id: 'beam', title: 'Open work by due date', zone: 'top', node: <WorkBeam title="Open work by due date" due={home.due} todayIso={home.todayIso} href="/admin/tasks" /> },
+        { id: 'numbers', title: 'Key numbers', zone: 'top', node: (<div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 md:gap-4">
         <StatCard
-          label="Due this week"
-          value={home.dueThisWeek}
-          hint={`of ${home.open.toLocaleString('en-IN')} open`}
+          label="Waiting on clients"
+          value={home.waiting}
+          hint={home.ageing.d8_plus > 0 ? `${home.ageing.d8_plus} for over a week` : undefined}
           icon={<CalendarClock className="h-5 w-5" />}
-          href={`/admin/tasks?due_from=${home.todayIso}&due_to=${addDaysIso(home.todayIso, 7)}`}
+          href="/admin/tasks?status=blocked"
         />
         <StatCard
-          label="Overdue"
-          value={home.overdue}
-          icon={<AlertTriangle className="h-5 w-5" />}
-          href={`/admin/tasks?due_to=${addDaysIso(home.todayIso, -1)}`}
-          tone="red"
+          label="Waiting for a check"
+          value={toCheck}
+          icon={<ShieldCheck className="h-5 w-5" />}
+          href="/admin/tasks?status=completed&verification=pending"
         />
         <StatCard
           label={billing ? 'Outstanding bills' : 'Done, not yet billed'}
@@ -168,35 +167,23 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
           icon={<LogIn className="h-5 w-5" />}
           href="/admin/attendance"
         />
-      </div>
-
-      <MyDay day={day} base="/admin" canManageBills />
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7">
-          <ComplianceProgress
+      </div>) },
+        { id: 'my-day', title: 'My day', zone: 'main', node: <MyDay day={day} base="/admin" canManageBills /> },
+        { id: 'attention', title: 'Needs attention', zone: 'main', node: <NeedsAttentionHub items={attentionItems} /> },
+        { id: 'compliance', title: 'Compliance progress', zone: 'main', node: (<ComplianceProgress
             rows={progressRows}
             view={view}
             monthKey={monthKey}
             currentMonthKey={currentMonthKey}
             basePath="/admin"
             complianceHref="/admin/compliance"
-          />
-        </div>
-        <div className="lg:col-span-5">
-          <DeadlineProgress rows={deadlineRows} href="/admin/compliance" />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 space-y-4">
-          <NeedsAttentionHub items={attentionItems} />
-          <PriorityList title="Next due across the firm" tasks={recentTasks} href="/admin/tasks" />
-        </div>
-        <div className="lg:col-span-5 space-y-4">
-          <WorkloadBars rows={home.workload} tasksHref="/admin/tasks" />
-          {dscSegments.length > 0 && (
-            <Link href="/admin/dsc" className="tff-card p-4 flex items-center gap-3 hover:-translate-y-0.5 transition-all">
+          />) },
+        { id: 'next-due', title: 'Next due across the firm', zone: 'main', node: <PriorityList title="Next due across the firm" tasks={recentTasks} href="/admin/tasks" /> },
+        { id: 'team-today', title: 'Team today', zone: 'side', node: <TeamToday people={attendanceToday.people} href="/admin/attendance" /> },
+        { id: 'workload', title: 'Team workload', zone: 'side', node: <WorkloadBars rows={home.workload} tasksHref="/admin/tasks" /> },
+        ...(billing ? [{ id: 'owed', title: 'Largest dues', zone: 'side' as const, node: <LargestDues rows={summarizeByClient(billing.items).slice(0, 6)} total={billing.open} base="/admin" /> }] : []),
+        { id: 'deadlines', title: 'Next deadlines', zone: 'side', node: <DeadlineProgress rows={deadlineRows} href="/admin/compliance" /> },
+        ...(dscSegments.length > 0 ? [{ id: 'dsc', title: 'DSC expiry', zone: 'side' as const, node: (<Link href="/admin/dsc" className="tff-card p-4 flex items-center gap-3 hover:-translate-y-0.5 transition-all">
               <span className="tff-icon bg-[#FDF3DC] text-[#A16207]"><ShieldCheck /></span>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-slate-900">DSC expiry</div>
@@ -207,10 +194,8 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
                   <span key={s.label} className={`tff-pill ${s.label === '0-30 days' ? 'tff-pill-bad' : s.label === '31-60 days' ? 'tff-pill-warn' : 'tff-pill-mute'}`}>{s.value} in {s.label}</span>
                 ))}
               </div>
-            </Link>
-          )}
-        </div>
-      </div>
+            </Link>) }] : []),
+      ]} />
     </div>
   );
 }

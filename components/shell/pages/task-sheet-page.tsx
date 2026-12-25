@@ -8,7 +8,7 @@ import { listTaskValues, listTrackerColumns } from '@/lib/repositories/trackers'
 import { normalizeLayout } from '@/lib/services/sheet/layout';
 import { buildTaskRows, TASK_LAYOUT } from '@/lib/services/task-sheet';
 import { dayIST, todayIST } from '@/lib/utils';
-import BackButton from '@/components/sophistication/back-button';
+import { ListOrSheet } from '@/components/list/ListOrSheet';
 import { PageHeader } from '@/components/ui/page-header';
 import { OnComputer } from '@/components/sheet/OnComputer';
 import { TaskSheetLoader } from '@/components/tasks/sheet/TaskSheetLoader';
@@ -39,8 +39,8 @@ export default async function TaskSheetPage({ rolePrefix, searchParams }: { role
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <PageHeader title="Tasks sheet" subtitle={more ? `Showing the first ${MOST_TASKS.toLocaleString('en-IN')} tasks. Use the tasks list to find the others.` : 'Every task on one line.'} />
-        <BackButton href={`${rolePrefix}/tasks`} label="Back to tasks" />
+        <PageHeader title="Tasks" subtitle={more ? `Showing the first ${MOST_TASKS.toLocaleString('en-IN')} tasks. Use the tasks list to find the others.` : 'Every task on one line, to type and paste in.'} />
+        <ListOrSheet base={`${rolePrefix}/tasks`} now="sheet" />
       </div>
       <OnComputer href={`${rolePrefix}/tasks`} label="Open the tasks list instead">
         <TaskSheetLoader key={showing} rows={buildTaskRows(tasks, values, custom, names, isAdmin)} readAt={readAt} custom={custom} people={[...names].map(([value, label]) => ({ value, label }))}

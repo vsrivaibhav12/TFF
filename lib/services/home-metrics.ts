@@ -51,6 +51,24 @@ export function ageingBuckets(tasks: SlimTask[], todayIso: string): { d0_3: numb
   return out;
 }
 
+export type DueSpread = { old: number; late: number; today: number; week: number; later: number; none: number };
+
+/** Open tasks by when they are due: over a week late, up to a week late, today, the next 7 days, later, and no date. */
+export function dueSpread(tasks: Array<{ due_date: string | null }>, todayIso: string): DueSpread {
+  const out = { old: 0, late: 0, today: 0, week: 0, later: 0, none: 0 };
+  const weekAgo = addDaysIso(todayIso, -7);
+  const weekOn = addDaysIso(todayIso, 7);
+  for (const { due_date: due } of tasks) {
+    if (!due) out.none += 1;
+    else if (due < weekAgo) out.old += 1;
+    else if (due < todayIso) out.late += 1;
+    else if (due === todayIso) out.today += 1;
+    else if (due <= weekOn) out.week += 1;
+    else out.later += 1;
+  }
+  return out;
+}
+
 /** One entry per day starting today, with how many tasks fall due that day. */
 export function weekStrip(tasks: SlimTask[], todayIso: string, days = 6): Array<{ date: string; weekday: string; count: number }> {
   const counts = new Map<string, number>();

@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { formatTimeIST } from '@/lib/utils';
 import { useRouter } from "next/navigation";
+import { DataList, type ListRow } from '@/components/list/DataList';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
@@ -38,6 +40,17 @@ const statusBadge: Record<string, 'success' | 'danger' | 'warning' | 'info'> = {
   leave: 'warning',
   work_from_home: 'info',
 };
+
+type RosterRow = ListRow & { user: any; log: any };
+const statusText = (log: any): string => (log ? selfStatusLabels[log.status] ?? log.status : 'Not marked');
+const START: ListStart = { density: 'comfortable' };
+const COLUMNS: ListColumn[] = [
+  { id: 'name', label: 'Staff member', kind: 'text', width: 220, fixed: true, grow: true, group: false },
+  { id: 'status', label: 'Status', kind: 'text', width: 150 },
+  { id: 'in', label: 'In', kind: 'text', width: 100 },
+  { id: 'out', label: 'Out', kind: 'text', width: 100 },
+  { id: 'action', label: 'Action', kind: 'action', width: 350, plain: true, fixed: true },
+];
 
 /** Self-marking uses upsert (no reason). Override for others requires reason. */
 export default function AdminAttendanceRoster({ date, teamUsers, logs, currentUserId, readOnly = false, basePath = '/admin/attendance' }: Props) {
@@ -83,6 +96,10 @@ export default function AdminAttendanceRoster({ date, teamUsers, logs, currentUs
     });
   }
 
+  const rows = useMemo(() => teamUsers.map((u): RosterRow => {
+    const log = logs.get(u.id);
+    return { id: u.id, user: u, log, values: { name: u.full_name ?? u.email, status: statusText(log), in: log?.check_in_time ? formatTimeIST(log.check_in_time) : null, out: log?.check_out_time ? formatTimeIST(log.check_out_time) : null }, sorts: { in: log?.check_in_time ?? null, out: log?.check_out_time ?? null } };
+  }), [teamUsers, logs]);
   const isEditing = (userId: string) => editingUserId === userId;
 
   return (
@@ -103,84 +120,23 @@ export default function AdminAttendanceRoster({ date, teamUsers, logs, currentUs
         </span>
       </div>
 
-      <div className="tff-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-slate-50/50 border-b border-slate-200">
-              <th className="text-left px-4 py-3 font-medium text-slate-700">Staff member</th>
-              <th className="text-left px-4 py-3 font-medium text-slate-700">Status</th>
-              <th className="text-left px-4 py-3 font-medium text-slate-700">In</th>
-              <th className="text-left px-4 py-3 font-medium text-slate-700">Out</th>
-              <th className="text-right px-4 py-3 font-medium text-slate-700">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {teamUsers.map((u) => {
-              const log = logs.get(u.id);
-              const editing = isEditing(u.id);
-              const isSelf = u.id === currentUserId;
-              return (
-                <tr key={u.id} className="hover:bg-[#F8FBFB]">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <InitialsAvatar name={u.full_name ?? u.email} />
-                      <span className="font-medium text-slate-900">{u.full_name ?? u.email}</span>
-                      {isSelf && <Badge variant="outline" className="text-xs py-0">You</Badge>}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {editing ? (
-                      <select
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value)}
-                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm"
-                      >
-                        {Object.entries(isSelf ? selfStatusLabels : overrideStatusLabels).map(([k, v]) => (
-                          <option key={k} value={k}>{v}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <Badge variant={log ? statusBadge[log.status] ?? 'default' : 'default'}>
-                        {log ? (isSelf ? selfStatusLabels[log.status] : overrideStatusLabels[log.status]) ?? log.status : "Not marked"}
-                      </Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 tabular-nums">
-                    {log?.check_in_time ? formatTimeIST(log.check_in_time) : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 tabular-nums">
-                    {log?.check_out_time ? formatTimeIST(log.check_out_time) : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {readOnly ? (
-                      <span className="text-xs text-slate-500">—</span>
-                    ) : editing ? (
-                      <div className="space-y-2 inline-block text-left">
-                        {!isSelf && (
-                          <Input
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                            placeholder="Override reason (required)"
-                            className="h-8 text-xs w-56"
-                          />
-                        )}
-                        <div className="flex items-center gap-2 justify-end">
-                          <Button variant="ghost" size="sm" onClick={() => setEditingUserId(null)}>Cancel</Button>
-                          <Button size="sm" onClick={() => save(u.id)} disabled={pending}>Save</Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <Button variant="outline" size="sm" onClick={() => openEdit(u.id, log)}>
-                        {log ? "Edit" : "Mark"}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataList<RosterRow> id="attendance-roster" label="Attendance" noun={{ one: 'person', many: 'people' }} columns={COLUMNS} rows={rows} start={START} fileName={`attendance-${selectedDate}`}
+        cell={({ user: u, log }, col) => {
+          const isSelf = u.id === currentUserId;
+          const editing = isEditing(u.id);
+          if (col === 'name') return <span className="flex items-center gap-2"><InitialsAvatar name={u.full_name ?? u.email} /><span className="truncate font-medium text-slate-900">{u.full_name ?? u.email}</span>{isSelf && <Badge variant="outline" className="py-0 text-xs">You</Badge>}</span>;
+          if (col === 'status') return editing ? (
+            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm">{Object.entries(isSelf ? selfStatusLabels : overrideStatusLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          ) : <Badge variant={log ? statusBadge[log.status] ?? 'default' : 'default'}>{statusText(log)}</Badge>;
+          if (col !== 'action' || readOnly) return undefined;
+          return editing ? (
+            <span className="flex items-center gap-2">
+              {!isSelf && <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" aria-label="Reason" className="h-8 w-44 text-xs" />}
+              <Button size="sm" onClick={() => save(u.id)} disabled={pending}>Save</Button>
+              <Button variant="ghost" size="sm" onClick={() => setEditingUserId(null)}>Cancel</Button>
+            </span>
+          ) : <Button variant="outline" size="sm" onClick={() => openEdit(u.id, log)}>{log ? 'Edit' : 'Mark'}</Button>;
+        }} />
     </div>
   );
 }

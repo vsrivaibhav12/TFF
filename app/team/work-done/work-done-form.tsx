@@ -19,16 +19,19 @@ export default function WorkDoneForm({ clients, tasks, start = '09:00' }: { clie
   const [open, setOpen] = useState(false); // phones only: the form opens on request, so the day's list is not pushed down
   const router = useRouter();
   // Log work buttons elsewhere arrive with ?log=1 and expect the form, not a button to open it.
-  const asked = useSearchParams().get('log') === '1';
+  const params = useSearchParams();
+  const asked = params.get('log') === '1';
+  // Log time beside a client on Home arrives with that client chosen; it can be changed like any other.
+  const forClient = asked ? clients.find((c) => c.id === params.get('client'))?.id as string | undefined : undefined;
   useEffect(() => { if (asked) setOpen(true); }, [asked]);
   const blank = (from: string) => ({ work_date: todayIST(), start_time: from, end_time: '', duration_minutes: '' as unknown as number, note: '' });
   const [pending, startTransition] = useTransition();
-  const [selectedClientId, setSelectedClientId] = useState<string | undefined>();
+  const [selectedClientId, setSelectedClientId] = useState<string | undefined>(forClient);
   const [selectedTaskId, setSelectedTaskId] = useState<string | undefined>();
 
   const form = useForm<WorkDoneFormInput, unknown, WorkDoneFormValues>({
     resolver: zodResolver(workDoneFormSchema),
-    defaultValues: blank(start),
+    defaultValues: { ...blank(start), ...(forClient ? { client_id: forClient } : {}) },
   });
 
   const taskClientMap = useMemo(() => {

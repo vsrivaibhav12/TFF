@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { DataList, type ListRow } from '@/components/list/DataList';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,6 +18,14 @@ interface Group {
   name: string;
   description: string | null;
 }
+
+type GroupRow = ListRow & { group: Group };
+const START: ListStart = { sort: { columnId: 'name', dir: 'asc' }, density: 'comfortable' };
+const COLUMNS: ListColumn[] = [
+  { id: 'name', label: 'Name', kind: 'text', width: 260, fixed: true, grow: true, group: false },
+  { id: 'description', label: 'Description', kind: 'text', width: 320, grow: true, group: false },
+  { id: 'actions', label: 'Actions', kind: 'action', width: 90, fixed: true, plain: true },
+];
 
 export default function ClientGroupsClient({ groups }: { groups: Group[] }) {
   const router = useRouter();
@@ -72,6 +82,8 @@ export default function ClientGroupsClient({ groups }: { groups: Group[] }) {
     });
   }
 
+  const rows = useMemo(() => groups.map((g): GroupRow => ({ id: g.id, group: g, values: { name: g.name, description: g.description } })), [groups]);
+
   return (
     <div className="space-y-6 max-w-4xl">
       <ConfirmDialog />
@@ -102,58 +114,24 @@ export default function ClientGroupsClient({ groups }: { groups: Group[] }) {
         )}
       </div>
 
-      <div className="tff-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 border-b border-slate-200">
-            <tr>
-              <th className="text-left px-4 py-3 font-semibold text-slate-500 text-xs">Name</th>
-              <th className="text-left px-4 py-3 font-semibold text-slate-500 text-xs">Description</th>
-              <th className="text-right px-4 py-3 font-semibold text-slate-500 text-xs">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => (
-              <tr key={g.id} className="border-b border-slate-100 last:border-0">
-                {editingId === g.id ? (
-                  <>
-                    <td className="px-4 py-3">
-                      <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="h-8" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <Input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} className="h-8" />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onUpdate(g.id)} disabled={pending}>
-                          <Check className="h-4 w-4 text-teal-600" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
-                          <X className="h-4 w-4 text-slate-500" />
-                        </Button>
-                      </div>
-                    </td>
-                  </>
-                ) : (
-                  <>
-                    <td className="px-4 py-3 font-medium text-slate-900">{g.name}</td>
-                    <td className="px-4 py-3 text-slate-500">{g.description || '—'}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingId(g.id); setEditName(g.name); setEditDesc(g.description || ''); }}>
-                          <Pencil className="h-4 w-4 text-slate-500" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onDelete(g.id)}>
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
-                      </div>
-                    </td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataList<GroupRow> id="client-groups" label="Client groups" noun={{ one: 'group', many: 'groups' }} columns={COLUMNS} rows={rows} start={START} search="Search groups" fileName="client-groups"
+        cell={({ group: g }, col) => {
+          const editing = editingId === g.id;
+          if (col === 'name') return editing ? <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="h-8" aria-label="Name" /> : <span className="block truncate font-medium text-slate-900">{g.name}</span>;
+          if (col === 'description' && editing) return <Input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} className="h-8" aria-label="Description" />;
+          if (col !== 'actions') return undefined;
+          return editing ? (
+            <span className="flex gap-1">
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onUpdate(g.id)} disabled={pending} aria-label="Save"><Check className="h-4 w-4 text-teal-600" /></Button>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)} aria-label="Cancel"><X className="h-4 w-4 text-slate-500" /></Button>
+            </span>
+          ) : (
+            <span className="flex gap-1">
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingId(g.id); setEditName(g.name); setEditDesc(g.description || ''); }} aria-label={`Edit ${g.name}`}><Pencil className="h-4 w-4 text-slate-500" /></Button>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onDelete(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+            </span>
+          );
+        }} />
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { DataList } from '@/components/list/DataList';
+import { FullText } from '@/components/list/FullText';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { listWorkDoneDetailed } from '@/lib/repositories/work-done';
@@ -7,7 +9,6 @@ import { summariseWorkDone, formatMinutes } from '@/lib/services/workdone-report
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import EmptyState from '@/components/sophistication/empty-state';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ReportFilters } from '@/components/reports/report-filters';
 import { ReportExport } from '@/components/reports/report-export';
 import { BarList, DayColumns, Pager } from '@/components/reports/report-bits';
@@ -23,7 +24,7 @@ interface SearchParams {
   page?: string;
 }
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 1000;
 
 export default async function WorkDoneReportsPage({ searchParams: searchParamsPromise }: { searchParams: Promise<SearchParams> }, _rolePrefix: string) {
   const searchParams = await searchParamsPromise;
@@ -151,37 +152,21 @@ export default async function WorkDoneReportsPage({ searchParams: searchParamsPr
             </section>
           </div>
 
-          <section className="tff-card overflow-hidden" aria-label="All entries">
-            <div className="px-5 py-3 border-b border-slate-100 flex items-baseline justify-between">
+          <section className="space-y-2" aria-label="All entries">
+            <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-semibold text-slate-900">All entries</h2>
               <span className="text-xs text-slate-500 tabular-nums">{rows.length} in total</span>
             </div>
-            <div className="overflow-x-auto">
-              <Table className="min-w-[860px]">
-                <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                    <TableHead className="w-28">Date</TableHead>
-                    <TableHead>Member</TableHead>
-                    <TableHead>Client</TableHead>
-                    <TableHead>Task</TableHead>
-                    <TableHead className="text-right w-24">Time</TableHead>
-                    <TableHead>Note</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {pageRows.map((r) => (
-                    <TableRow key={r.id} className="hover:bg-[#F8FBFB]">
-                      <TableCell className="text-sm tabular-nums text-slate-700 whitespace-nowrap">{formatDateIST(r.work_date)}</TableCell>
-                      <TableCell className="text-sm font-medium text-slate-900">{r.user_name}</TableCell>
-                      <TableCell className="text-sm text-slate-700">{r.client_name}</TableCell>
-                      <TableCell className="text-sm text-slate-700 max-w-[16rem] truncate" title={r.task_title}>{r.task_title}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums font-medium text-slate-900">{formatMinutes(r.duration_minutes)}</TableCell>
-                      <TableCell className="text-sm text-slate-500 max-w-[20rem] truncate" title={r.note ?? ''}>{r.note || '—'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataList id="report-work-done" label="Work done entries" noun={{ one: 'entry', many: 'entries' }} fileName={`work-done_${range.from}_${range.to}`}
+              columns={[
+                { id: 'date', label: 'Date', kind: 'date', width: 110, fixed: true, group: true },
+                { id: 'member', label: 'Member', kind: 'text', width: 140 },
+                { id: 'client', label: 'Client', kind: 'text', width: 180, grow: true },
+                { id: 'task', label: 'Task', kind: 'text', width: 180, grow: true },
+                { id: 'minutes', label: 'Time', kind: 'amount', width: 95, time: true, hint: 'minutes', total: true },
+                { id: 'note', label: 'Note', kind: 'text', width: 220, grow: true },
+              ]}
+              rows={pageRows.map((r) => ({ id: r.id, values: { date: r.work_date, member: r.user_name, client: r.client_name, task: r.task_title, minutes: r.duration_minutes, note: r.note || null }, cells: r.note ? { note: <FullText text={r.note} /> } : undefined }))} />
             <Pager page={page} pages={pages} total={rows.length} pageSize={PAGE_SIZE} hrefFor={hrefFor} />
           </section>
         </>

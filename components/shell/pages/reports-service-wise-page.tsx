@@ -1,12 +1,9 @@
+import { DataList } from '@/components/list/DataList';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import EmptyState from '@/components/sophistication/empty-state';
-import ExportButton from '@/components/sophistication/export-button';
 
 import BackButton from '@/components/sophistication/back-button';
 
@@ -101,52 +98,24 @@ export default async function ServiceWiseReportPage({ searchParams: searchParams
         <div className="tff-card p-5"><div className="tff-kpi-value text-amber-600">₹{grandTotalPending.toLocaleString('en-IN')}</div><div className="tff-kpi-label mt-1">Pending</div></div>
       </div>
 
-      <div className="flex justify-end">
-        <ExportButton data={Object.values(byService).flatMap((svc) => Object.values(svc.subServices).map((ss) => ({
-          service: svc.serviceName,
-          'sub service': ss.name,
-          code: ss.code,
-          clients: ss.clientCount,
-          'tasks done': ss.completedTasks,
-          fee: ss.totalFee,
-          billed: ss.totalBilled,
-          pending: ss.totalPending,
-        })))} filename={`service-wise-${fy}`} />
-      </div>
       {Object.keys(byService).length === 0 ? (
         <EmptyState title="No data" body="No active client services found." variant="chart" />
       ) : (
-        <div className="space-y-4">
-          {Object.values(byService).map((svc) => (
-            <div key={svc.serviceName} className="tff-card overflow-hidden">
-              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-slate-900">{svc.serviceName}</div>
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                    <TableHead>Sub-service</TableHead>
-                    <TableHead className="text-right">Clients</TableHead>
-                    <TableHead className="text-right">Tasks done</TableHead>
-                    <TableHead className="text-right">Fee</TableHead>
-                    <TableHead className="text-right">Billed</TableHead>
-                    <TableHead className="text-right">Pending</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {Object.values(svc.subServices).map((ss) => (
-                    <TableRow key={ss.code}>
-                      <TableCell className="font-medium text-slate-900">{ss.name} <span className="text-xs text-slate-500 font-mono">({ss.code})</span></TableCell>
-                      <TableCell className="text-right tabular-nums">{ss.clientCount}</TableCell>
-                      <TableCell className="text-right tabular-nums">{ss.completedTasks}</TableCell>
-                      <TableCell className="text-right tabular-nums">{ss.totalFee > 0 ? `₹${ss.totalFee.toLocaleString('en-IN')}` : '—'}</TableCell>
-                      <TableCell className="text-right tabular-nums text-teal-700">{ss.totalBilled > 0 ? `₹${ss.totalBilled.toLocaleString('en-IN')}` : '—'}</TableCell>
-                      <TableCell className="text-right tabular-nums text-amber-700">{ss.totalPending > 0 ? `₹${ss.totalPending.toLocaleString('en-IN')}` : '—'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ))}
-        </div>
+        <DataList id="report-service-wise" label="Services" noun={{ one: 'sub-service', many: 'sub-services' }} fileName={`service-wise-${fy}`} start={{ groupBy: 'service' }}
+          columns={[
+            { id: 'sub', label: 'Sub-service', kind: 'text', width: 240, fixed: true, grow: true },
+            { id: 'service', label: 'Service', kind: 'text', width: 160, off: true },
+            { id: 'code', label: 'Code', kind: 'text', width: 110 },
+            { id: 'clients', label: 'Clients', kind: 'amount', width: 95, total: true },
+            { id: 'done', label: 'Tasks done', kind: 'amount', width: 105, total: true },
+            { id: 'fee', label: 'Fee', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'billed', label: 'Billed', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'pending', label: 'Pending', kind: 'amount', width: 120, money: true, total: true },
+          ]}
+          rows={Object.values(byService).flatMap((svc) => Object.entries(svc.subServices).map(([id, ss]) => ({
+            id: `${svc.serviceName}:${id}`,
+            values: { sub: ss.name, service: svc.serviceName, code: ss.code, clients: ss.clientCount, done: ss.completedTasks, fee: ss.totalFee || null, billed: ss.totalBilled || null, pending: ss.totalPending || null },
+          })))} />
       )}
     </div>
   );

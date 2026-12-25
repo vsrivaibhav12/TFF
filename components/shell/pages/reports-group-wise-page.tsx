@@ -1,12 +1,9 @@
+import { DataList } from '@/components/list/DataList';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import EmptyState from '@/components/sophistication/empty-state';
-import ExportButton from '@/components/sophistication/export-button';
 
 import BackButton from '@/components/sophistication/back-button';
 
@@ -100,48 +97,22 @@ export default async function GroupWiseReportPage({ searchParams: searchParamsPr
         <div className="tff-card p-5"><div className="tff-kpi-value text-amber-600">₹{grandTotalPending.toLocaleString('en-IN')}</div><div className="tff-kpi-label mt-1">Pending</div></div>
       </div>
 
-      <div className="flex justify-end">
-        <ExportButton data={Object.values(byGroup).map((g) => ({
-          group: g.name,
-          clients: g.clientCount,
-          services: g.serviceCount,
-          'tasks done': g.tasksCompleted,
-          fee: g.totalFee,
-          billed: g.totalBilled,
-          pending: g.totalPending,
-        }))} filename={`group-wise-${fy}`} />
-      </div>
       {Object.keys(byGroup).length === 0 ? (
         <EmptyState title="No data" body="No client groups found." variant="chart" />
       ) : (
-        <div className="tff-card overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                <TableHead>Group</TableHead>
-                <TableHead className="text-right">Clients</TableHead>
-                <TableHead className="text-right">Services</TableHead>
-                <TableHead className="text-right">Tasks done</TableHead>
-                <TableHead className="text-right">Fee</TableHead>
-                <TableHead className="text-right">Billed</TableHead>
-                <TableHead className="text-right">Pending</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {Object.values(byGroup).map((g) => (
-                <TableRow key={g.name}>
-                  <TableCell className="font-medium text-slate-900">{g.name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{g.clientCount}</TableCell>
-                  <TableCell className="text-right tabular-nums">{g.serviceCount}</TableCell>
-                  <TableCell className="text-right tabular-nums">{g.tasksCompleted}</TableCell>
-                  <TableCell className="text-right tabular-nums">{g.totalFee > 0 ? `₹${g.totalFee.toLocaleString('en-IN')}` : '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums text-teal-700">{g.totalBilled > 0 ? `₹${g.totalBilled.toLocaleString('en-IN')}` : '—'}</TableCell>
-                  <TableCell className="text-right tabular-nums text-amber-700">{g.totalPending > 0 ? `₹${g.totalPending.toLocaleString('en-IN')}` : '—'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataList id="report-group-wise" label="Groups" noun={{ one: 'group', many: 'groups' }} fileName={`group-wise-${fy}`}
+          columns={[
+            { id: 'group', label: 'Group', kind: 'text', width: 240, fixed: true, grow: true },
+            { id: 'clients', label: 'Clients', kind: 'amount', width: 95, total: true },
+            { id: 'services', label: 'Services', kind: 'amount', width: 95, total: true },
+            { id: 'done', label: 'Tasks done', kind: 'amount', width: 105, total: true },
+            { id: 'fee', label: 'Fee', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'billed', label: 'Billed', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'pending', label: 'Pending', kind: 'amount', width: 120, money: true, total: true },
+          ]}
+          rows={Object.entries(byGroup).map(([id, g]) => ({
+            id, values: { group: g.name, clients: g.clientCount, services: g.serviceCount, done: g.tasksCompleted, fee: g.totalFee || null, billed: g.totalBilled || null, pending: g.totalPending || null },
+          }))} />
       )}
     </div>
   );

@@ -8,7 +8,7 @@ import { listClientValues, listTrackerColumns } from '@/lib/repositories/tracker
 import { buildClientRows, CLIENT_FIELDS, CLIENT_LAYOUT, sheetYears } from '@/lib/services/client-sheet';
 import { normalizeLayout } from '@/lib/services/sheet/layout';
 import { todayIST } from '@/lib/utils';
-import BackButton from '@/components/sophistication/back-button';
+import { ListOrSheet } from '@/components/list/ListOrSheet';
 import { PageHeader } from '@/components/ui/page-header';
 import { OnComputer } from '@/components/sheet/OnComputer';
 import { ClientSheetLoader } from '@/components/clients/sheet/ClientSheetLoader';
@@ -26,8 +26,8 @@ export default async function ClientSheetPage({ rolePrefix }: { rolePrefix: stri
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <PageHeader title="Clients sheet" subtitle="Contact details and your own columns, for every client you can see." />
-        <BackButton href={`${rolePrefix}/clients`} label="Back to clients" />
+        <PageHeader title="Clients" subtitle="Contact details and your own columns, for every client you can see." />
+        <ListOrSheet base={`${rolePrefix}/clients`} now="sheet" />
       </div>
       <OnComputer href={`${rolePrefix}/clients`} label="Open the clients list instead">
         <ClientSheetLoader rows={buildClientRows(clients, values, custom)} readAt={readAt} custom={custom} people={[...names].map(([value, label]) => ({ value, label }))}

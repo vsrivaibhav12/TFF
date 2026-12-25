@@ -311,7 +311,7 @@ a.tff-card:hover { border-color: rgba(13,148,136,.35); box-shadow: 0 2px 4px rgb
 .tff-timeline-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 999px; }
 .tff-timeline-dot svg { width: 0.8125rem; height: 0.8125rem; }
 /* A task open beside its list: the list makes room for the panel. */
-@media (min-width: 1280px) { :root[data-dock-beside] #main-content { padding-right: 500px; } }
+@media (min-width: 1280px) { :root[data-dock-beside] #main-content { padding-right: calc(min(var(--pane-w, 456px), 50vw) + 44px); } }
 /* The Home banner. */
 .tff-hero { position: relative; overflow: hidden; border-radius: 1.25rem; color: #CFE7E3; background: radial-gradient(120% 160% at 88% -30%, #1AA496 0%, #0F6B64 38%, #0B3F3C 78%); box-shadow: 0 18px 40px -20px rgba(11,63,60,.7), inset 0 1px 0 rgba(255,255,255,.16); }
 .tff-card-pad { padding: 1rem; }

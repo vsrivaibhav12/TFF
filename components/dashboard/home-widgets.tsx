@@ -2,7 +2,8 @@ import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
 import { DateTile } from '@/components/ui/date-tile';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
-import { cn } from '@/lib/utils';
+import type { ClientRollup } from '@/lib/services/billing-view';
+import { cn, formatCurrencyINR, formatTimeIST } from '@/lib/utils';
 
 /** Filings falling due soon: a date block, what is due, how many are done, and one status chip. */
 export function DeadlineProgress({
@@ -46,6 +47,60 @@ export function DeadlineProgress({
       <div className="px-5 py-3 border-t border-[#E8EAEE]">
         <Link href={href} className="text-xs font-medium text-teal-700 hover:underline">Open compliance</Link>
       </div>
+    </section>
+  );
+}
+
+/** The clients who owe the most, with how long the oldest bill is overdue. */
+export function LargestDues({ rows, total, base }: { rows: ClientRollup[]; total: number; base: string }) {
+  return (
+    <section className="tff-card">
+      <div className="tff-card-head">
+        <h3 className="tff-section-title">Largest dues</h3>
+        <span className="text-xs tabular-nums text-slate-500">{formatCurrencyINR(total)} in all</span>
+      </div>
+      {rows.length === 0 ? <p className="px-5 py-6 text-sm text-slate-500">No client owes anything.</p> : (
+        <ul>
+          {rows.map((r) => (
+            <li key={r.clientId}>
+              <Link href={`${base}/billing?client=${r.clientId}`} className="tff-row flex items-center gap-3 px-5 py-2.5 hover:text-teal-700">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{r.clientName}</span>
+                  <span className="block text-xs text-slate-500">{r.bills} {r.bills === 1 ? 'bill' : 'bills'}{r.oldestOverdueDays > 0 && `, oldest ${r.oldestOverdueDays} days overdue`}</span>
+                </span>
+                <span className="text-sm font-medium tabular-nums text-slate-900">{formatCurrencyINR(r.open)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="border-t border-[#E8EAEE] px-5 py-3"><Link href={`${base}/billing`} className="text-xs font-medium text-teal-700 hover:underline">Open billing</Link></div>
+    </section>
+  );
+}
+
+const STATUS_WORD: Record<string, string> = { present: 'Present', leave: 'On leave', absent: 'Absent', work_from_home: 'From home' };
+
+/** Who is in today and since when. */
+export function TeamToday({ people, href }: { people: Array<{ id: string; name: string; status: string | null; in: string | null; out: string | null }>; href: string }) {
+  const rank = (p: { status: string | null; in: string | null }) => (p.in ? 0 : p.status ? 1 : 2);
+  return (
+    <section className="tff-card">
+      <div className="tff-card-head">
+        <h3 className="tff-section-title">Team today</h3>
+        <Link href={href} className="text-xs font-medium text-teal-700 hover:underline">Open attendance</Link>
+      </div>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-4 px-5 py-2.5">
+        {[...people].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((p) => (
+          <li key={p.id} className="flex items-center gap-2.5 py-1.5">
+            <InitialsAvatar name={p.name} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-slate-900">{p.name}</span>
+              <span className={cn('block text-xs', p.status ? 'text-slate-500' : 'text-amber-700')}>{p.out ? `Left ${formatTimeIST(p.out)}` : p.in ? `In since ${formatTimeIST(p.in)}` : p.status ? STATUS_WORD[p.status] ?? p.status.replace(/_/g, ' ') : 'Not marked'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

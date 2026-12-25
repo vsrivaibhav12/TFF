@@ -1,13 +1,10 @@
+import { AuditList } from '@/components/reports/AuditList';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/ui/page-header';
 import { FullExport } from '@/components/reports/full-export';
-import { Badge } from '@/components/ui/badge';
-import { formatDateIST } from '@/lib/utils';
 import AuditFilters from './filters';
-import EmptyState from '@/components/sophistication/empty-state';
 
 import { Pagination } from '@/components/ui/pagination';
 
@@ -19,7 +16,7 @@ export default async function AuditPage({ searchParams: searchParamsPromise }: {
   await requireCapabilityOrRedirect(me, 'audit.view');
   const sb = createClient();
   const page = parseInt(searchParams.page || '1', 10);
-  const limit = 50;
+  const limit = 500;
   const from = (page - 1) * limit;
   const to = from + limit - 1;
 
@@ -44,25 +41,8 @@ export default async function AuditPage({ searchParams: searchParamsPromise }: {
         actions={<FullExport source={{ kind: 'audit', filters: { actor: searchParams.actor, action: searchParams.action, entity: searchParams.entity, from: searchParams.from, to: searchParams.to } }} label="audit entries" filename="audit" total={count ?? undefined} />}
       />
       <AuditFilters initial={searchParams} />
-      <div className="tff-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
-          <TableHeader><TableRow><TableHead>Action</TableHead><TableHead>Entity</TableHead><TableHead>Actor</TableHead><TableHead>When</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>
-          <TableBody>{(data ?? []).length === 0 ? (
-            <TableRow><TableCell colSpan={5} className="p-0"><EmptyState title="No audit entries" body="Privileged actions will appear here once recorded." variant="document" /></TableCell></TableRow>
-          ) : ((data ?? []).map((r: any) => (
-            <TableRow key={r.id}>
-              <TableCell><Badge variant="outline" className="font-mono text-xs">{r.action}</Badge></TableCell>
-              <TableCell><span className="text-xs">{r.entity_type}</span><div className="font-mono text-xs text-slate-500">{r.entity_id?.slice(0, 8)}</div></TableCell>
-              <TableCell className="text-xs">{r.users_profile?.full_name ?? '—'}<div className="text-slate-500">{r.users_profile?.email}</div></TableCell>
-              <TableCell className="text-xs">{formatDateIST(r.performed_at)}</TableCell>
-              <TableCell className="font-mono text-xs text-slate-500 max-w-xs truncate">{r.details ? JSON.stringify(r.details) : '—'}</TableCell>
-            </TableRow>
-          )))}</TableBody>
-        </Table>
-      </div>
+      <AuditList entries={(data ?? []) as never} total={count ?? undefined} />
       <Pagination page={page} total={count || 0} limit={limit} />
-    </div>
     </div>
   );
 }

@@ -70,18 +70,21 @@ describe('billing screens', () => {
     assert.match(read('components/billing/BillingNav.tsx'), /Back to billing/);
     assert.match(read('components/billing/BillingNav.tsx'), /Back to dashboard/);
   });
-  it('team members do not see firm-wide totals or the ageing strip', () => {
+  it('team members do not see firm-wide totals or the ageing beam', () => {
     const src = read('components/shell/pages/billing-hub-page.tsx');
     assert.match(src, /const showTotals = me\.role === 'admin'/);
     const totalsAt = src.indexOf('{showTotals && (');
     assert.ok(totalsAt > 0);
     assert.ok(src.indexOf('<StatCard label="Open"') > totalsAt, 'the stat cards must sit inside the showTotals block');
-    assert.ok(src.indexOf('aria-label="Ageing"') > totalsAt, 'the ageing strip must sit inside the showTotals block');
+    assert.ok(src.indexOf('<Beam title="Open bills by age"') > totalsAt, 'the ageing beam must sit inside the showTotals block');
   });
   it('the list headings sort and the filters round-trip through the URL', () => {
     const src = read('components/shell/pages/billing-hub-page.tsx');
-    assert.match(src, /function SortHead/);
-    assert.match(src, /aria-sort/);
+    assert.match(src, /<DataList/);
+    assert.match(src, /<BillList/);
+    // Links that carry a sort still open in that order.
+    for (const f of ['sortClients', 'sortGroups', 'sortBills']) assert.match(src, new RegExp(`${f}\\(`));
+    assert.match(read('components/list/DataList.tsx'), /aria-sort/);
     assert.match(src, /<BillingFilters/);
     const filters = read('components/billing/BillingFilters.tsx');
     for (const name of ['bucket', 'stage', 'assignee', 'min', 'attention', 'group', 'q']) assert.match(filters, new RegExp(`name="${name}"`), `${name} filter is missing`);

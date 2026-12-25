@@ -1,14 +1,17 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 
-export async function listRecentTasks(limit = 5) {
+/** Open tasks due from today on, soonest first. Late ones are in listAttentionTasks. */
+export async function listNextDueTasks(todayIso: string, limit = 5) {
   const sb = createClient();
   const { data } = await sb
     .from('tasks')
     .select('id, task_number, title, status, priority, due_date, clients!tasks_client_id_fkey(id, business_name), assigned_to, users_profile!tasks_assigned_to_fkey(full_name)')
     .eq('is_deleted', false)
     .in('status', ['pending', 'in_progress'])
+    .gte('due_date', todayIso)
     .order('due_date')
+    .order('id')
     .limit(limit);
   return data ?? [];
 }

@@ -39,7 +39,6 @@ export function useTaskDetail(props: Props) {
     registrations,
     startInEdit,
     basePath,
-    clientPath,
     isModal,
     onRefresh,
   } = props;
@@ -230,7 +229,6 @@ export function useTaskDetail(props: Props) {
     clientGstFrequency,
     registrations,
     basePath,
-    clientPath,
     isModal,
     onRefresh,
     router,

@@ -109,7 +109,6 @@ export interface Props {
   /** Open the panel with the edit form already showing. */
   startInEdit?: boolean;
   basePath: string;
-  clientPath: string;
   isModal?: boolean;
   onRefresh?: () => void;
 }

@@ -1,6 +1,8 @@
 // Pure rules for saved views: which URL filters are kept, and what a table layout may contain.
 // The database stores whatever the app hands it, so the app cleans both before saving and before applying.
 
+import { ANY_LAYOUT, normalizeLayout as normalizeSheet, type SheetLayout } from '@/lib/services/sheet/layout';
+
 export const SAVED_VIEW_SCOPES = ['tasks'] as const;
 export type SavedViewScope = (typeof SAVED_VIEW_SCOPES)[number];
 
@@ -33,7 +35,10 @@ export type TableLayout = {
   /** Columns the person turned on or off. A key that is absent keeps the page default. */
   visible: Record<string, boolean>;
   density?: 'compact' | 'comfortable';
+  /** Sorting, filters, grouping, widths and frozen columns. Absent in layouts saved before lists had them. */
+  list?: ListPart;
 };
+export type ListPart = Pick<SheetLayout, 'widths' | 'sort' | 'then' | 'filters' | 'groupBy' | 'frozen'>;
 
 const KEY_RE = /^[a-z][a-z0-9_]{0,30}$/;
 
@@ -57,6 +62,10 @@ export function normalizeLayout(raw: unknown): TableLayout {
     }
   }
   if (r.density === 'compact' || r.density === 'comfortable') out.density = r.density;
+  if (r.list && typeof r.list === 'object') {
+    const { order: _order, hidden: _hidden, ...list } = normalizeSheet(r.list, ANY_LAYOUT);
+    out.list = list;
+  }
   return out;
 }
 

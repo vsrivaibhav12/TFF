@@ -12,6 +12,10 @@ import { getRecentItems, type RecentItem } from '@/lib/state/recent-items';
 import { DockLink } from './dock-link';
 import { HoverLink } from '@/components/ui/hover-link';
 import useSWR from 'swr';
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type Modifier } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { ResizeEdge } from './resize-edge';
 import { InitialsAvatar } from '@/components/ui/initials-avatar';
 
 /** Set-up screens, opened now and then: these sections start closed so the daily ones fit without scrolling. */
@@ -36,6 +40,9 @@ interface PersistentSidebarProps {
   nav: NavItem[];
   user: { full_name: string | null; email: string };
   onLogout: () => void;
+  onMove: (from: string, onto: string) => void;
+  /** Set when the order was changed. */
+  onReset?: () => void;
 }
 
 
@@ -53,8 +60,20 @@ function getModuleRecentType(pathname: string, role: string): string | null {
   return null;
 }
 
-export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSidebarProps) {
+/** Letting go of a dragged item is also a click on its link, which must not open the page. */
+const noClick = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
+const allowClicks = () => { setTimeout(() => window.removeEventListener('click', noClick, true), 50); };
+const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+
+/** A menu item that can be dragged within its section. A plain click still opens it. */
+function Movable({ id, children }: { id: string; children: React.ReactNode }) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id });
+  return <div ref={setNodeRef} {...listeners} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(isDragging && 'relative z-10 opacity-80')}>{children}</div>;
+}
+
+export function PersistentSidebar({ role, nav, user, onLogout, onMove, onReset }: PersistentSidebarProps) {
   const pathname = usePathname();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
   // What the person chose, by section; a section they never touched follows its default.
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   useEffect(() => {
@@ -109,7 +128,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
   });
 
   return (
-    <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-[232px] bg-gradient-to-b from-white to-[#FAFCFC] border-r border-[#E8EAEE] z-40 flex-col">
+    <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-[var(--menu-w,232px)] bg-gradient-to-b from-white to-[#FAFCFC] border-r border-[#E8EAEE] z-40 flex-col">
       {/* Logo */}
       <div className="tff-sidebar-brand h-[60px] flex items-center px-[18px] shrink-0">
         <Link href={`/${role}`} className="flex items-center gap-2">
@@ -120,6 +139,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-2 space-y-1">
+        <DndContext id="menu" sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} onDragStart={() => window.addEventListener('click', noClick, true)} onDragCancel={allowClicks} onDragEnd={(e) => { allowClicks(); if (e.over && e.over.id !== e.active.id) onMove(String(e.active.id), String(e.over.id)); }}>
         {groups.map((group, gi) => (
           <div key={group.section ?? `ungrouped-${gi}`}>
             {group.section ? (
@@ -133,14 +153,16 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
               </button>
             ) : null}
             {isOpen(group) && (
+              <SortableContext items={group.items.map((n) => n.href)} strategy={verticalListSortingStrategy}>
               <div className="space-y-0.5 px-2.5">
                 {group.items.map((n) => {
                   const Icon = ICONS[n.icon] ?? ICONS.layout;
                   const active = isNavActive(pathname, n.href, role);
                   const badge = navBadge(n.href, counts);
                   return (
+                    <Movable key={n.href} id={n.href}>
                     <HoverLink
-                      key={n.href}
+                      draggable={false}
                       href={n.href}
                       className={cn(
                         'flex items-center gap-2.5 rounded-[10px] px-2.5 py-[7px] text-[13.5px] font-medium transition-colors',
@@ -157,12 +179,16 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
                         </span>
                       )}
                     </HoverLink>
+                    </Movable>
                   );
                 })}
               </div>
+              </SortableContext>
             )}
           </div>
         ))}
+        </DndContext>
+        {onReset && <button type="button" onClick={onReset} className="mx-5 mt-2 text-xs text-slate-500 hover:text-slate-900">Usual menu order</button>}
 
         {/* Recent items */}
         {recent.length > 0 && recentType && (
@@ -196,6 +222,7 @@ export function PersistentSidebar({ role, nav, user, onLogout }: PersistentSideb
           <LogOut className="h-4 w-4" />
         </button>
       </div>
+      <ResizeEdge edge="right" name="--menu-w" min={190} max={340} start={232} label="Drag to resize the menu" />
     </aside>
   );
 }

@@ -67,7 +67,8 @@ describe('unbilled work report', () => {
   it('is described as a prompt to check and uses the shared money format', () => {
     const src = read(page);
     assert.match(src, /prompt to check, not a verdict/);
-    assert.match(src, /formatCurrencyINR/);
+    // The shared list writes the money: every amount column says it is money.
+    assert.match(src, /money: true/);
   });
 });
 

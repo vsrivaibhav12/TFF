@@ -1,3 +1,4 @@
+import { DataList } from '@/components/list/DataList';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
 import { listAttendanceForUser, getTodayAttendance, listAttendanceForAllUsers } from '@/lib/repositories/attendance';
@@ -205,63 +206,25 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
 
         {/* Attendance tab */}
         <TabsContent value="attendance" className="space-y-4">
-          <div className="tff-card overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>In</TableHead>
-                  <TableHead>Out</TableHead>
-                  <TableHead>Location</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {monthLogs.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="p-0">
-                      <EmptyState
-                        title="No attendance logs"
-                        body="Check in today to start recording your attendance."
-                        variant="document"
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  (monthLogs as unknown as AttendanceLog[]).map((l) => (
-                    <TableRow key={l.id}>
-                      <TableCell>{formatDateIST(l.attendance_date)}</TableCell>
-                      <TableCell>
-                        <Badge variant={l.status === 'leave' ? 'warning' : l.status === 'present' ? 'success' : 'outline'} className="capitalize">{l.status}</Badge>
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {l.check_in_time ? formatTimeIST(l.check_in_time) : '—'}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {l.check_out_time ? formatTimeIST(l.check_out_time) : '—'}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {l.check_in_lat != null && l.check_in_lng != null ? (
-                          <a
-                            href={`https://www.openstreetmap.org/?mlat=${l.check_in_lat}&mlon=${l.check_in_lng}&zoom=16`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 hover:text-teal-700"
-                            title={l.check_in_accuracy_m ? `±${l.check_in_accuracy_m}m accuracy` : undefined}
-                          >
-                            <MapPin className="h-3 w-3" /> {Number(l.check_in_lat).toFixed(3)},{' '}
-                            {Number(l.check_in_lng).toFixed(3)}
-                          </a>
-                        ) : (
-                          '—'
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+          <DataList id="my-attendance" label="Attendance log" noun={{ one: 'day', many: 'days' }} empty="No attendance yet. Check in today to start recording it."
+            columns={[
+              { id: 'date', label: 'Date', kind: 'date', width: 120, fixed: true, grow: true },
+              { id: 'status', label: 'Status', kind: 'text', width: 150 },
+              { id: 'in', label: 'In', kind: 'text', width: 100 },
+              { id: 'out', label: 'Out', kind: 'text', width: 100 },
+              { id: 'location', label: 'Location', kind: 'reference', width: 160 },
+            ]}
+            rows={(monthLogs as unknown as AttendanceLog[]).map((l) => {
+              const place = l.check_in_lat != null && l.check_in_lng != null ? `${Number(l.check_in_lat).toFixed(3)}, ${Number(l.check_in_lng).toFixed(3)}` : null;
+              return {
+                id: l.id,
+                values: { date: l.attendance_date, status: l.status.charAt(0).toUpperCase() + l.status.slice(1).replace(/_/g, ' '), in: l.check_in_time ? formatTimeIST(l.check_in_time) : null, out: l.check_out_time ? formatTimeIST(l.check_out_time) : null, location: place },
+                cells: {
+                  status: <Badge variant={l.status === 'leave' ? 'warning' : l.status === 'present' ? 'success' : 'outline'} className="capitalize">{l.status.replace(/_/g, ' ')}</Badge>,
+                  ...(place ? { location: <a href={`https://www.openstreetmap.org/?mlat=${l.check_in_lat}&mlon=${l.check_in_lng}&zoom=16`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-teal-700" title={l.check_in_accuracy_m ? `±${l.check_in_accuracy_m}m accuracy` : undefined}><MapPin className="h-3 w-3" /> {place}</a> } : {}),
+                },
+              };
+            })} />
         </TabsContent>
 
         {/* All staff tab */}

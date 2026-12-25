@@ -1,16 +1,17 @@
+import { DataList } from '@/components/list/DataList';
+import { FullText } from '@/components/list/FullText';
+import ReviewTableClient from '@/app/team/approvals/review-table-client';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
 import { listLeaveRequests } from '@/lib/repositories/leave';
 import LeaveForm from './leave-form';
-import ReviewLeave from './review-leave';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateIST } from '@/lib/utils';
 
 import EmptyState from '@/components/sophistication/empty-state';
-import ExportButton from '@/components/sophistication/export-button';
 
 export const dynamic = 'force-dynamic';
+
+const WORD = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 
 export default async function LeavePage() {
   const me = await requireRole(['admin', 'team']);
@@ -20,19 +21,11 @@ export default async function LeavePage() {
     canApproveLeave ? listLeaveRequests({ status: 'pending' }) : Promise.resolve([]),
   ]);
 
-  const exportData = mine.map((r: any) => ({
-    leave_type: r.leave_type,
-    from_date: r.from_date,
-    to_date: r.to_date,
-    number_of_days: r.half_day ? 0.5 : r.number_of_days,
-    status: r.status,
-  }));
   return (
     <div className="space-y-10">
       <div className="flex items-start justify-between">
         <div><h1 className="tff-page-title">Leave</h1><p className="tff-page-subtitle">Request and track time-off.</p></div>
         <div className="flex items-center gap-2">
-          <ExportButton data={exportData} filename="my-leave" format="excel" />
           <LeaveForm />
         </div>
       </div>
@@ -47,21 +40,7 @@ export default async function LeavePage() {
               variant="document"
             />
           ) : (
-            <div className="tff-card overflow-hidden">
-              <Table>
-                <TableHeader><TableRow><TableHead>Member</TableHead><TableHead>Type</TableHead><TableHead>Range</TableHead><TableHead>Days</TableHead><TableHead>Reason</TableHead><TableHead></TableHead></TableRow></TableHeader>
-                <TableBody>{pendingAll.map((r: any) => (
-                  <TableRow key={r.id}>
-                    <TableCell>{r.users_profile?.full_name}</TableCell>
-                    <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
-                    <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                    <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
-                    <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
-                    <TableCell><ReviewLeave id={r.id} /></TableCell>
-                  </TableRow>
-                ))}</TableBody>
-              </Table>
-            </div>
+            <ReviewTableClient items={pendingAll} type="leave" />
           )}
         </section>
       )}
@@ -75,20 +54,21 @@ export default async function LeavePage() {
             variant="document"
           />
         ) : (
-          <div className="tff-card overflow-hidden">
-            <Table>
-              <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Range</TableHead><TableHead>Days</TableHead><TableHead>Status</TableHead><TableHead>Remarks</TableHead></TableRow></TableHeader>
-              <TableBody>{mine.map((r: any) => (
-                <TableRow key={r.id}>
-                  <TableCell><Badge variant="outline" className="capitalize">{r.leave_type}</Badge></TableCell>
-                  <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                  <TableCell>{r.half_day ? '0.5' : r.number_of_days}</TableCell>
-                  <TableCell><Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'destructive' : 'warning'} className="capitalize">{r.status}</Badge></TableCell>
-                  <TableCell className="text-xs text-slate-500">{r.review_remarks ?? '—'}</TableCell>
-                </TableRow>
-              ))}</TableBody>
-            </Table>
-          </div>
+          <DataList id="my-leave" label="My requests" noun={{ one: 'request', many: 'requests' }} fileName="my-leave" start={{ sort: { columnId: 'from', dir: 'desc' } }}
+          columns={[
+            { id: 'type', label: 'Type', kind: 'text', width: 110 },
+            { id: 'from', label: 'From', kind: 'date', width: 110, fixed: true },
+            { id: 'to', label: 'To', kind: 'date', width: 110 },
+            { id: 'days', label: 'Days', kind: 'amount', width: 80, total: true },
+            { id: 'status', label: 'Status', kind: 'text', width: 110 },
+            { id: 'reason', label: 'Reason', kind: 'text', width: 240, grow: true },
+            { id: 'remarks', label: 'Remarks', kind: 'text', width: 200, grow: true },
+          ]}
+          rows={mine.map((r: any) => ({
+            id: r.id as string,
+            values: { type: WORD(r.leave_type), from: r.from_date, to: r.to_date, days: r.half_day ? 0.5 : r.number_of_days, status: WORD(r.status), reason: r.reason ?? null, remarks: r.review_remarks ?? null },
+            cells: { status: <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'destructive' : 'warning'}>{WORD(r.status)}</Badge>, reason: <FullText text={r.reason} />, remarks: <FullText text={r.review_remarks} /> },
+          }))} />
         )}
       </section>
     </div>

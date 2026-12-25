@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
-import { listTasks, countTasks, countTaskTabs, enrichTasksWithLabels, enrichTasksWithProgress, enrichTasksWithTimeSpent, enrichTasksWithPeople } from '@/lib/repositories/tasks';
+import { listTasks, countTasks, countTaskTabs, enrichTasksWithLabels, enrichTasksWithProgress, enrichTasksWithTimeSpent, enrichTasksWithPeople, listOpenTaskLoad } from '@/lib/repositories/tasks';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { listSubServices } from '@/lib/repositories/services';
 import { listLabels } from '@/lib/repositories/task-custom-fields';
@@ -14,7 +14,6 @@ import { FullExport } from '@/components/reports/full-export';
 import EmptyState from '@/components/sophistication/empty-state';
 import NewTaskDialog from '@/components/tasks/new-task-dialog';
 import AdvancedTaskFilters from '@/components/tasks/advanced-task-filters';
-import { TaskViewWrapper } from '@/components/tasks/task-view-wrapper';
 import { TaskLabelFilterBar } from '@/components/tasks/task-label-filter-bar';
 import { TaskSearchBox } from '@/components/tasks/task-search-box';
 import { TaskQuickFilters } from '@/components/tasks/task-quick-filters';
@@ -25,14 +24,17 @@ import { TaskSummaryTiles, type TileView } from '@/components/tasks/task-summary
 import { taskTiles, tileFilterOpts, tileHref, tileIsActive, type Tile } from '@/lib/tasks/tiles';
 import { ReassignAllMatching } from '@/components/tasks/reassign-all-matching';
 import { parseTaskFilterParams, type TaskFilterParams } from '@/lib/tasks/filter-params';
-import AdminTasksTable from '@/app/admin/tasks/tasks-table';
-import TeamTasksTable from '@/app/team/tasks/tasks-table-client';
-import { Layers, Inbox, Table2, ChevronLeft, ChevronRight } from 'lucide-react';
+import TaskList from '@/components/tasks/TaskList';
+import { ListOrSheet } from '@/components/list/ListOrSheet';
+import type { ListTask } from '@/lib/services/task-list';
+import { Layers, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
 
 // Filters the Filters panel owns; the quick chips and the view tabs are not counted.
 const FILTER_KEYS = ['priority', 'client', 'period_year', 'period_month', 'period_quarter', 'sub_service', 'label', 'is_billable', 'is_verified', 'verification'];
 
-const PAGE_SIZE = 50;
+// Sorting, filtering and grouping work on what the page holds, so it holds everything that is open for a firm this size.
+// Only long lists of finished work still come in pages, and the list says so.
+const PAGE_SIZE = 500;
 
 export type TasksSearchParams = {
   status?: string; priority?: string; assigned?: string; client?: string; sub_service?: string;
@@ -117,7 +119,7 @@ export default async function TasksListPage({
     return p;
   };
 
-  const [tasks, team, subServices, totalCount, allLabels, tileCounts, savedViews] = await Promise.all([
+  const [tasks, team, subServices, totalCount, allLabels, tileCounts, savedViews, held] = await Promise.all([
     listTasks({ ...filterOpts, limit: PAGE_SIZE, offset }).then(withDetails),
     listTeamUsers(),
     listSubServices(),
@@ -132,6 +134,7 @@ export default async function TasksListPage({
     })(),
     // Saved views are a convenience: if they cannot be read (for example before the migration is applied), show none.
     listSavedViews('tasks', me.id).catch(() => []),
+    canAssign ? listOpenTaskLoad() : [],
   ]);
   const tileViews: TileView[] = tiles.map((tile, i) => ({
     tile,
@@ -143,6 +146,9 @@ export default async function TasksListPage({
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
 
+  const load: Record<string, number> = {};
+  for (const t of held) if (t.assigned_to) load[t.assigned_to] = (load[t.assigned_to] ?? 0) + 1;
+
   const showCreateTools = isAdminView || canCreate;
 
   const body = (
@@ -152,7 +158,6 @@ export default async function TasksListPage({
         subtitle={isAdminView ? 'Operational oversight of active engagements and team workflows.' : `${tasks.length} task${tasks.length === 1 ? '' : 's'} in this view.`}
         actions={
           <>
-            <Button asChild variant="outline" size="sm" className="max-md:hidden"><Link href={`${base}/sheet`}><Table2 className="mr-1 h-4 w-4" /> Sheet</Link></Button>
             <FullExport source={{ kind: 'tasks', filters: { ...searchParams, assigned: assignedTo, page: undefined } as TaskFilterParams }} label="tasks" filename="tasks" total={totalCount} />
             {showCreateTools && (
               <NewTaskDialog
@@ -212,18 +217,13 @@ export default async function TasksListPage({
         />
       ) : (
         <>
-          <TaskViewWrapper tasks={tasks} hrefPrefix={base}>
-            {isAdminView ? (
-              <AdminTasksTable tasks={tasks as any} todayIso={todayIso} team={team ?? []} canDelete={canDelete} />
-            ) : (
-              <TeamTasksTable tasks={tasks as any} todayIso={todayIso} canEdit={canEdit} canComplete={canComplete} canDelete={canDelete} isAdmin={isAdmin} />
-            )}
-          </TaskViewWrapper>
+          <TaskList total={totalCount} tasks={tasks as unknown as ListTask[]} todayIso={todayIso} base={`/${variant}`} isAdmin={isAdmin} can={{ edit: canEdit, complete: canComplete, assign: canAssign, delete: canDelete }}
+            people={(team ?? []).map((m: { id: string; full_name: string }) => ({ id: m.id, full_name: m.full_name }))} load={load} leading={<ListOrSheet base={base} now="list" />} />
 
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-2">
               <p className="text-sm text-slate-500">
-                Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, totalCount)} of {totalCount}
+                Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, totalCount)} of {totalCount}, by due date. Sorting and filtering on the headings work within these; the filters above search all of them.
               </p>
               <div className="flex items-center gap-1">
                 <PageLink href={currentPage > 1 ? buildTaskUrl(base, searchParams, { page: String(currentPage - 1) }) : null} label="Previous page">

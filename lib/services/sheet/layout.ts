@@ -10,6 +10,8 @@ export interface SheetLayout {
   /** How many columns stay in place when scrolling sideways. */
   frozen: number;
   sort: Sort | null;
+  /** A second sort, for the lists. */
+  then?: Sort | null;
   filters: Filter[];
   groupBy: string | null;
 }
@@ -41,11 +43,12 @@ export function normalizeLayout(raw: unknown, rules: LayoutRules): SheetLayout {
     for (const [k, w] of Object.entries(r.widths).slice(0, 200)) if (ID.test(k) && typeof w === 'number' && Number.isFinite(w)) widths[k] = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(w)));
   }
   const filters = (Array.isArray(r.filters) ? r.filters : []).filter((f: any) => f && ID.test(String(f.columnId)) && FILTER_OPS.includes(f.op))
-    .slice(0, 20).map((f: any): Filter => ({ columnId: String(f.columnId), op: f.op, value: String(f.value ?? '').slice(0, 200) }));
+    .slice(0, 20).map((f: any): Filter => ({ columnId: String(f.columnId), op: f.op, value: String(f.value ?? '').slice(0, 200), ...(Array.isArray(f.values) ? { values: f.values.slice(0, 200).map((v: unknown) => String(v ?? '').slice(0, 200)) } : {}) }));
+  const sort = (s: any): Sort | null => (s && ID.test(String(s.columnId)) ? { columnId: String(s.columnId), dir: s.dir === 'desc' ? 'desc' : 'asc' } : null);
   return {
     order: ids(r.order), hidden: Array.isArray(r.hidden) ? ids(r.hidden) : [...rules.hidden], widths, filters,
     frozen: Number.isInteger(r.frozen) ? Math.min(5, Math.max(0, r.frozen)) : 1,
-    sort: r.sort && ID.test(String(r.sort.columnId)) ? { columnId: String(r.sort.columnId), dir: r.sort.dir === 'desc' ? 'desc' : 'asc' } : null,
+    sort: sort(r.sort), ...(sort(r.then) ? { then: sort(r.then) } : {}),
     groupBy: typeof r.groupBy === 'string' && ID.test(r.groupBy) && (rules.groupBy === null || rules.groupBy.includes(r.groupBy)) ? r.groupBy : null,
   };
 }

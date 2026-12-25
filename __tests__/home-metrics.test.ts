@@ -4,6 +4,7 @@ import {
   addDaysIso,
   workloadByAssignee,
   ageingBuckets,
+  dueSpread,
   weekStrip,
   isAboveAverage,
   sumUnbilled,
@@ -40,6 +41,13 @@ describe('workloadByAssignee', () => {
   test('unassigned tasks are left out and the busiest person comes first', () => {
     const rows = workloadByAssignee([t({ assigned_to: null }), t({ id: '1', assigned_to: 'a' }), t({ id: '2', assigned_to: 'b' }), t({ id: '3', assigned_to: 'b' })], today);
     assert.deepEqual(rows.map((r) => r.user_id), ['b', 'a']);
+  });
+});
+
+describe('dueSpread', () => {
+  test('puts every open task in exactly one part of the beam', () => {
+    const on = ['2026-12-01', '2026-12-17', '2026-12-18', '2026-12-24', '2026-12-25', '2026-12-26', '2027-01-01', '2027-01-02', null].map((due_date) => ({ due_date }));
+    assert.deepEqual(dueSpread(on, '2026-12-25'), { old: 2, late: 2, today: 1, week: 2, later: 1, none: 1 });
   });
 });
 

@@ -1,12 +1,9 @@
+import { DataList } from '@/components/list/DataList';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth/require-role';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
 import EmptyState from '@/components/sophistication/empty-state';
-import ExportButton from '@/components/sophistication/export-button';
 
 import ClientServicesReportClient from '@/app/admin/reports/client-services/client-services-report-client';
 import BackButton from '@/components/sophistication/back-button';
@@ -74,6 +71,7 @@ export default async function ClientServicesReportPage({ searchParams: searchPar
       .reduce((sum: number, t: any) => sum + (t.bill_amount || 0), 0);
 
     return {
+      id: row.id as string,
       client_id: row.client_id,
       client_name: row.clients?.business_name ?? '—',
       group_name: row.clients?.client_groups?.name ?? '—',
@@ -130,18 +128,6 @@ export default async function ClientServicesReportPage({ searchParams: searchPar
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <ExportButton data={filteredRows.map((r) => ({
-          client: r.client_name,
-          group: r.group_name,
-          service: r.service_name,
-          'sub service': r.sub_service_name,
-          fee: r.fee_amount ?? 0,
-          'tasks done': r.tasks_completed,
-          billed: r.amount_billed,
-          pending: r.amount_pending,
-        }))} filename={`client-services-${fy}`} />
-      </div>
       {filteredRows.length === 0 ? (
         <EmptyState
           title="No data"
@@ -149,42 +135,21 @@ export default async function ClientServicesReportPage({ searchParams: searchPar
           variant="chart"
         />
       ) : (
-        <div className="tff-card overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-slate-50/50 hover:bg-[#F8FBFB]">
-                <TableHead>Client</TableHead>
-                <TableHead>Group</TableHead>
-                <TableHead>Service</TableHead>
-                <TableHead>Sub-service</TableHead>
-                <TableHead className="text-right">Fee</TableHead>
-                <TableHead className="text-right">Tasks done</TableHead>
-                <TableHead className="text-right">Billed</TableHead>
-                <TableHead className="text-right">Pending</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredRows.map((r) => (
-                <TableRow key={`${r.client_name}-${r.service_name}-${r.sub_service_name}`}>
-                  <TableCell className="font-medium text-slate-900">{r.client_name}</TableCell>
-                  <TableCell className="text-sm text-slate-500">{r.group_name}</TableCell>
-                  <TableCell className="text-sm text-slate-700">{r.service_name}</TableCell>
-                  <TableCell className="text-sm text-slate-700">{r.sub_service_name}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {r.fee_amount ? `₹${r.fee_amount.toLocaleString('en-IN')}` : '—'}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{r.tasks_completed}</TableCell>
-                  <TableCell className="text-right tabular-nums text-teal-700">
-                    {r.amount_billed > 0 ? `₹${r.amount_billed.toLocaleString('en-IN')}` : '—'}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-amber-700">
-                    {r.amount_pending > 0 ? `₹${r.amount_pending.toLocaleString('en-IN')}` : '—'}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataList id="report-client-services" label="Client services" noun={{ one: 'service', many: 'services' }} fileName={`client-services-${fy}`}
+          columns={[
+            { id: 'client', label: 'Client', kind: 'text', width: 210, fixed: true, grow: true },
+            { id: 'group', label: 'Group', kind: 'text', width: 150 },
+            { id: 'service', label: 'Service', kind: 'text', width: 140 },
+            { id: 'sub', label: 'Sub-service', kind: 'text', width: 170, grow: true },
+            { id: 'done', label: 'Tasks done', kind: 'amount', width: 105, total: true },
+            { id: 'fee', label: 'Fee', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'billed', label: 'Billed', kind: 'amount', width: 120, money: true, total: true },
+            { id: 'pending', label: 'Pending', kind: 'amount', width: 120, money: true, total: true },
+          ]}
+          rows={filteredRows.map((r) => ({
+            id: r.id,
+            values: { client: r.client_name, group: r.group_name === '—' ? null : r.group_name, service: r.service_name, sub: r.sub_service_name, done: r.tasks_completed, fee: r.fee_amount || null, billed: r.amount_billed || null, pending: r.amount_pending || null },
+          }))} />
       )}
     </div>
   );

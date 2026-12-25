@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { fetchAll } from '@/lib/supabase/fetch-all';
+import { fetchAll, readInChunks } from '@/lib/supabase/fetch-all';
 import type { ComplianceTask } from '@/lib/services/compliance-progress';
 import { listNotNeededKeys } from '@/lib/repositories/trackers';
 import { listOpenRegistrations } from '@/lib/repositories/gst-registrations';
@@ -114,9 +114,8 @@ export async function getClientComplianceSummary(clientIds: string[], todayIso: 
   const out: Record<string, ClientComplianceSummary> = {};
   if (clientIds.length === 0) return out;
   const sb = createClient();
-  for (let i = 0; i < clientIds.length; i += 150) {
-    const ids = clientIds.slice(i, i + 150);
-    const rows = await fetchAll<{ client_id: string; due_date: string | null; is_stuck: boolean | null }>(() =>
+  const rows = await readInChunks(clientIds, 150, (ids) =>
+    fetchAll<{ client_id: string; due_date: string | null; is_stuck: boolean | null }>(() =>
       sb
         .from('tasks')
         .select('client_id, due_date, is_stuck, sub_services!inner(is_compliance)')
@@ -124,12 +123,11 @@ export async function getClientComplianceSummary(clientIds: string[], todayIso: 
         .eq('sub_services.is_compliance', true)
         .in('status', ['pending', 'in_progress', 'blocked'])
         .in('client_id', ids),
-    );
-    for (const r of rows) {
-      const s = (out[r.client_id] ??= { open: 0, overdue: 0 });
-      s.open += 1;
-      if (r.is_stuck || (r.due_date && r.due_date < todayIso)) s.overdue += 1;
-    }
+    ));
+  for (const r of rows) {
+    const s = (out[r.client_id] ??= { open: 0, overdue: 0 });
+    s.open += 1;
+    if (r.is_stuck || (r.due_date && r.due_date < todayIso)) s.overdue += 1;
   }
   return out;
 }

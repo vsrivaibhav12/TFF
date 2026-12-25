@@ -1,15 +1,10 @@
+import ReviewTableClient from '@/app/team/approvals/review-table-client';
 import { requireRole } from '@/lib/auth/require-role';
 import { listLeaveRequests } from '@/lib/repositories/leave';
 import { listPermissionRequests } from '@/lib/repositories/permission';
 
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateIST } from '@/lib/utils';
-import { ExpandableCell } from '@/components/ui/expandable-cell';
 import { ShieldCheck } from 'lucide-react';
 import EmptyState from '@/components/sophistication/empty-state';
-import ReviewLeave from '@/app/team/leave/review-leave';
-import ReviewPermission from '@/app/team/attendance/review-permission';
 
 
 export const dynamic = 'force-dynamic';
@@ -43,38 +38,7 @@ export default async function AdminApprovalsPage() {
             variant="document"
           />
         ) : (
-          <div className="tff-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <Table className="min-w-[800px]">
-                <TableHeader>
-                <TableRow>
-                  <TableHead>Member</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Range</TableHead>
-                  <TableHead>Days</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pendingLeaveAll.map((r: any) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.users_profile?.full_name}</TableCell>
-                    <TableCell><Badge variant="outline">{r.leave_type}</Badge></TableCell>
-                    <TableCell className="text-xs">{formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}</TableCell>
-                    <TableCell>{r.number_of_days}</TableCell>
-                    <TableCell>
-                      <ExpandableCell className="max-w-[300px]" maxLines={1}>
-                        {r.reason ?? '—'}
-                      </ExpandableCell>
-                    </TableCell>
-                    <TableCell><ReviewLeave id={r.id} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            </div>
-          </div>
+          <ReviewTableClient items={pendingLeaveAll} type="leave" />
         )}
       </div>
 
@@ -90,36 +54,7 @@ export default async function AdminApprovalsPage() {
             variant="document"
           />
         ) : (
-          <div className="tff-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <Table className="min-w-[800px]">
-                <TableHeader>
-                <TableRow>
-                  <TableHead>Member</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pendingPermissionAll.map((r: any) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.users_profile?.full_name}</TableCell>
-                    <TableCell>{formatDateIST(r.request_date)}</TableCell>
-                    <TableCell className="text-xs">{r.from_time ?? '—'} → {r.to_time ?? '—'}</TableCell>
-                    <TableCell>
-                      <ExpandableCell className="max-w-[300px]" maxLines={1}>
-                        {r.reason ?? '—'}
-                      </ExpandableCell>
-                    </TableCell>
-                    <TableCell><ReviewPermission id={r.id} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            </div>
-          </div>
+          <ReviewTableClient items={pendingPermissionAll} type="permission" />
         )}
       </div>
     </div>
