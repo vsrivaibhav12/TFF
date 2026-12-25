@@ -5,6 +5,7 @@ import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { PageHeader } from '@/components/ui/page-header';
 import EmptyState from '@/components/sophistication/empty-state';
 import ExportButton from '@/components/sophistication/export-button';
+import { DataList } from '@/components/list/DataList';
 import { DockLink } from '@/components/shell/dock-link';
 import { formatPeriodColumns } from '@/lib/periods';
 import { reviewTaskPeriod } from '@/lib/services/period-review';
@@ -39,7 +40,7 @@ export default async function PeriodReviewPage() {
     'Suggested period': x.review.suggestedKey ?? '',
   }));
 
-  const table = (items: typeof flagged, title: string, hint: string) => (
+  const table = (key: string, items: typeof flagged, title: string, hint: string) => (
     <section className="space-y-2">
       <div>
         <h2 className="text-base font-semibold text-slate-900">{title} <span className="text-slate-500 font-normal tabular-nums">({items.length})</span></h2>
@@ -48,38 +49,21 @@ export default async function PeriodReviewPage() {
       {items.length === 0 ? (
         <p className="text-sm text-slate-500">None.</p>
       ) : (
-        <div className="tff-card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-100">
-                <th className="px-3 py-2 font-medium">Task</th>
-                <th className="px-3 py-2 font-medium">Client</th>
-                <th className="px-3 py-2 font-medium">Service</th>
-                <th className="px-3 py-2 font-medium">Stored period</th>
-                <th className="px-3 py-2 font-medium">Issue</th>
-                <th className="px-3 py-2 font-medium">Suggested</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((x) => (
-                <tr key={x.r.id}>
-                  <td className="px-3 py-2 font-mono text-xs">{x.r.task_number ?? '—'}</td>
-                  <td className="px-3 py-2">{x.client?.business_name ?? '—'}</td>
-                  <td className="px-3 py-2">{x.sub?.name ?? '—'}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatPeriodColumns(x.r) || 'None'}</td>
-                  <td className="px-3 py-2 text-slate-600">{x.review.reason}</td>
-                  <td className="px-3 py-2 tabular-nums">{x.review.suggestedKey ?? '—'}</td>
-                  <td className="px-3 py-2 text-right">
-                    <DockLink item={{ type: 'task', id: x.r.id, mode: 'edit' }} href={`/admin/tasks/${x.r.id}`} className="text-teal-700 hover:underline text-xs font-medium">
-                      Edit period
-                    </DockLink>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataList id={`period-review-${key}`} label={title} noun={{ one: 'task', many: 'tasks' }} tall search="Search tasks" actionsWidth={90}
+          columns={[
+            { id: 'task', label: 'Task', kind: 'reference', width: 100, fixed: true },
+            { id: 'client', label: 'Client', kind: 'text', width: 190, grow: true },
+            { id: 'service', label: 'Service', kind: 'text', width: 150 },
+            { id: 'stored', label: 'Stored period', kind: 'text', width: 120 },
+            { id: 'issue', label: 'Issue', kind: 'text', width: 230, grow: true },
+            { id: 'suggested', label: 'Suggested', kind: 'text', width: 110 },
+          ]}
+          rows={items.map((x) => ({
+            id: x.r.id,
+            values: { task: x.r.task_number ?? null, client: x.client?.business_name ?? null, service: x.sub?.name ?? null, stored: formatPeriodColumns(x.r) || 'None', issue: x.review.reason ?? null, suggested: x.review.suggestedKey ?? null },
+            cells: { issue: <span className="block whitespace-normal text-slate-600">{x.review.reason}</span> },
+            actions: <DockLink item={{ type: 'task', id: x.r.id, mode: 'edit' }} href={`/admin/tasks/${x.r.id}`} className="text-xs font-medium text-teal-700 hover:underline">Edit period</DockLink>,
+          }))} />
       )}
     </section>
   );
@@ -98,8 +82,8 @@ export default async function PeriodReviewPage() {
         <EmptyState title="Every period fits its service" body="No task needs a correction." variant="generic" />
       ) : (
         <>
-          {table(mismatches, 'Does not fit', 'The period is missing, of the wrong kind, or present on a service that has none. Open the task and choose the right period.')}
-          {table(confirms, 'Needs confirmation', 'Quarterly and yearly tasks saved before financial-year periods. The suggested period assumes the stored year is the financial-year start; confirm or correct it.')}
+          {table('mismatch', mismatches, 'Does not fit', 'The period is missing, of the wrong kind, or present on a service that has none. Open the task and choose the right period.')}
+          {table('confirm', confirms, 'Needs confirmation', 'Quarterly and yearly tasks saved before financial-year periods. The suggested period assumes the stored year is the financial-year start; confirm or correct it.')}
         </>
       )}
     </div>

@@ -7,10 +7,11 @@ import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { listClientsBySubService } from '@/lib/repositories/services';
 import { listAccessibleClients } from '@/lib/repositories/clients';
+import { DataList } from '@/components/list/DataList';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ChevronLeft, Building2, Users, Briefcase } from 'lucide-react';
+import { ChevronLeft, Users, Briefcase } from 'lucide-react';
 
 import LinkClientForm from '@/components/services/sub-services/[id]/clients/link-client-form';
 
@@ -71,37 +72,20 @@ export default async function SubServiceClientsPage({ params: paramsPromise, rol
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
-            <div className="tff-card overflow-hidden">
-              <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="font-semibold text-sm">Linked clients</h3>
-                <span className="text-xs text-slate-500">{activeLinks.length} total</span>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {activeLinks.map((link: any) => {
-                  const client = link.clients;
-                  return (
-                    <div key={link.id} className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
-                          <Building2 className="h-4 w-4 text-slate-500" />
-                        </div>
-                        <div>
-                          <DockLink item={{ type: 'client', id: client.id }} href={`${rolePrefix}/clients/${client.id}`} className="text-sm font-medium text-slate-900 hover:text-teal-700">
-                            {client.business_name}
-                          </DockLink>
-                          <div className="text-xs text-slate-500 mt-0.5">
-                            {client.pan && <span className="font-mono mr-2">PAN {client.pan}</span>}
-                            {client.gstin && <span className="font-mono mr-2">GSTIN {client.gstin}</span>}
-                            {client.city && <span>{client.city}</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <Badge variant="outline" className="text-xs">Active</Badge>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <DataList id="service-clients" label="Linked clients" noun={{ one: 'client', many: 'clients' }} search="Search clients" fileName="linked-clients"
+              columns={[
+                { id: 'client', label: 'Client', kind: 'text', width: 220, fixed: true, grow: true },
+                { id: 'pan', label: 'PAN', kind: 'reference', width: 120 },
+                { id: 'gstin', label: 'GSTIN', kind: 'reference', width: 160 },
+                { id: 'city', label: 'City', kind: 'text', width: 110 },
+              ]}
+              rows={activeLinks.map((link: any) => {
+                const client = link.clients;
+                return {
+                  id: link.id, values: { client: client.business_name, pan: client.pan ?? null, gstin: client.gstin ?? null, city: client.city ?? null },
+                  cells: { client: <DockLink item={{ type: 'client', id: client.id }} href={`${rolePrefix}/clients/${client.id}`} className="block truncate font-medium text-slate-900 hover:text-teal-700">{client.business_name}</DockLink> },
+                };
+              })} />
           </div>
 
           <aside className="space-y-4">

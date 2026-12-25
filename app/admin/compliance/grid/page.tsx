@@ -1,48 +1,24 @@
 import Link from 'next/link';
-import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleAlert, Hourglass, Minus, Pause, Play, Plus, type LucideIcon } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { requireRole } from '@/lib/auth/require-role';
 import { createClient } from '@/lib/supabase/server';
 import { listFilingTasks, listLinkedComplianceClients } from '@/lib/repositories/compliance-tasks';
 import { getRulesForSubService, getSubServiceForDeadline, listDeadlineClientsDirect } from '@/lib/repositories/deadlines';
 import { buildDeadlinePlan } from '@/lib/services/deadline-plan';
-import { buildGrid, columnProgress, gridColumns, GRID_LABEL, needsAction, taskPeriodKey, trackingStart, type GridCell, type GridStatus } from '@/lib/services/period-grid';
-import { clientOfKey, rowKey, taskKeyer } from '@/lib/services/gst-registrations';
+import { buildGrid, columnProgress, gridColumns, needsAction, taskPeriodKey, trackingStart } from '@/lib/services/period-grid';
+import { rowKey, taskKeyer } from '@/lib/services/gst-registrations';
 import { fyLabel, fyStartYear, parsePeriodKey, resolveTaskPeriodType, subServicePeriodType, type PeriodType } from '@/lib/periods';
+import { PeriodGridList } from '@/components/compliance/period-grid-list';
 import { ComplianceTabs } from '@/components/compliance/compliance-tabs';
-import { DockLink } from '@/components/shell/dock-link';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { ServiceTile } from '@/components/ui/service-tile';
 import EmptyState from '@/components/sophistication/empty-state';
-import { cn, formatDateIST, todayIST } from '@/lib/utils';
+import { cn, todayIST } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { f?: string; filers?: string; fy?: string; q?: string; gaps?: string; page?: string };
-const PAGE_SIZE = 50;
-
-const LOOK: Partial<Record<GridStatus, { icon: LucideIcon; cls: string }>> = {
-  done: { icon: Check, cls: 'tff-pill-good' },
-  overdue: { icon: CircleAlert, cls: 'tff-pill-bad' },
-  stuck: { icon: Pause, cls: 'tff-pill-info' },
-  waiting: { icon: Hourglass, cls: 'tff-pill-warn' },
-  in_progress: { icon: Play, cls: 'tff-pill-accent' },
-  not_started: { icon: Minus, cls: 'tff-pill-mute' },
-  missing: { icon: Plus, cls: 'border border-dashed border-slate-300 text-slate-500' },
-};
-const LEGEND: GridStatus[] = ['done', 'in_progress', 'not_started', 'waiting', 'stuck', 'overdue', 'missing'];
-const CELL = 'inline-flex h-[34px] w-[34px] items-center justify-center rounded-[9px]';
-
-function Cell({ cell, client, period, createHref }: { cell: GridCell; client: string; period: string; createHref: string }) {
-  const look = LOOK[cell.status];
-  if (!look) return <span className={cn(CELL, 'text-slate-300')} aria-label={GRID_LABEL[cell.status]}><span aria-hidden="true">·</span></span>;
-  const Icon = look.icon;
-  const words = [`${client}, ${period}: ${GRID_LABEL[cell.status]}`, cell.due && `due ${formatDateIST(cell.due)}`, cell.owner].filter(Boolean).join(', ');
-  const cls = cn(CELL, look.cls, 'transition-transform hover:-translate-y-0.5 hover:shadow-card');
-  if (cell.taskId) return <DockLink item={{ type: 'task', id: cell.taskId }} href={`/admin/tasks/${cell.taskId}`} className={cls}><Icon className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{words}</span></DockLink>;
-  return <Link href={createHref} prefetch={false} className={cls} title={`Create the task for ${client}`}><Icon className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{words}. Create it</span></Link>;
-}
+type Params = { f?: string; filers?: string; fy?: string; gaps?: string };
 
 export default async function PeriodGridPage({ searchParams: searchParamsPromise }: { searchParams?: Promise<Params> }) {
   const searchParams = await searchParamsPromise;
@@ -118,15 +94,11 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
     firstKey: trackingStart(tasks),
   });
 
-  const q = (sp.q ?? '').trim().toLowerCase();
   const onlyGaps = sp.gaps === '1';
-  const filtered = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || (r.group ?? '').toLowerCase().includes(q)) && (!onlyGaps || needsAction(r)));
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Number(sp.page) || 1));
-  const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const shown = onlyGaps ? rows.filter(needsAction) : rows;
 
   const href = (o: Partial<Params>) => {
-    const next: Params = { f: chosen.id, filers: byGst && type === 'quarterly' ? 'quarterly' : undefined, fy: fy === thisFy ? undefined : String(fy), q: sp.q || undefined, gaps: onlyGaps ? '1' : undefined, ...o };
+    const next: Params = { f: chosen.id, filers: byGst && type === 'quarterly' ? 'quarterly' : undefined, fy: fy === thisFy ? undefined : String(fy), gaps: onlyGaps ? '1' : undefined, ...o };
     const qs = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => !!e[1]));
     return `/admin/compliance/grid?${qs}`;
   };
@@ -158,73 +130,9 @@ export default async function PeriodGridPage({ searchParams: searchParamsPromise
           <Link href={href({ gaps: undefined })} className="tff-tab" aria-current={!onlyGaps ? 'true' : undefined}>All clients</Link>
           <Link href={href({ gaps: '1' })} className="tff-tab" aria-current={onlyGaps ? 'true' : undefined}>Needs action <span className="tff-pill tff-pill-mute">{rows.filter(needsAction).length}</span></Link>
         </nav>
-        <form action="/admin/compliance/grid" className="ml-auto flex gap-2">
-          <input type="hidden" name="f" value={chosen.id} />
-          {type === 'quarterly' && byGst && <input type="hidden" name="filers" value="quarterly" />}
-          {fy !== thisFy && <input type="hidden" name="fy" value={fy} />}
-          {onlyGaps && <input type="hidden" name="gaps" value="1" />}
-          <Input name="q" defaultValue={sp.q ?? ''} placeholder="Search client or group" aria-label="Search client or group" className="w-56" />
-          <Button type="submit" variant="outline">Search</Button>
-        </form>
       </div>
 
-      <div className="tff-card overflow-hidden">
-        {shown.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-slate-500">{rows.length === 0 ? 'No client files this for the periods shown.' : 'No client matches. Clear the search or choose All clients.'}</p>
-        ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="sticky left-0 z-10 min-w-[12rem] bg-white px-4 py-3 text-left align-bottom text-xs font-medium text-slate-500">Client</th>
-                  {columns.map((c, i) => {
-                    const p = columnProgress(filtered, i);
-                    const pct = p ? Math.round((p.done / p.of) * 100) : null;
-                    return (
-                      <th key={c.key} scope="col" className={cn('min-w-[3.5rem] px-1.5 py-3 text-center text-xs font-medium', c.current ? 'bg-[#EEF9F7] text-[#0B6B62]' : 'text-slate-600')}>
-                        <span className="block">{c.label}</span>
-                        <span className="mt-1 block text-[11px] font-normal tabular-nums text-slate-500" title={p ? `${p.done} of ${p.of} done` : undefined}>{pct === null ? '\u00a0' : `${pct}%`}</span>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((r) => (
-                  <tr key={r.clientId} className="tff-row group">
-                    <th scope="row" className="sticky left-0 z-10 max-w-[16rem] bg-white px-4 py-1.5 text-left font-normal group-hover:bg-[#F8FBFB]">
-                      <DockLink item={{ type: 'client', id: clientOfKey(r.clientId) }} href={`/admin/clients/${clientOfKey(r.clientId)}`} className="block truncate text-[13px] font-medium text-slate-900 hover:text-teal-700">{r.name}</DockLink>
-                      {r.group && <span className="block truncate text-xs text-slate-500">{r.group}</span>}
-                    </th>
-                    {r.cells.map((cell, i) => (
-                      <td key={columns[i].key} className={cn('px-1.5 py-1.5 text-center', columns[i].current && 'bg-[#EEF9F7]/60')}>
-                        <Cell cell={cell} client={r.name} period={columns[i].label} createHref={`/admin/compliance/create-tasks?sub=${sub.id}&period=${columns[i].key}&client=${r.clientId}`} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E8EAEE] px-4 py-3 text-xs text-slate-500">
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label="What the squares mean">
-            {LEGEND.map((s) => {
-              const look = LOOK[s]!;
-              const Icon = look.icon;
-              return <li key={s} className="inline-flex items-center gap-1.5"><span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-md', look.cls)}><Icon className="h-3 w-3" aria-hidden="true" /></span>{GRID_LABEL[s]}</li>;
-            })}
-          </ul>
-          <span className="flex items-center gap-3 tabular-nums">
-            {filtered.length.toLocaleString('en-IN')} {filtered.some((r) => r.clientId.includes(':')) ? 'rows' : filtered.length === 1 ? 'client' : 'clients'}
-            {pages > 1 && <>
-              {page > 1 && <Link href={href({ page: String(page - 1) })} className="font-medium text-teal-700 hover:underline">Previous</Link>}
-              <span>Page {page} of {pages}</span>
-              {page < pages && <Link href={href({ page: String(page + 1) })} className="font-medium text-teal-700 hover:underline">Next</Link>}
-            </>}
-          </span>
-        </div>
-      </div>
+      <PeriodGridList key={`${sub.id}-${type}-${fy}`} rows={shown} columns={columns} progress={columns.map((_, i) => columnProgress(rows, i))} subServiceId={sub.id} empty={rows.length === 0 ? 'No client files this for the periods shown.' : 'Nothing needs action. Choose All clients to see everyone.'} />
       {guessed > 0 && <p className="text-xs text-slate-500">{guessed.toLocaleString('en-IN')} older {guessed === 1 ? 'task has' : 'tasks have'} no period recorded, so {guessed === 1 ? 'it is' : 'they are'} placed by due date.</p>}
     </div>
   );

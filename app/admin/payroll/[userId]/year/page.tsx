@@ -8,6 +8,7 @@ import { lastFullMonth, monthLabel } from '@/lib/services/payroll-sheet';
 import { formatCurrencyINR, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
+import { DataList } from '@/components/list/DataList';
 import { PayrollNav } from '@/components/payroll/PayrollNav';
 import { PrintButton } from '@/components/payroll/PrintButton';
 import { Wallet, TrendingDown, CalendarOff, Plus } from 'lucide-react';
@@ -55,7 +56,31 @@ export default async function PayrollYearPage({ params: paramsPromise, searchPar
       {sum.months.length === 0 ? (
         <p className="tff-card tff-card-pad text-sm text-slate-500">No month has been finalised in this year yet.</p>
       ) : (
-        <div className="tff-card overflow-x-auto">
+        <>
+        <div data-no-print>
+          <DataList id="payroll-year" label="Year summary" noun={{ one: 'month', many: 'months' }} fileName="year-summary" start={{ density: 'comfortable' }}
+            columns={[
+              { id: 'month', label: 'Month', kind: 'text', width: 150, fixed: true, grow: true },
+              { id: 'gross', label: 'Monthly pay', kind: 'amount', width: 130, money: true, total: true },
+              { id: 'deductions', label: 'Deductions', kind: 'amount', width: 120, money: true, total: true },
+              { id: 'additions', label: 'Additions', kind: 'amount', width: 120, money: true, total: true },
+              { id: 'net', label: 'Net pay', kind: 'amount', width: 130, money: true, total: true },
+              { id: 'leave', label: 'Leave taken', kind: 'amount', width: 110, hint: 'days', total: true },
+              { id: 'short', label: 'Hours short', kind: 'amount', width: 110, hint: 'hours', total: true },
+            ]}
+            rows={sum.months.map((m) => ({
+              id: m.month, href: `/admin/payroll/${person.id}?month=${m.month}`,
+              values: { month: monthLabel(m.month), gross: m.gross, deductions: m.deductions || null, additions: m.additions || null, net: m.net, leave: m.leavesTaken, short: m.hoursShort || null },
+              sorts: { month: m.month },
+              cells: {
+                month: <Link href={`/admin/payroll/${person.id}?month=${m.month}`} className="font-medium text-slate-900 hover:text-teal-700">{monthLabel(m.month)}</Link>,
+                ...(m.deductions > 0 && { deductions: <span className="text-red-600">{formatCurrencyINR(m.deductions)}</span> }),
+                ...(m.additions > 0 && { additions: <span className="text-green-700">{formatCurrencyINR(m.additions)}</span> }),
+              },
+            }))} />
+        </div>
+        {/* On paper: every month in a plain table, whatever is filtered on the screen. */}
+        <div className="tff-card hidden overflow-x-auto print:block">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-[#E8EAEE] text-left">
               <th className="px-4 py-3 font-medium text-slate-700">Month</th>
@@ -81,6 +106,7 @@ export default async function PayrollYearPage({ params: paramsPromise, searchPar
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

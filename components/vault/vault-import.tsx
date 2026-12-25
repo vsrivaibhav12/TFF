@@ -7,15 +7,16 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { DataList } from '@/components/list/DataList';
+import type { ListColumn } from '@/lib/services/list-layout';
 import { Pill } from '@/components/ui/pill';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { commitCredentialsImportAction, commitDscImportAction, previewCredentialsImportAction, previewDscImportAction } from '@/lib/actions/vault-import';
 import { csvEscapeCell } from '@/lib/csv-utils';
 import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
 import { useOpenedFile } from '@/lib/pwa/opened-file';
 import { SAMPLES, type PreviewRow, type VaultPreview } from '@/lib/services/vault-import';
-import { formatDateIST } from '@/lib/utils';
 
+const ROWS = { one: 'row', many: 'rows' };
 type Kind = 'credentials' | 'dsc';
 
 const ABOUT = {
@@ -91,7 +92,7 @@ export function VaultImport({ kind }: { kind: Kind }) {
   const rows = preview ? [...preview.rows].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row) : [];
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className={`space-y-6 ${preview ? '' : 'max-w-5xl'}`}>
       <Link href={list} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ChevronLeft className="h-4 w-4" /> {about.back}</Link>
       <div>
         <h1 className="tff-page-title">{about.title}</h1>
@@ -136,30 +137,25 @@ export function VaultImport({ kind }: { kind: Kind }) {
             <p className="flex items-start gap-2 text-sm text-slate-600"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" /> The spreadsheet itself is not encrypted. Delete it once the import is done.</p>
           </div>
 
-          <div className="tff-card max-h-[560px] overflow-auto">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-white">
-                <TableRow>
-                  <TableHead>Row</TableHead><TableHead>Client</TableHead>
-                  {preview.columns.map((c) => <TableHead key={c}>{c}</TableHead>)}
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((r, i) => (
-                  <TableRow key={`${r.row}-${i}`}>
-                    <TableCell className="align-top tabular-nums text-slate-500">{r.row}</TableCell>
-                    <TableCell className="align-top font-medium">{r.client || '—'}</TableCell>
-                    {r.cells.map((c, j) => <TableCell key={preview.columns[j]} className="align-top">{isDate(c) ? formatDateIST(c) : c || <span className="text-slate-400">—</span>}</TableCell>)}
-                    <TableCell className="align-top">
-                      <Pill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Pill>
-                      {r.status !== 'duplicate' && r.problems.map((p) => <span key={p} className="mt-1 block text-xs text-slate-600">{p}</span>)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataList id={`${kind}-import-preview`} label="Import preview" noun={ROWS} tall search="Search rows"
+            columns={[
+              { id: 'row', label: 'Row', kind: 'amount', width: 60 },
+              { id: 'client', label: 'Client', kind: 'text', width: 200, fixed: true, grow: true },
+              { id: 'status', label: 'Status', kind: 'text', width: 230, fixed: true, grow: true },
+              ...preview.columns.map((c, i): ListColumn => ({ id: `c${i}`, label: c, kind: preview.rows.some((r) => isDate(r.cells[i])) ? 'date' : 'text', width: 140 })),
+            ]}
+            rows={rows.map((r, i) => ({
+              id: `${r.row}-${i}`,
+              values: { row: r.row, client: r.client || null, status: STATUS[r.status].label, ...Object.fromEntries(r.cells.map((c, j) => [`c${j}`, c || null])) },
+              cells: {
+                status: (
+                  <div className="whitespace-normal">
+                    <Pill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Pill>
+                    {r.status !== 'duplicate' && r.problems.map((p) => <span key={p} className="mt-1 block text-xs text-slate-600">{p}</span>)}
+                  </div>
+                ),
+              },
+            }))} />
         </>
       )}
     </div>

@@ -4,17 +4,10 @@ import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { formatDateIST } from '@/lib/utils';
+import { dayIST } from '@/lib/utils';
+import { DataList } from '@/components/list/DataList';
 import { Badge } from '@/components/ui/badge';
 import EmptyState from '@/components/sophistication/empty-state';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,44 +41,25 @@ export default async function ClientImportPage() {
             variant="document"
           />
         ) : (
-          <div className="tff-card overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-[#F8FBFB]">
-                  <TableHead>Date</TableHead>
-                  <TableHead>File</TableHead>
-                  <TableHead>By</TableHead>
-                  <TableHead className="text-right">Inserted</TableHead>
-                  <TableHead className="text-right">Skipped</TableHead>
-                  <TableHead className="text-right">Failed</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {batches.map((b: any) => (
-                  <TableRow key={b.id} data-row>
-                    <TableCell className="text-slate-500">{formatDateIST(b.uploaded_at)}</TableCell>
-                    <TableCell className="font-medium">
-                      <Link href={`/admin/clients/import/${b.id}`} className="hover:underline">
-                        {b.source_filename ?? '—'}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-slate-500">
-                      {b.users_profile?.full_name ?? '—'}
-                    </TableCell>
-                    <TableCell className="text-right">{b.successful_rows}</TableCell>
-                    <TableCell className="text-right">{b.skipped_rows}</TableCell>
-                    <TableCell className="text-right">{b.error_rows}</TableCell>
-                    <TableCell>
-                      <Badge variant={b.status === 'completed' ? 'success' : 'outline'}>
-                        {b.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataList id="client-imports" label="Recent imports" noun={{ one: 'import', many: 'imports' }}
+            columns={[
+              { id: 'date', label: 'Date', kind: 'date', width: 110 },
+              { id: 'file', label: 'File', kind: 'text', width: 240, fixed: true, grow: true },
+              { id: 'by', label: 'By', kind: 'text', width: 150 },
+              { id: 'inserted', label: 'Inserted', kind: 'amount', width: 90, total: true },
+              { id: 'skipped', label: 'Skipped', kind: 'amount', width: 90, total: true },
+              { id: 'failed', label: 'Failed', kind: 'amount', width: 90, total: true },
+              { id: 'status', label: 'Status', kind: 'text', width: 120 },
+            ]}
+            rows={batches.map((b: any) => ({
+              id: b.id, href: `/admin/clients/import/${b.id}`,
+              values: { date: dayIST(new Date(b.uploaded_at)), file: b.source_filename ?? null, by: b.users_profile?.full_name ?? null, inserted: b.successful_rows, skipped: b.skipped_rows, failed: b.error_rows, status: b.status },
+              sorts: { date: b.uploaded_at },
+              cells: {
+                file: <Link href={`/admin/clients/import/${b.id}`} className="block truncate font-medium text-slate-900 hover:text-teal-700">{b.source_filename ?? 'No file name'}</Link>,
+                status: <Badge variant={b.status === 'completed' ? 'success' : 'outline'}>{b.status}</Badge>,
+              },
+            }))} />
         )}
       </div>
     </div>

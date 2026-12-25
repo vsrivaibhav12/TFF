@@ -7,6 +7,7 @@ import { countLinkedClients, listActiveStaffIds, listAutoCreateIds } from '@/lib
 import { planFiling } from '@/lib/services/recurring-tasks-service';
 import type { RecurringPlan } from '@/lib/services/recurring-tasks';
 import { AutoCreateSwitch } from '@/components/compliance/auto-create-switch';
+import { DataList } from '@/components/list/DataList';
 import { ComplianceTabs } from '@/components/compliance/compliance-tabs';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
@@ -41,6 +42,8 @@ export default async function RecurringTasksPage() {
     next: (await planFiling(sb, s, today, staff.all, 'next')).filter((p) => p.create.length > 0 || p.noPerson.length > 0),
   })));
 
+  const toCreate = (i: number) => [...plans[i].now, ...plans[i].next].reduce((n, p) => n + p.create.length, 0);
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -54,32 +57,30 @@ export default async function RecurringTasksPage() {
       {filings.length === 0 ? (
         <EmptyState variant="chart" title="No services with a period yet" body="Give a service a period, such as monthly, and link clients to it. It then appears here." actionHref="/admin/services" actionLabel="Open services" />
       ) : (
-        <div className="tff-card overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead><tr>
-              <th className="px-4 py-3 text-left text-xs font-medium">Service</th>
-              <th className="px-3 py-3 text-right text-xs font-medium">Clients</th>
-              <th className="px-3 py-3 text-left text-xs font-medium">What it would create</th>
-              <th className="px-4 py-3 text-right text-xs font-medium">Automatic</th>
-            </tr></thead>
-            <tbody>
-              {filings.map((s, i) => (
-                <tr key={s.id} className="tff-row align-top">
-                  <td className="px-4 py-3">
-                    <span className="flex items-center gap-2.5"><ServiceTile name={s.name} /><span><span className="block text-[13px] font-medium text-slate-900">{s.name}</span>{s.service_name && <span className="block text-xs text-slate-500">{s.service_name}</span>}</span></span>
-                  </td>
-                  <td className="px-3 py-3.5 text-right tabular-nums text-slate-600">{linked.get(s.id)}</td>
-                  <td className="space-y-1.5 px-3 py-3.5 text-[13px]">
-                    {plans[i].now.map((p) => <PlanLine key={p.periodKey} plan={p} now />)}
-                    {plans[i].next.map((p) => <PlanLine key={p.periodKey} plan={p} />)}
-                    {plans[i].now.length + plans[i].next.length === 0 && <span className="text-slate-500">Nothing: no client files this, or every task already exists</span>}
-                  </td>
-                  <td className="px-4 py-3 text-right"><AutoCreateSwitch id={s.id} name={s.name} on={on?.has(s.id) ?? false} disabled={on === null} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataList id="recurring" label="Recurring tasks" noun={{ one: 'service', many: 'services' }} tall start={{ density: 'comfortable' }} search="Search services"
+          columns={[
+            { id: 'service', label: 'Service', kind: 'text', width: 240, fixed: true, grow: true },
+            { id: 'group', label: 'Part of', kind: 'text', width: 150, off: true },
+            { id: 'clients', label: 'Clients', kind: 'amount', width: 90 },
+            { id: 'creates', label: 'What it would create', kind: 'text', group: false, width: 470, grow: true },
+            { id: 'auto', label: 'Automatic', kind: 'text', width: 120, group: true },
+          ]}
+          rows={filings.map((s, i) => ({
+            id: s.id,
+            values: { service: s.name, group: s.service_name, clients: linked.get(s.id) ?? 0, creates: tasksText(toCreate(i)), auto: on?.has(s.id) ? 'On' : 'Off' },
+            sorts: { creates: toCreate(i) },
+            cells: {
+              service: <span className="flex min-w-0 items-center gap-2.5"><ServiceTile name={s.name} /><span className="min-w-0"><span className="block truncate text-[13px] font-medium text-slate-900">{s.name}</span>{s.service_name && <span className="block truncate text-xs text-slate-500">{s.service_name}</span>}</span></span>,
+              creates: (
+                <div className="space-y-1.5">
+                  {plans[i].now.map((p) => <PlanLine key={p.periodKey} plan={p} now />)}
+                  {plans[i].next.map((p) => <PlanLine key={p.periodKey} plan={p} />)}
+                  {plans[i].now.length + plans[i].next.length === 0 && <span className="text-slate-500">Nothing: no client files this, or every task already exists</span>}
+                </div>
+              ),
+              auto: <AutoCreateSwitch id={s.id} name={s.name} on={on?.has(s.id) ?? false} disabled={on === null} />,
+            },
+          }))} />
       )}
       <p className="text-xs text-slate-500">A client that already has, or had, a task for the period is left alone, so a task you delete does not come back. Clients with nobody to assign are reported to admins instead.</p>
     </div>

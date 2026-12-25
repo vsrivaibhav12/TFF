@@ -6,13 +6,23 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DataList } from '@/components/list/DataList';
 import { useConfirm } from '@/components/ui/use-confirm';
 import { selectCls } from '@/components/payroll/styles';
 import { Labeled } from '@/components/payroll/Labeled';
 import { saveLeavePlanAction, removeLeavePlanAction } from '@/lib/actions/payroll';
+import type { ListColumn } from '@/lib/services/list-layout';
 import type { LeavePlan } from '@/lib/services/leave-plan';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const PLAN = { one: 'plan', many: 'plans' };
+const COLUMNS: ListColumn[] = [
+  { id: 'plan', label: 'Plan', kind: 'text', width: 200, fixed: true, grow: true, group: false },
+  { id: 'days', label: 'Days each month', kind: 'amount', width: 140 },
+  { id: 'carry', label: 'Carry forward', kind: 'text', width: 170 },
+  { id: 'start', label: 'Leave year starts', kind: 'text', width: 150 },
+  { id: 'people', label: 'People', kind: 'amount', width: 90 },
+];
 const blank = (): LeavePlan => ({ id: '', name: '', monthlyAllowance: 1, carryForward: false, carryCap: null, yearStartMonth: 4 });
 const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? 0 : Number(v));
 
@@ -53,26 +63,17 @@ export function LeavePlans({ plans, usage }: { plans: LeavePlan[]; usage: Record
         </div>
       )}
       {plans.length > 0 && (
-        <div className="tff-card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-[#E8EAEE] text-left"><th className="px-4 py-3 font-medium text-slate-700">Plan</th><th className="px-4 py-3 font-medium text-slate-700">Each month</th><th className="px-4 py-3 font-medium text-slate-700">Carry forward</th><th className="px-4 py-3 font-medium text-slate-700">Leave year starts</th><th className="px-4 py-3 text-right font-medium text-slate-700">People</th><th className="px-4 py-3" /></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {plans.map((p) => (
-                <tr key={p.id} className="hover:bg-[#F8FBFB]">
-                  <td className="px-4 py-3 font-medium text-slate-900">{p.name}</td>
-                  <td className="px-4 py-3 tabular-nums">{p.monthlyAllowance} day(s)</td>
-                  <td className="px-4 py-3 text-slate-600">{p.carryForward ? (p.carryCap === null ? 'All unused days' : `Up to ${p.carryCap} day(s)`) : 'No'}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.carryForward ? MONTHS[p.yearStartMonth - 1] : ''}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{usage[p.id] ?? 0}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setDraft(p)}><Pencil className="h-4 w-4" /></Button>
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${p.name}`} onClick={() => remove(p)} disabled={busy} className="text-red-600 hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4" /></Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataList id="leave-plans" label="Leave plans" noun={PLAN} columns={COLUMNS} actionsWidth={90}
+          rows={plans.map((p) => ({
+            id: p.id,
+            values: { plan: p.name, days: p.monthlyAllowance, carry: p.carryForward ? (p.carryCap === null ? 'All unused days' : `Up to ${p.carryCap} day(s)`) : 'No', start: p.carryForward ? MONTHS[p.yearStartMonth - 1] : null, people: usage[p.id] ?? 0 },
+            actions: (
+              <>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setDraft(p)}><Pencil className="h-4 w-4" /></Button>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${p.name}`} onClick={() => remove(p)} disabled={busy} className="text-red-600 hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4" /></Button>
+              </>
+            ),
+          }))} />
       )}
 
       {draft ? (

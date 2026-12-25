@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChevronLeft, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, ClipboardList } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { planClientImport, type RowChoice, type RowPlan } from '@/lib/services/client-import-plan';
+import type { ListColumn } from '@/lib/services/list-layout';
+import { DataList, type ListRow } from '@/components/list/DataList';
 import { useOpenedFile } from '@/lib/pwa/opened-file';
 import {
   previewClientImportAction,
@@ -19,6 +20,24 @@ import {
 } from '@/lib/actions/client-import';
 
 type Mode = 'file' | 'paste';
+type PreviewItem = ListRow & { row: any };
+
+const ROWS = { one: 'row', many: 'rows' };
+const FILE_COLUMNS: ListColumn[] = [
+  { id: 'row', label: 'Row', kind: 'amount', width: 50 },
+  { id: 'name', label: 'Business name', kind: 'text', width: 165, fixed: true, grow: true, group: false },
+  { id: 'status', label: 'Status', kind: 'text', width: 200, fixed: true, grow: true },
+  { id: 'pan', label: 'PAN', kind: 'reference', width: 110 },
+  { id: 'gstin', label: 'GSTIN', kind: 'reference', width: 145 },
+  { id: 'state', label: 'State', kind: 'text', width: 90 },
+  { id: 'email', label: 'Email', kind: 'reference', width: 135 },
+  { id: 'phone', label: 'Phone', kind: 'reference', width: 100 },
+  { id: 'group', label: 'Group', kind: 'text', width: 95 },
+];
+const TYPED = new Set(['name', 'email', 'phone', 'status']);
+const PASTE_COLUMNS: ListColumn[] = FILE_COLUMNS.map((c) => (TYPED.has(c.id) ? { ...c, width: Math.max(c.width, 155), plain: true } : c));
+const rowDomId = (id: string) => `import-row-${id}`;
+const outcome = (p: RowPlan | undefined) => (p?.kind === 'ask' ? 'To decide' : p?.kind === 'add_gstin' ? 'Adds a GSTIN' : p?.kind === 'skip' ? 'Skipped' : 'Ready');
 
 export default function ClientImportPage() {
   const router = useRouter();
@@ -31,6 +50,11 @@ export default function ClientImportPage() {
   const plan = useMemo(() => (preview ? planClientImport(preview.rows, preview.known, choices) : new Map<number, RowPlan>()), [preview, choices]);
   const count = (kind: RowPlan['kind']) => [...plan.values()].filter((p) => p.kind === kind).length;
   const willImport = count('create') + count('add_gstin');
+
+  const items = useMemo(() => (preview?.rows ?? []).map((r: any): PreviewItem => ({
+    id: String(r.row_index), row: r,
+    values: { row: r.row_index, name: r.business_name || null, pan: r.pan ?? null, gstin: r.gstin ?? null, state: r.state ?? null, email: r.primary_contact_email ?? null, phone: r.primary_contact_phone ?? null, group: r.group ?? null, status: r.errors.length > 0 ? 'To fix' : outcome(plan.get(r.row_index)) },
+  })), [preview, plan]);
 
   // A file opened from Windows or dropped on the portal goes straight to the preview.
   useOpenedFile('clients', (file) => {
@@ -114,7 +138,7 @@ export default function ClientImportPage() {
   const isPasteMode = preview?.source === 'gstn_paste' || mode === 'paste';
 
   return (
-    <div className="space-y-8 max-w-5xl">
+    <div className={`space-y-8 ${preview ? '' : 'max-w-5xl'}`}>
       <Link href="/admin/clients" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
         <ChevronLeft className="h-4 w-4" /> Clients
       </Link>
@@ -249,82 +273,21 @@ export default function ClientImportPage() {
             )}
           </div>
 
-          <div className="tff-card overflow-hidden">
-            <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
-              <Table className="w-full text-sm">
-                <TableHeader className="bg-slate-50 sticky top-0">
-                  <TableRow className="text-left text-slate-500 hover:bg-slate-50">
-                    <TableHead className="px-3 py-2 font-medium">Row</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Business name {isPasteMode && <span className="text-red-500">*</span>}</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">PAN</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">GSTIN</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">State</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Email</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Phone</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Group</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preview.rows.map((r: any) => {
-                    const hasErr = r.errors.length > 0;
-                    return (
-                      <TableRow key={r.row_index} className={hasErr ? 'bg-amber-50/40' : ''} data-testid={`import-row-${r.row_index}`}>
-                        <TableCell className="px-3 py-2 text-slate-500 align-top">{r.row_index}</TableCell>
-                        <TableCell className="px-3 py-2 align-top">
-                          {isPasteMode ? (
-                            <Input
-                              value={r.business_name ?? ''}
-                              onChange={(e) => patchRow(r.row_index, { business_name: e.target.value })}
-                              placeholder="Required"
-                              className="h-8 text-sm w-48"
-                            />
-                          ) : (
-                            <span className="font-medium">{r.business_name || '—'}</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top font-mono text-xs">{r.pan ?? '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top font-mono text-xs">{r.gstin ?? '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.state ?? '—'}</TableCell>
-                        <TableCell className="px-3 py-2 align-top">
-                          {isPasteMode ? (
-                            <Input
-                              value={r.primary_contact_email ?? ''}
-                              onChange={(e) => patchRow(r.row_index, { primary_contact_email: e.target.value })}
-                              placeholder="optional"
-                              className="h-8 text-sm w-48"
-                            />
-                          ) : (
-                            <span className="text-slate-600">{r.primary_contact_email ?? '—'}</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="px-3 py-2 align-top">
-                          {isPasteMode ? (
-                            <Input
-                              value={r.primary_contact_phone ?? ''}
-                              onChange={(e) => patchRow(r.row_index, { primary_contact_phone: e.target.value })}
-                              placeholder="optional"
-                              className="h-8 text-sm w-36"
-                            />
-                          ) : (
-                            <span className="text-slate-600">{r.primary_contact_phone ?? '—'}</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.group ?? '—'}</TableCell>
-                        <TableCell className="px-3 py-2 align-top">
-                          {hasErr ? (
-                            <span className="text-xs text-amber-700">{r.errors.join('; ')}</span>
-                          ) : (
-                            <RowOutcome plan={plan.get(r.row_index)} choice={choices[r.row_index]} onChoose={(c) => setChoices((p) => ({ ...p, [r.row_index]: c }))} />
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+          {/* While names are being typed the rows stay put: those columns do not sort or filter. */}
+          <DataList<PreviewItem> id={isPasteMode ? 'client-import-paste' : 'client-import-preview'} label="Import preview" noun={ROWS} columns={isPasteMode ? PASTE_COLUMNS : FILE_COLUMNS} rows={items} tall rowDomId={rowDomId}
+            cell={({ row: r }, id) => {
+              const field = (key: 'business_name' | 'primary_contact_email' | 'primary_contact_phone', placeholder: string) => (
+                <Input value={r[key] ?? ''} onChange={(e) => patchRow(r.row_index, { [key]: e.target.value })} placeholder={placeholder} aria-label={`${placeholder}, row ${r.row_index}`} className="h-8 text-sm" />
+              );
+              if (isPasteMode && id === 'name') return field('business_name', 'Business name');
+              if (isPasteMode && id === 'email') return field('primary_contact_email', 'Email (optional)');
+              if (isPasteMode && id === 'phone') return field('primary_contact_phone', 'Phone (optional)');
+              if (id === 'name' && r.business_name) return <span className="block whitespace-normal font-medium text-slate-900">{r.business_name}</span>;
+              if (id !== 'status') return undefined;
+              return r.errors.length > 0
+                ? <span className="block whitespace-normal text-xs text-amber-700">{r.errors.join('; ')}</span>
+                : <RowOutcome plan={plan.get(r.row_index)} choice={choices[r.row_index]} onChoose={(c) => setChoices((p) => ({ ...p, [r.row_index]: c }))} />;
+            }} />
         </div>
       )}
     </div>

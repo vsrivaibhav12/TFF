@@ -4,13 +4,10 @@ import { listServiceCategories, listServices, listSubServices } from '@/lib/repo
 import { listAllTemplateSteps, listTaskTemplates } from '@/lib/repositories/task-templates';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
-import ExportButton from '@/components/sophistication/export-button';
+import { ServicesList } from '@/components/services/services-list';
 import ServiceDialog from '@/components/services/service-dialog';
 import { CategoryManager } from '@/components/services/category-dialog';
-import EmptyState from '@/components/sophistication/empty-state';
 
-import ServiceSearchWrapper from '@/components/services/service-search-wrapper';
-import ServiceCard from '@/components/services/service-card';
 
 interface ServiceCategory {
   id: string;
@@ -72,17 +69,6 @@ export default async function ServicesPage() {
   }
   for (const step of steps) stepsByTemplate[step.task_template_id]?.push(step);
 
-  const exportData = (services as Service[]).map((s) => ({
-    name: s.name,
-    code: s.code,
-    description: s.description ?? '',
-    category: (categories as ServiceCategory[]).find((c) => c.id === s.category_id)?.name ?? 'Uncategorized',
-    sub_services: (subServices as SubService[]).filter((ss) => ss.service_id === s.id).map((ss) => ss.name).join(', '),
-  }));
-
-  // Group services
-  const servicesWithoutCategory = (services as Service[]).filter((s) => !s.category_id);
-
   return (
     <div className="space-y-4">
       <PageHeader
@@ -90,7 +76,6 @@ export default async function ServicesPage() {
         subtitle="Define what your firm offers. Each sub-service can have task templates — reusable work packages with ordered steps."
         actions={
           <>
-            <ExportButton data={exportData} filename="services-export" format="csv" />
             <CategoryManager categories={categories as ServiceCategory[]} />
             <ServiceDialog categories={categories as ServiceCategory[]}>
               <Button data-testid="new-service">New service</Button>
@@ -99,66 +84,13 @@ export default async function ServicesPage() {
         }
       />
 
-      {/* Search wrapper with all data for client-side filtering */}
-      <ServiceSearchWrapper
+      <ServicesList
         categories={categories as ServiceCategory[]}
         services={services as Service[]}
         subServices={subServices as SubService[]}
         templatesBySub={templatesBySub}
         stepsByTemplate={stepsByTemplate}
       />
-
-      {/* Static fallback for SSR / no-JS */}
-      <noscript>
-        {services.length === 0 ? (
-          <EmptyState
-            title="No services defined yet"
-            body="Start by creating a service (e.g. 'GST Compliance'). Then add sub-services like 'GSTR-3B' inside it."
-            variant="generic"
-          />
-        ) : (
-          <div className="space-y-8">
-            {(categories as ServiceCategory[]).map((cat) => {
-              const catServices = (services as Service[]).filter((s) => s.category_id === cat.id);
-              if (catServices.length === 0) return null;
-              return (
-                <section key={cat.id} className="space-y-3">
-                  <h2 className="text-xs text-slate-500 font-semibold">{cat.name}</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {catServices.map((s) => (
-                      <ServiceCard
-                        key={s.id}
-                        s={s}
-                        categories={categories as ServiceCategory[]}
-                        subServices={subServices as SubService[]}
-                        templatesBySub={templatesBySub}
-                        stepsByTemplate={stepsByTemplate}
-                      />
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-            {servicesWithoutCategory.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-xs text-slate-500 font-semibold">Uncategorized</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {servicesWithoutCategory.map((s) => (
-                    <ServiceCard
-                      key={s.id}
-                      s={s}
-                      categories={categories as ServiceCategory[]}
-                      subServices={subServices as SubService[]}
-                      templatesBySub={templatesBySub}
-                      stepsByTemplate={stepsByTemplate}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
-        )}
-      </noscript>
     </div>
   );
 }

@@ -4,9 +4,9 @@ import { loadCashFlowInputs } from '@/lib/repositories/cash-flow';
 import { buildForecast, expectedReceiptDate, typicalDelays, weeklyOutflowFrom } from '@/lib/services/cash-flow';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
+import { DataList } from '@/components/list/DataList';
 import { BillingNav } from '@/components/billing/BillingNav';
 import { StatCard } from '@/components/ui/stat-card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Landmark, TrendingDown, CalendarClock } from 'lucide-react';
 
 const DOUBTFUL_DAYS = 180;
@@ -90,23 +90,17 @@ export default async function BillingCashFlowPage({ rolePrefix, searchParams: se
             <figcaption className="mt-2 text-xs text-slate-500">Closing cash each week. Red bars are below your warning level.</figcaption>
           </figure>
 
-          <div className="overflow-x-auto tff-card">
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Week</TableHead><TableHead className="text-right">Money in</TableHead><TableHead className="text-right">Money out</TableHead><TableHead className="text-right">Closing cash</TableHead></TableRow>
-              </TableHeader>
-              <TableBody>
-                {forecast.weeks.map((w) => (
-                  <TableRow key={w.start}>
-                    <TableCell>{formatDateIST(w.start)} to {formatDateIST(w.end)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCurrencyINR(w.inflow)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCurrencyINR(w.outflow)}</TableCell>
-                    <TableCell className={`text-right tabular-nums ${w.closing < minCash ? 'text-red-600' : ''}`}>{formatCurrencyINR(w.closing)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataList id="cash-flow" label="Cash flow" noun={{ one: 'week', many: 'weeks' }} fileName="cash-flow"
+            columns={[
+              { id: 'week', label: 'Week', kind: 'text', width: 230, fixed: true, grow: true, group: false },
+              { id: 'in', label: 'Money in', kind: 'amount', width: 150, money: true, total: true },
+              { id: 'out', label: 'Money out', kind: 'amount', width: 150, money: true, total: true },
+              { id: 'closing', label: 'Closing cash', kind: 'amount', width: 160, money: true },
+            ]}
+            rows={forecast.weeks.map((w) => ({
+              id: w.start, values: { week: `${formatDateIST(w.start)} to ${formatDateIST(w.end)}`, in: w.inflow, out: w.outflow, closing: w.closing }, sorts: { week: w.start },
+              ...(w.closing < minCash && { cells: { closing: <span className="font-medium text-red-600">{formatCurrencyINR(w.closing)}</span> } }),
+            }))} />
 
           <section className="space-y-2 text-sm text-slate-500" aria-label="How this is worked out">
             <h2 className="text-sm font-medium text-slate-900">How this is worked out</h2>

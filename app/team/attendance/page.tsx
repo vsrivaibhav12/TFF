@@ -1,4 +1,6 @@
 import { DataList } from '@/components/list/DataList';
+import { FullText } from '@/components/list/FullText';
+import ReviewTableClient from '@/app/team/approvals/review-table-client';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
 import { listAttendanceForUser, getTodayAttendance, listAttendanceForAllUsers } from '@/lib/repositories/attendance';
@@ -10,19 +12,18 @@ import { getDirectReports, hasDirectReports, getUserProfile } from '@/lib/reposi
 import CheckInOut from './check-in-out';
 import ManualAttendanceForm from './manual-entry-form';
 import LeaveForm from '../leave/leave-form';
-import ReviewLeave from '../leave/review-leave';
 import PermissionForm from './permission-form';
-import ReviewPermission from './review-permission';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateIST, formatTimeIST } from '@/lib/utils';
+import { formatTimeIST } from '@/lib/utils';
 import { MapPin, CalendarDays, Clock, ShieldCheck } from 'lucide-react';
 import EmptyState from '@/components/sophistication/empty-state';
 import Link from 'next/link';
 import ExportButton from '@/components/sophistication/export-button';
 
 export const dynamic = 'force-dynamic';
+
+const WORD = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 
 interface AttendanceLog {
   id: string;
@@ -46,6 +47,7 @@ interface LeaveRequest {
   from_date: string;
   to_date: string;
   number_of_days: number;
+  half_day?: boolean | null;
   reason: string | null;
   status: string;
   review_remarks?: string | null;
@@ -253,38 +255,7 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
           {(canApproveLeave || isManager) && pendingLeave.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Pending leave approvals</h2>
-              <div className="tff-card overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Range</TableHead>
-                      <TableHead>Days</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(pendingLeave as LeaveRequest[]).map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell>{r.users_profile?.full_name}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{r.leave_type}</Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}
-                        </TableCell>
-                        <TableCell>{r.number_of_days}</TableCell>
-                        <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
-                        <TableCell>
-                          <ReviewLeave id={r.id} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <ReviewTableClient items={pendingLeave} type="leave" />
             </section>
           )}
 
@@ -297,38 +268,21 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
                 variant="document"
               />
             ) : (
-              <div className="tff-card overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Range</TableHead>
-                      <TableHead>Days</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Remarks</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(myLeave as unknown as LeaveRequest[]).map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell>
-                          <Badge variant="outline">{r.leave_type}</Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {formatDateIST(r.from_date)} → {formatDateIST(r.to_date)}
-                        </TableCell>
-                        <TableCell>{r.number_of_days}</TableCell>
-                        <TableCell>
-                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'} className="capitalize">
-                            {r.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-500">{r.review_remarks ?? '—'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList id="my-leave" label="My leave requests" noun={{ one: 'request', many: 'requests' }} fileName="my-leave" start={{ sort: { columnId: 'from', dir: 'desc' } }}
+                columns={[
+                  { id: 'type', label: 'Type', kind: 'text', width: 110 },
+                  { id: 'from', label: 'From', kind: 'date', width: 110, fixed: true },
+                  { id: 'to', label: 'To', kind: 'date', width: 110 },
+                  { id: 'days', label: 'Days', kind: 'amount', width: 80 },
+                  { id: 'status', label: 'Status', kind: 'text', width: 110 },
+                  { id: 'reason', label: 'Reason', kind: 'text', width: 240, grow: true },
+                  { id: 'remarks', label: 'Remarks', kind: 'text', width: 200, grow: true },
+                ]}
+                rows={(myLeave as unknown as LeaveRequest[]).map((r) => ({
+                  id: r.id,
+                  values: { type: WORD(r.leave_type), from: r.from_date, to: r.to_date, days: r.half_day ? 0.5 : r.number_of_days, status: WORD(r.status), reason: r.reason, remarks: r.review_remarks ?? null },
+                  cells: { status: <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>{WORD(r.status)}</Badge>, reason: <FullText text={r.reason} />, remarks: <FullText text={r.review_remarks} /> },
+                }))} />
             )}
           </section>
         </TabsContent>
@@ -345,34 +299,7 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
           {(canApprovePermission || isManager) && pendingPermissions.length > 0 && (
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Pending permission approvals</h2>
-              <div className="tff-card overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Time</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(pendingPermissions as PermissionRequest[]).map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell>{r.users_profile?.full_name}</TableCell>
-                        <TableCell>{formatDateIST(r.request_date)}</TableCell>
-                        <TableCell className="text-xs">
-                          {r.from_time ?? '—'} → {r.to_time ?? '—'}
-                        </TableCell>
-                        <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
-                        <TableCell>
-                          <ReviewPermission id={r.id} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <ReviewTableClient items={pendingPermissions} type="permission" />
             </section>
           )}
 
@@ -385,36 +312,19 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
                 variant="document"
               />
             ) : (
-              <div className="tff-card overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Time</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Remarks</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(myPermissions as PermissionRequest[]).map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell>{formatDateIST(r.request_date)}</TableCell>
-                        <TableCell className="text-xs">
-                          {r.from_time ?? '—'} → {r.to_time ?? '—'}
-                        </TableCell>
-                        <TableCell className="max-w-xs truncate">{r.reason ?? '—'}</TableCell>
-                        <TableCell>
-                          <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'} className="capitalize">
-                            {r.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-500">{r.review_remarks ?? '—'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList id="my-permission" label="My permission requests" noun={{ one: 'request', many: 'requests' }} fileName="my-permission" start={{ sort: { columnId: 'date', dir: 'desc' } }}
+                columns={[
+                  { id: 'date', label: 'Date', kind: 'date', width: 120, fixed: true },
+                  { id: 'time', label: 'Time', kind: 'text', width: 160, group: false },
+                  { id: 'status', label: 'Status', kind: 'text', width: 110 },
+                  { id: 'reason', label: 'Reason', kind: 'text', width: 260, grow: true },
+                  { id: 'remarks', label: 'Remarks', kind: 'text', width: 220, grow: true },
+                ]}
+                rows={(myPermissions as PermissionRequest[]).map((r) => ({
+                  id: r.id,
+                  values: { date: r.request_date, time: r.from_time || r.to_time ? `${r.from_time ?? '—'} to ${r.to_time ?? '—'}` : null, status: WORD(r.status), reason: r.reason, remarks: r.review_remarks ?? null },
+                  cells: { status: <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>{WORD(r.status)}</Badge>, reason: <FullText text={r.reason} />, remarks: <FullText text={r.review_remarks} /> },
+                }))} />
             )}
           </section>
         </TabsContent>

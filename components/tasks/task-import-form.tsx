@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRolePrefix } from '@/lib/hooks/use-role-prefix';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { ListColumn } from '@/lib/services/list-layout';
+import { DataList } from '@/components/list/DataList';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChevronLeft, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useOpenedFile } from '@/lib/pwa/opened-file';
@@ -16,6 +17,20 @@ import {
   commitTaskImportAction,
   type TaskImportPreview,
 } from '@/lib/actions/task-import';
+
+const ROWS = { one: 'row', many: 'rows' };
+const COLUMNS: ListColumn[] = [
+  { id: 'row', label: 'Row', kind: 'amount', width: 60 },
+  { id: 'client', label: 'Client', kind: 'text', width: 170, fixed: true, grow: true },
+  { id: 'status', label: 'Status', kind: 'text', width: 180, fixed: true, grow: true },
+  { id: 'pan', label: 'PAN', kind: 'reference', width: 105 },
+  { id: 'service', label: 'Sub-service', kind: 'text', width: 125 },
+  { id: 'assignee', label: 'Assignee', kind: 'text', width: 120 },
+  { id: 'priority', label: 'Priority', kind: 'text', width: 80 },
+  { id: 'year', label: 'Year', kind: 'text', width: 60 },
+  { id: 'period', label: 'Period', kind: 'text', width: 75 },
+  { id: 'due', label: 'Due date', kind: 'text', width: 100, group: false },
+];
 
 export default function TaskImportForm() {
   const router = useRouter();
@@ -63,7 +78,7 @@ export default function TaskImportForm() {
   }
 
   return (
-    <div className="space-y-8 max-w-5xl">
+    <div className={`space-y-8 ${preview ? '' : 'max-w-5xl'}`}>
       <Link href={`${prefix}/tasks`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
         <ChevronLeft className="h-4 w-4" /> Tasks
       </Link>
@@ -135,53 +150,15 @@ export default function TaskImportForm() {
             </div>
           </div>
 
-          <div className="tff-card overflow-hidden">
-            <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
-              <Table className="w-full text-sm">
-                <TableHeader className="bg-slate-50 sticky top-0">
-                  <TableRow className="text-left text-slate-500 hover:bg-slate-50">
-                    <TableHead className="px-3 py-2 font-medium">Row</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Client Name</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">PAN</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Sub Service</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Assignee</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Priority</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Year</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Period</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Due date</TableHead>
-                    <TableHead className="px-3 py-2 font-medium">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preview.rows.map((r: any) => {
-                    const hasErr = r.errors.length > 0;
-                    return (
-                      <TableRow key={r.row_index} className={hasErr ? 'bg-amber-50/40' : ''}>
-                        <TableCell className="px-3 py-2 text-slate-500 align-top">{r.row_index}</TableCell>
-                        <TableCell className="px-3 py-2 font-medium align-top">{r.client_name || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top font-mono text-xs">{r.client_pan || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.sub_service || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.assignee || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.priority || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.period_year || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top">{r.period || '—'}</TableCell>
-                        <TableCell className="px-3 py-2 text-slate-600 align-top whitespace-nowrap">
-                          {/^\d{4}-\d{2}-\d{2}$/.test(r.due_date ?? '') && !hasErr ? formatDateIST(r.due_date) : r.due_date || '—'}
-                        </TableCell>
-                        <TableCell className="px-3 py-2 align-top">
-                          {hasErr ? (
-                            <span className="text-xs text-amber-700">{r.errors.join('; ')}</span>
-                          ) : (
-                            <Badge variant="success" className="text-xs">ready</Badge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+          <DataList id="task-import-preview" label="Import preview" noun={ROWS} columns={COLUMNS} tall search="Search rows"
+            rows={preview.rows.map((r: any) => ({
+              id: String(r.row_index),
+              values: { row: r.row_index, client: r.client_name || null, pan: r.client_pan || null, service: r.sub_service || null, assignee: r.assignee || null, priority: r.priority || null, year: r.period_year ? String(r.period_year) : null, period: r.period || null, due: r.due_date || null, status: r.errors.length > 0 ? 'To fix' : 'Ready' },
+              cells: {
+                due: <span>{/^\d{4}-\d{2}-\d{2}$/.test(r.due_date ?? '') && r.errors.length === 0 ? formatDateIST(r.due_date) : r.due_date || '—'}</span>,
+                status: r.errors.length > 0 ? <span className="block whitespace-normal text-xs text-amber-700">{r.errors.join('; ')}</span> : <Badge variant="success" className="text-xs">Ready</Badge>,
+              },
+            }))} />
         </div>
       )}
     </div>

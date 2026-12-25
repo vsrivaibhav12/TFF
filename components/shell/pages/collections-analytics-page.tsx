@@ -5,9 +5,9 @@ import { listTeamUsers } from '@/lib/repositories/clients';
 import { promiseStats, staffPerformance } from '@/lib/services/collections-analytics';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
+import { DataList } from '@/components/list/DataList';
 import { BillingNav } from '@/components/billing/BillingNav';
 import { StatCard } from '@/components/ui/stat-card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TrendChart } from '@/components/collections/TrendChart';
 import { Wallet, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
@@ -53,22 +53,15 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
 
           <section className="space-y-2">
             <h2 className="text-sm font-medium text-slate-900">By Tally group</h2>
-            <div className="overflow-x-auto tff-card">
-              <Table>
-                <TableHeader><TableRow><TableHead>Group</TableHead><TableHead className="text-right">Clients owing</TableHead><TableHead className="text-right">Owed</TableHead><TableHead className="text-right">Overdue</TableHead><TableHead className="text-right">Over 90 days</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {latest.byGroup.map((g) => (
-                    <TableRow key={g.group}>
-                      <TableCell className="font-medium text-slate-900">{g.group}</TableCell>
-                      <TableCell className="text-right tabular-nums">{g.clients}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatCurrencyINR(g.owed)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-slate-500">{formatCurrencyINR(g.overdue)}</TableCell>
-                      <TableCell className="text-right tabular-nums text-slate-500">{g.d90Plus ? formatCurrencyINR(g.d90Plus) : ''}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataList id="collections-by-group" label="By Tally group" noun={{ one: 'group', many: 'groups' }} fileName="owed-by-group"
+              columns={[
+                { id: 'group', label: 'Group', kind: 'text', width: 240, fixed: true, grow: true, group: false },
+                { id: 'clients', label: 'Clients owing', kind: 'amount', width: 120, total: true },
+                { id: 'owed', label: 'Owed', kind: 'amount', width: 150, money: true, total: true },
+                { id: 'overdue', label: 'Overdue', kind: 'amount', width: 150, money: true, total: true },
+                { id: 'd90', label: 'Over 90 days', kind: 'amount', width: 150, money: true, total: true },
+              ]}
+              rows={latest.byGroup.map((g) => ({ id: g.group, values: { group: g.group, clients: g.clients, owed: g.owed, overdue: g.overdue, d90: g.d90Plus || null } }))} />
           </section>
 
           <section className="space-y-2">
@@ -76,23 +69,16 @@ export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePre
             {perStaff.length === 0 ? (
               <p className="text-sm text-slate-500">No follow-up cases yet.</p>
             ) : (
-              <div className="overflow-x-auto tff-card">
-                <Table>
-                  <TableHeader><TableRow><TableHead>Person</TableHead><TableHead className="text-right">Open cases</TableHead><TableHead className="text-right">Follow-ups logged</TableHead><TableHead className="text-right">Closed as paid</TableHead><TableHead className="text-right">Amount recovered</TableHead><TableHead className="text-right">Average days to close</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {perStaff.map((s) => (
-                      <TableRow key={s.userId ?? 'none'}>
-                        <TableCell className="font-medium text-slate-900">{s.name}</TableCell>
-                        <TableCell className="text-right tabular-nums">{s.casesOpen}</TableCell>
-                        <TableCell className="text-right tabular-nums">{s.attempts}</TableCell>
-                        <TableCell className="text-right tabular-nums">{s.casesClosedPaid}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatCurrencyINR(s.recoveredAmount)}</TableCell>
-                        <TableCell className="text-right tabular-nums text-slate-500">{s.avgDaysToClose ?? ''}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <DataList id="collections-by-person" label="Follow-up performance" noun={{ one: 'person', many: 'people' }} fileName="follow-up-performance"
+                columns={[
+                  { id: 'person', label: 'Person', kind: 'text', width: 200, fixed: true, grow: true, group: false },
+                  { id: 'open', label: 'Open cases', kind: 'amount', width: 110, total: true },
+                  { id: 'logged', label: 'Follow-ups logged', kind: 'amount', width: 150, total: true },
+                  { id: 'paid', label: 'Closed as paid', kind: 'amount', width: 130, total: true },
+                  { id: 'recovered', label: 'Amount recovered', kind: 'amount', width: 160, money: true, total: true },
+                  { id: 'days', label: 'Average days to close', kind: 'amount', width: 170 },
+                ]}
+                rows={perStaff.map((s) => ({ id: s.userId ?? 'none', values: { person: s.name, open: s.casesOpen, logged: s.attempts, paid: s.casesClosedPaid, recovered: s.recoveredAmount, days: s.avgDaysToClose ?? null } }))} />
             )}
             <p className="text-xs text-slate-500">A promise counts as kept when the case closes as paid within two days of the promised date. Amount recovered is what was owed when the case opened.</p>
           </section>

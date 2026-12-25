@@ -56,6 +56,8 @@ export interface DataListProps<R extends ListRow> {
   start?: ListStart;
   cell?: (row: R, columnId: string) => React.ReactNode;
   heights?: { compact: number; comfortable: number };
+  /** Rows grow to fit what is in them, for lists with reasons or several lines in a cell. */
+  tall?: boolean;
   /** The text in the search box. Without it there is none, for pages that search on the server. */
   search?: string;
   /** What is already typed in it when the page opens. */
@@ -68,6 +70,8 @@ export interface DataListProps<R extends ListRow> {
   rowDomId?: (id: string) => string;
   selected?: Set<string>;
   onSelect?: (ids: Set<string>) => void;
+  /** Ticks stay when their rows are filtered out of sight. Only for forms that show how many are ticked and what will happen before anything is saved. */
+  keepTicks?: boolean;
   /** Rows can be picked up and dropped on these. */
   targets?: DropTarget[];
   onDrop?: (rows: R[], target: { columnId: string; value: string | null; label: string }) => void;
@@ -101,7 +105,7 @@ const under: CollisionDetection = (args) => {
 };
 
 export function DataList<R extends ListRow>(props: DataListProps<R>) {
-  const { rows, noun, selected, onSelect, targets, onDrop, onOrder } = props;
+  const { rows, noun, selected, onSelect, targets, onDrop, onOrder, tall, keepTicks } = props;
   const { layout, change, changed, reset } = useListLayout(props.id, props.columns, props.start ?? START);
   const router = useRouter();
   const [search, setSearch] = React.useState(props.searchFor ?? '');
@@ -127,11 +131,11 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
 
   // What is ticked but filtered out of sight is let go, so a button never acts on rows nobody can see.
   React.useEffect(() => {
-    if (!selected?.size || !onSelect) return;
+    if (!selected?.size || !onSelect || keepTicks) return;
     const seen = new Set(order);
     const still = [...selected].filter((id) => seen.has(id));
     if (still.length !== selected.size) onSelect(new Set(still));
-  }, [order, selected, onSelect]);
+  }, [order, selected, onSelect, keepTicks]);
 
   type Item = { kind: 'group'; at: number } | { kind: 'row'; row: R; group: string | null };
   const items = React.useMemo((): Item[] => (arranged.groups
@@ -153,11 +157,13 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
   const stay = (i: number): React.CSSProperties => (i < layout.frozen ? { position: 'sticky', left: lefts[i], zIndex: 2 } : {});
 
   const height = (props.heights ?? { compact: 36, comfortable: 48 })[layout.density];
+  const keyAt = React.useCallback((i: number) => { const x = items[i]; return !x ? i : x.kind === 'row' ? x.row.id : `g:${x.at}`; }, [items]);
   const virtual = useVirtualizer({
-    count: items.length, getScrollElement: () => scroller.current, estimateSize: (i) => (items[i]?.kind === 'group' ? GROUP : height),
+    count: items.length, getItemKey: keyAt, getScrollElement: () => scroller.current, estimateSize: (i) => (items[i]?.kind === 'group' ? GROUP : height),
     overscan: 10, scrollMargin: HEAD, scrollPaddingStart: HEAD + 4, scrollPaddingEnd: 40, initialRect: { width: 1000, height: 700 },
   });
-  React.useEffect(() => { virtual.measure(); }, [virtual, height, items]);
+  // Measured rows keep their heights when the list is sorted or filtered; the others all have the same one.
+  React.useEffect(() => { if (!tall) virtual.measure(); }, [virtual, height, items, tall]);
   const { openId } = props;
   React.useEffect(() => {
     if (!openId) return;
@@ -199,6 +205,7 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
     return <span className="block truncate" title={text}>{text}</span>;
   };
   const tickable = arranged.rows.filter((r) => !r.noTick);
+  const tickAll = () => { const next = new Set(selected); for (const r of tickable) { if (everything) next.delete(r.id); else next.add(r.id); } onSelect?.(next); };
   const everything = tickable.length > 0 && !!selected && tickable.every((r) => selected.has(r.id));
   const some = !!selected && selected.size > 0 && !everything;
   const toggle = (id: string) => { const next = new Set(selected); if (next.has(id)) next.delete(id); else next.add(id); onSelect?.(next); };
@@ -270,7 +277,7 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
         {/* Computers */}
         <div ref={scroller} role="table" aria-label={props.label} aria-rowcount={arranged.rows.length} className="tff-card hidden overflow-auto md:block" style={{ maxHeight: 'max(360px, calc(100vh - 210px))' }}>
           <div role="row" className="sticky top-0 z-10 flex border-b border-[#E8EAEE] bg-slate-50 pl-3" style={{ height: HEAD, minWidth: total }}>
-            {gutter > 0 && <div className="sticky left-0 z-[3] flex shrink-0 items-center justify-end bg-slate-50 pr-3" style={{ width: gutter }}>{selected && <Checkbox checked={everything ? true : some ? 'indeterminate' : false} onCheckedChange={() => onSelect?.(everything ? new Set() : new Set(tickable.map((r) => r.id)))} aria-label={`Select all ${tickable.length} shown`} data-testid="list-select-all" />}</div>}
+            {gutter > 0 && <div className="sticky left-0 z-[3] flex shrink-0 items-center justify-end bg-slate-50 pr-3" style={{ width: gutter }}>{selected && <Checkbox checked={everything ? true : some ? 'indeterminate' : false} onCheckedChange={tickAll} aria-label={`Select all ${tickable.length} shown`} data-testid="list-select-all" />}</div>}
             {columns.map((c, i) => (
               <Heading key={c.id} column={c} width={widths[i]} style={stay(i)} sort={layout.sort?.columnId === c.id ? layout.sort.dir : layout.then?.columnId === c.id ? layout.then.dir : null} second={layout.then?.columnId === c.id} filtered={layout.filters.some((f) => f.columnId === c.id)}
                 onSort={(shift) => change(sortBy(layout, c.id, shift))} onResize={(w) => change({ widths: { ...layout.widths, [c.id]: w } })} onFit={() => { const { [c.id]: _gone, ...rest } = layout.widths; change({ widths: rest }); }}
@@ -286,7 +293,7 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
             {virtual.getVirtualItems().map((v) => {
               const item = items[v.index];
               if (!item) return null;
-              const at: React.CSSProperties = { height: v.size, transform: `translateY(${v.start - HEAD}px)`, minWidth: total };
+              const at: React.CSSProperties = { ...(tall && item.kind === 'row' ? { minHeight: height } : { height: v.size }), transform: `translateY(${v.start - HEAD}px)`, minWidth: total };
               if (item.kind === 'group') {
                 const g = arranged.groups![item.at];
                 const Fold = closed.has(g.key) ? ChevronRight : ChevronDown;
@@ -301,16 +308,16 @@ export function DataList<R extends ListRow>(props: DataListProps<R>) {
               }
               const r = item.row;
               return (
-                <Drop key={r.id} id={`${IN}${r.id}|${item.group ?? ''}`} on={!!picked && item.group !== null && groupTarget.some((t) => (t.value ?? '') === item.group)} role="row" domId={props.rowDomId?.(r.id)} selected={openId === r.id} onClick={(e) => { if (props.onRow) props.onRow(e, r); else if (r.href && !(e.target as HTMLElement).closest(HOLDS_CLICK) && !window.getSelection()?.toString()) router.push(r.href, { scroll: false }); }}
-                  className={cn('group/row absolute left-0 flex w-full items-center border-b border-[#F0F2F4] bg-white pl-3 text-[13px] text-slate-700 transition-colors hover:bg-[#F8FBFB]', (props.onRow || r.href) && 'cursor-pointer', selected?.has(r.id) && 'bg-[#EFF9F7]', openId === r.id && 'tff-row-open', props.busy?.has(r.id) && 'animate-pulse opacity-60')} style={at}>
+                <Drop key={r.id} id={`${IN}${r.id}|${item.group ?? ''}`} on={!!picked && item.group !== null && groupTarget.some((t) => (t.value ?? '') === item.group)} role="row" domId={props.rowDomId?.(r.id)} index={v.index} measure={tall ? virtual.measureElement : undefined} selected={openId === r.id} onClick={(e) => { if (props.onRow) props.onRow(e, r); else if (r.href && !(e.target as HTMLElement).closest(HOLDS_CLICK) && !window.getSelection()?.toString()) router.push(r.href, { scroll: false }); }}
+                  className={cn('group/row absolute left-0 flex w-full border-b border-[#F0F2F4] bg-white pl-3 text-[13px] text-slate-700 transition-colors hover:bg-[#F8FBFB]', tall ? 'items-stretch' : 'items-center', (props.onRow || r.href) && 'cursor-pointer', selected?.has(r.id) && 'bg-[#EFF9F7]', openId === r.id && 'tff-row-open', props.busy?.has(r.id) && 'animate-pulse opacity-60')} style={at}>
                   {gutter > 0 && (
-                    <div className="sticky left-0 z-[3] flex h-full shrink-0 items-center justify-end bg-inherit pr-3" style={{ width: gutter }}>
+                    <div className={cn('sticky left-0 z-[3] flex shrink-0 items-center justify-end bg-inherit pr-3', !tall && 'h-full')} style={{ width: gutter }}>
                       {!!targets?.length && <Grip id={`${ROW}${r.id}`} label={`Move this ${noun.one}`} />}
                       {selected && !r.noTick && <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} aria-label={`Select ${noun.one}`} data-testid={`list-select-${r.id}`} />}
                     </div>
                   )}
-                  {columns.map((c, i) => <div key={c.id} role="cell" className={cn('flex h-full min-w-0 shrink-0 items-center overflow-hidden bg-inherit pr-3', c.kind === 'amount' && 'justify-end tabular-nums')} style={{ width: widths[i], ...stay(i) }}><div className="min-w-0 max-w-full">{show(r, c)}</div></div>)}
-                  {end > 0 && <div className="sticky right-0 z-[3] ml-auto flex h-full shrink-0 items-center justify-end bg-inherit pr-3" style={{ width: end }}>{r.actions}</div>}
+                  {columns.map((c, i) => <div key={c.id} role="cell" className={cn('flex min-w-0 shrink-0 items-center overflow-hidden pr-3', tall ? 'py-2' : 'h-full', c.mark ? 'bg-[#F1FAF8]' : 'bg-inherit', c.kind === 'amount' && 'justify-end tabular-nums')} style={{ width: widths[i], ...stay(i) }}><div className={cn('min-w-0 max-w-full', tall && c.kind !== 'amount' && 'w-full')}>{show(r, c)}</div></div>)}
+                  {end > 0 && <div className={cn('sticky right-0 z-[3] ml-auto flex shrink-0 items-center justify-end bg-inherit pr-3', !tall && 'h-full')} style={{ width: end }}>{r.actions}</div>}
                 </Drop>
               );
             })}
@@ -345,10 +352,11 @@ function Grip({ id, label }: { id: string; label: string }) {
   return <button ref={setNodeRef} type="button" {...listeners} {...attributes} aria-label={label} title="Drag to move" className="mr-1 flex h-6 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-slate-300 opacity-0 hover:text-slate-600 focus-visible:opacity-100 active:cursor-grabbing group-hover/row:opacity-100"><GripVertical className="h-3.5 w-3.5" /></button>;
 }
 
-function Drop({ id, on, domId, selected, className, ...rest }: { id: string; on: boolean; domId?: string; selected?: boolean } & React.HTMLAttributes<HTMLDivElement>) {
+function Drop({ id, on, domId, index, measure, selected, className, ...rest }: { id: string; on: boolean; domId?: string; index?: number; measure?: (el: HTMLDivElement | null) => void; selected?: boolean } & React.HTMLAttributes<HTMLDivElement>) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !on });
   // Rows answer the mouse here; their links and buttons answer the keyboard.
-  return <div ref={setNodeRef} id={domId} aria-selected={selected} className={cn(className, on && isOver && 'bg-[#DDF3EF] ring-1 ring-inset ring-teal-400')} {...rest} />;
+  const ref = React.useCallback((el: HTMLDivElement | null) => { setNodeRef(el); measure?.(el); }, [setNodeRef, measure]);
+  return <div ref={ref} id={domId} data-index={index} aria-selected={selected} className={cn(className, on && isOver && 'bg-[#DDF3EF] ring-1 ring-inset ring-teal-400')} {...rest} />;
 }
 
 function Target({ id, target }: { id: string; target: DropTarget }) {
@@ -368,9 +376,9 @@ function Heading({ column: c, width, style, sort, second, filtered, onSort, onRe
   const Arrow = sort === 'desc' ? ArrowDown : ArrowUp;
   if (c.plain) return <div role="columnheader" className="flex shrink-0 items-center text-xs font-medium text-slate-500" style={{ width, ...style }}>{c.label}</div>;
   return (
-    <div ref={drop.setNodeRef} role="columnheader" aria-sort={sort ? (sort === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('group/head relative flex shrink-0 items-center bg-slate-50 pr-2 text-xs font-medium text-slate-500', drop.isOver && !drag.isDragging && 'bg-[#DDF3EF]', drag.isDragging && 'opacity-40')} style={{ width, position: 'relative', ...style }}>
+    <div ref={drop.setNodeRef} role="columnheader" aria-sort={sort ? (sort === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('group/head relative flex shrink-0 items-center pr-2 text-xs font-medium text-slate-500', c.mark ? 'bg-[#E6F6F3]' : 'bg-slate-50', drop.isOver && !drag.isDragging && 'bg-[#DDF3EF]', drag.isDragging && 'opacity-40')} style={{ width, position: 'relative', ...style }}>
       <button ref={drag.setNodeRef} type="button" {...drag.listeners} onClick={(e) => onSort(e.shiftKey)} title="Click to sort, Shift and click to sort within, drag to move" className={cn('flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 text-left hover:text-slate-900', c.kind === 'amount' && 'flex-row-reverse', (sort || filtered) && 'text-[#0B6B62]')}>
-        <span className="truncate">{c.label}</span>{sort && <Arrow className="h-3 w-3 shrink-0" aria-hidden="true" />}{sort && second && <span className="text-[10px]">2</span>}
+        <span className="min-w-0 truncate">{c.label}{c.note && <span className="block text-[10.5px] font-normal leading-tight tabular-nums text-slate-500">{c.note}</span>}</span>{sort && <Arrow className="h-3 w-3 shrink-0" aria-hidden="true" />}{sort && second && <span className="text-[10px]">2</span>}
       </button>
       <Popover open={open} onOpenChange={onOpen}>
         <PopoverTrigger asChild><button type="button" aria-label={`Sort, filter and more for ${c.label}`} className={cn('mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-slate-200 focus-visible:opacity-100 group-hover/head:opacity-100', filtered || open ? 'bg-teal-600 text-white opacity-100 hover:bg-teal-700' : 'text-slate-500 opacity-0')}><ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button></PopoverTrigger>

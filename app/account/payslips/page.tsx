@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import * as repo from '@/lib/repositories/payroll';
 import { monthLabel } from '@/lib/services/payroll-sheet';
-import { formatCurrencyINR, formatDateIST } from '@/lib/utils';
+import { DataList } from '@/components/list/DataList';
 import { PageHeader } from '@/components/ui/page-header';
 
 export const dynamic = 'force-dynamic';
@@ -17,16 +17,16 @@ export default async function MyPayslipsPage() {
       {runs.length === 0 ? (
         <p className="tff-card p-6 text-sm text-slate-500">No payslip has been finalised for you yet.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 tff-card">
-          {runs.map((r) => (
-            <li key={r.month}>
-              <Link href={`/account/payslips/${r.month}`} className="flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-slate-50">
-                <span><span className="font-medium text-slate-900">{monthLabel(r.month)}</span><span className="ml-2 text-xs text-slate-400">Finalised {formatDateIST(r.finalisedAt.slice(0, 10))}</span></span>
-                <span className="tabular-nums text-slate-900">{formatCurrencyINR(r.net)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataList id="my-payslips" label="My payslips" noun={{ one: 'payslip', many: 'payslips' }} start={{ density: 'comfortable' }}
+          columns={[
+            { id: 'month', label: 'Month', kind: 'text', width: 200, fixed: true, grow: true, group: false },
+            { id: 'finalised', label: 'Finalised', kind: 'date', width: 130 },
+            { id: 'net', label: 'Net pay', kind: 'amount', width: 150, money: true, total: true },
+          ]}
+          rows={runs.map((r) => ({
+            id: r.month, href: `/account/payslips/${r.month}`, values: { month: monthLabel(r.month), finalised: r.finalisedAt.slice(0, 10), net: r.net }, sorts: { month: r.month },
+            cells: { month: <Link href={`/account/payslips/${r.month}`} className="font-medium text-slate-900 hover:text-teal-700">{monthLabel(r.month)}</Link> },
+          }))} />
       )}
     </div>
   );

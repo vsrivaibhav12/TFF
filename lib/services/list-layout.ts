@@ -21,6 +21,10 @@ export interface ListColumn extends Omit<SheetColumn, 'locked'> {
   wide?: boolean;
   /** What an amount is counted in, such as hours. */
   hint?: string;
+  /** A second line under its heading, such as how much of it is done. */
+  note?: string;
+  /** Tinted, to pick out the current one. */
+  mark?: boolean;
   /** Its heading does nothing: a column of buttons. */
   plain?: boolean;
 }

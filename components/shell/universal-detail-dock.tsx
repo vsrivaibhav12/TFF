@@ -159,11 +159,12 @@ function DockPanelAsync({ item }: { item: DockItem }) {
   const { data, error, mutate } = useSWR(
     ['dock', item.type, item.id],
     () => fetcher(item.id),
-    { suspense: true, revalidateOnFocus: false }
+    { revalidateOnFocus: false }
   );
 
   if (error) return <div className="p-6 text-center text-sm text-red-500">{error.message || 'Failed to load'}</div>;
-  if (!data?.success) return <div className="p-6 text-center text-sm text-red-500">{data?.error || 'Failed to load'}</div>;
+  if (!data) return <PanelSkeleton />;
+  if (!data.success) return <div className="p-6 text-center text-sm text-red-500">{data.error || 'Failed to load'}</div>;
 
   // After any change inside the panel (status, notes, flags, work logs) refetch the panel's data.
   // Without this the cached copy stayed stale and the panel looked as if nothing had happened.

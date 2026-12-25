@@ -2,17 +2,10 @@ import Link from 'next/link';
 import { parseParams, IdParamSchema } from '@/lib/validation/params';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { DataList } from '@/components/list/DataList';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft } from 'lucide-react';
 import { formatDateIST } from '@/lib/utils';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,26 +61,16 @@ export default async function ImportBatchDetail({ params: paramsPromise }: { par
       {errors.length > 0 && (
         <div>
           <h2 className="tff-section-title mb-3">Errors / skipped</h2>
-          <div className="tff-card overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-[#F8FBFB]">
-                  <TableHead>Row</TableHead>
-                  <TableHead>Business</TableHead>
-                  <TableHead>Reason</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {errors.map((e: any) => (
-                  <TableRow key={e.row_index} data-row>
-                    <TableCell className="text-slate-500">{e.row_index}</TableCell>
-                    <TableCell>{e.business_name}</TableCell>
-                    <TableCell className="text-amber-700 text-xs">{e.error}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataList id="client-import-errors" label="Errors and skipped rows" noun={{ one: 'row', many: 'rows' }} tall search="Search rows" fileName="import-errors"
+            columns={[
+              { id: 'row', label: 'Row', kind: 'amount', width: 70, fixed: true },
+              { id: 'business', label: 'Business', kind: 'text', width: 260, grow: true },
+              { id: 'reason', label: 'Reason', kind: 'text', width: 420, grow: true },
+            ]}
+            rows={errors.map((e: any, i: number) => ({
+              id: `${e.row_index}-${i}`, values: { row: e.row_index, business: e.business_name ?? null, reason: e.error ?? null },
+              cells: { reason: <span className="block whitespace-normal text-amber-700">{e.error}</span> },
+            }))} />
         </div>
       )}
     </div>

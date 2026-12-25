@@ -5,19 +5,29 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DataList, type ListRow } from '@/components/list/DataList';
 import { ClientSearchCombobox } from '@/components/clients/client-search-combobox';
 import {
   acceptGroupAction, acceptNameAction, archiveClientsAction, createClientFromLedgerAction, ignoreLedgerAction,
   linkLedgerAction, setNotBilledReasonAction, unlinkLedgerAction,
 } from '@/lib/actions/tally-sync';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import type { ActionResult } from '@/lib/actions/result';
 import type { ReviewRow, ReviewTab } from '@/lib/services/tally-match';
 
-const PAGE = 50;
+const NOUN = { one: 'row', many: 'rows' };
+const START: ListStart = { density: 'comfortable' };
+const COLUMNS: ListColumn[] = [
+  { id: 'client', label: 'TFF client', kind: 'text', width: 180, fixed: true, grow: true },
+  { id: 'ledger', label: 'Tally ledger', kind: 'text', width: 180, grow: true },
+  { id: 'pan', label: 'PAN', kind: 'reference', width: 110 },
+  { id: 'group', label: 'TFF group', kind: 'text', width: 110 },
+  { id: 'tallyGroup', label: 'Tally group', kind: 'text', width: 110 },
+  { id: 'action', label: 'Action', kind: 'action', width: 300, grow: true, plain: true },
+];
+const TASKS: ListColumn = { id: 'tasks', label: 'Tasks', kind: 'amount', width: 70 };
 
 const REASONS: Array<{ value: string; label: string }> = [
   { value: 'new_client', label: 'New client' },
@@ -165,92 +175,51 @@ function RowActions({ row }: { row: ReviewRow }) {
   }
 }
 
+/** Only clients with no tasks can be archived, so only those can be ticked. */
+const canArchive = (r: ReviewRow) => r.tab === 'not_in_tally' && r.detail === 'no_tasks';
+
 export function ReviewTable({ tab, rows }: { tab: ReviewTab; rows: ReviewRow[] }) {
   const { run, pending } = useRun();
-  const [filter, setFilter] = React.useState('');
-  const [shown, setShown] = React.useState(PAGE);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [confirmArchive, setConfirmArchive] = React.useState(false);
 
-  const visible = React.useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => [...r.clients.map((c) => c.name), ...r.ledgers.map((l) => l.name), r.ledgers[0]?.pan ?? '', r.clients[0]?.pan ?? '']
-      .some((s) => s.toLowerCase().includes(q)));
-  }, [rows, filter]);
-
-  const archivable = visible.filter((r) => r.tab === 'not_in_tally' && r.detail === 'no_tasks');
-  const selectedNames = archivable.filter((r) => selected.has(r.clients[0].id)).map((r) => r.clients[0].name);
+  const archivable = rows.filter(canArchive);
+  const chosen = archivable.filter((r) => selected.has(r.key));
+  const selectedNames = chosen.map((r) => r.clients[0].name);
+  const columns = React.useMemo(() => (tab === 'not_in_tally' ? [COLUMNS[0], TASKS, ...COLUMNS.slice(1)] : COLUMNS), [tab]);
+  const list = React.useMemo(() => rows.map((r): ListRow => ({
+    id: r.key, noTick: !canArchive(r),
+    values: { client: r.clients.map((c) => c.name).join(', ') || null, tasks: r.clients[0]?.taskCount ?? null, ledger: r.ledgers.map((l) => l.name).join(', ') || null, pan: r.ledgers[0]?.pan ?? r.clients[0]?.pan ?? null, group: r.clients[0]?.groupName ?? null, tallyGroup: r.ledgers[0]?.groupName ?? null },
+    cells: {
+      client: r.clients.length ? <>{r.clients.map((c) => <div key={c.id} className="whitespace-normal text-slate-900">{c.name}</div>)}</> : <span className="text-slate-400">None</span>,
+      ledger: r.ledgers.length ? <>{r.ledgers.map((l) => <div key={l.guid} className="whitespace-normal text-slate-900">{l.name}</div>)}</> : <span className="text-slate-400">None</span>,
+      action: <RowActions row={r} />,
+    },
+  })), [rows]);
 
   if (rows.length === 0) return <p className="py-10 text-center text-sm text-slate-500">{EMPTY[tab]}</p>;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Input className="h-9 w-64" placeholder="Search name or PAN" value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE); }} />
-        <span className="text-xs text-slate-500">{visible.length} of {rows.length}</span>
         {tab === 'not_in_tally' && archivable.length > 0 && (
           <>
-            <Button size="sm" variant="outline" onClick={() => setSelected(new Set(archivable.map((r) => r.clients[0].id)))}>Select clients with no tasks ({archivable.length})</Button>
-            <Button size="sm" disabled={selected.size === 0 || pending} onClick={() => setConfirmArchive(true)}>Archive selected ({selected.size})</Button>
+            <Button size="sm" variant="outline" onClick={() => setSelected(new Set(archivable.map((r) => r.key)))}>Select clients with no tasks ({archivable.length})</Button>
+            <Button size="sm" disabled={chosen.length === 0 || pending} onClick={() => setConfirmArchive(true)}>Archive selected ({chosen.length})</Button>
           </>
         )}
       </div>
 
-      <div className="tff-card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-500">
-            <tr>
-              {tab === 'not_in_tally' && <th className="w-8 px-3 py-2" />}
-              <th className="px-3 py-2 font-medium">TFF client</th>
-              <th className="px-3 py-2 font-medium">Tally ledger</th>
-              <th className="px-3 py-2 font-medium">PAN</th>
-              <th className="px-3 py-2 font-medium">TFF group</th>
-              <th className="px-3 py-2 font-medium">Tally group</th>
-              <th className="px-3 py-2 font-medium">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.slice(0, shown).map((r) => (
-              <tr key={r.key} className="border-t border-slate-100 align-top">
-                {tab === 'not_in_tally' && (
-                  <td className="px-3 py-2">
-                    {r.detail === 'no_tasks' && (
-                      <Checkbox
-                        checked={selected.has(r.clients[0].id)}
-                        onCheckedChange={(v) => setSelected((prev) => { const n = new Set(prev); if (v) n.add(r.clients[0].id); else n.delete(r.clients[0].id); return n; })}
-                        aria-label={`Select ${r.clients[0].name}`}
-                      />
-                    )}
-                  </td>
-                )}
-                <td className="px-3 py-2 text-slate-900">
-                  {r.clients.length ? r.clients.map((c) => <div key={c.id}>{c.name}{tab === 'not_in_tally' && <span className="ml-2 text-xs text-slate-500">{c.taskCount} tasks</span>}</div>) : <span className="text-slate-400">None</span>}
-                </td>
-                <td className="px-3 py-2 text-slate-900">
-                  {r.ledgers.length ? r.ledgers.map((l) => <div key={l.guid}>{l.name}</div>) : <span className="text-slate-400">None</span>}
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">{r.ledgers[0]?.pan ?? r.clients[0]?.pan ?? 'None'}</td>
-                <td className="px-3 py-2 text-slate-500">{r.clients[0]?.groupName ?? 'None'}</td>
-                <td className="px-3 py-2 text-slate-500">{r.ledgers[0]?.groupName ?? 'None'}</td>
-                <td className="px-3 py-2"><RowActions row={r} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {visible.length > shown && (
-        <Button variant="outline" size="sm" onClick={() => setShown((n) => n + PAGE)}>Show more</Button>
-      )}
+      <DataList key={tab} id={`tally-review-${tab}`} label="Tally review" noun={NOUN} columns={columns} rows={list} start={START} tall search="Search name or PAN"
+        selected={tab === 'not_in_tally' && archivable.length > 0 ? selected : undefined} onSelect={setSelected} />
 
       <ConfirmDialog
         open={confirmArchive}
         onOpenChange={setConfirmArchive}
-        title={`Archive ${selected.size} clients`}
+        title={`Archive ${chosen.length} clients`}
         description={`These clients have no tasks and no Tally ledger: ${selectedNames.slice(0, 8).join(', ')}${selectedNames.length > 8 ? ` and ${selectedNames.length - 8} more` : ''}. They are archived, not deleted.`}
         confirmText="Archive clients"
-        onConfirm={() => run(() => archiveClientsAction({ clientIds: [...selected] }), 'Clients archived').then(() => setSelected(new Set()))}
+        onConfirm={() => run(() => archiveClientsAction({ clientIds: chosen.map((r) => r.clients[0].id) }), 'Clients archived').then(() => setSelected(new Set()))}
       />
     </div>
   );

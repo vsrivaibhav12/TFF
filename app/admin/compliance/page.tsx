@@ -2,32 +2,22 @@ import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
 import { CalendarPlus, CheckCircle2, CircleAlert, Play, CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ServiceTile } from '@/components/ui/service-tile';
-import { InitialsAvatar } from '@/components/ui/initials-avatar';
+import { OverviewList } from '@/components/compliance/overview-list';
 import { ComplianceTabs } from '@/components/compliance/compliance-tabs';
 import { requireRole } from '@/lib/auth/require-role';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/ui/stat-card';
-import ExportButton from '@/components/sophistication/export-button';
 import EmptyState from '@/components/sophistication/empty-state';
-import { DockLink } from '@/components/shell/dock-link';
 import { listLinkedComplianceClients, listOverviewTasks } from '@/lib/repositories/compliance-tasks';
 import { isMonthKey, monthKeyOf, periodBounds, periodLabel, periodStep, shiftMonth, type ProgressView } from '@/lib/services/compliance-progress';
-import { buildClientRows, buildFilings, STATUS_LABEL, totalsOf, type StatusKey } from '@/lib/services/compliance-overview';
+import { buildClientRows, buildFilings, totalsOf, type StatusKey } from '@/lib/services/compliance-overview';
 import { cn, formatDateIST, todayIST } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
-type Params = { w?: string; m?: string; f?: string; s?: string; all?: string };
+type Params = { w?: string; m?: string; f?: string; s?: string };
 
-const STATUS_PILL: Record<StatusKey, string> = {
-  done: 'tff-pill-good',
-  overdue: 'tff-pill-bad',
-  waiting: 'tff-pill-warn',
-  in_progress: 'tff-pill-accent',
-  not_started: 'tff-pill-mute',
-  missing: 'tff-pill-info',
-};
 const FILTERS: Array<{ key: string; label: string }> = [
   { key: '', label: 'Needs action' },
   { key: 'all', label: 'Everything' },
@@ -36,7 +26,6 @@ const FILTERS: Array<{ key: string; label: string }> = [
   { key: 'open', label: 'In progress' },
   { key: 'done', label: 'Done' },
 ];
-const PAGE_LIMIT = 100;
 
 function tier(pct: number) {
   return pct >= 90 ? 'tff-pill-good' : pct >= 75 ? 'tff-pill-warn' : 'tff-pill-bad';
@@ -67,7 +56,6 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
   const allRows = buildClientRows(tasks, filings, todayIso, selected?.id ?? null);
   const filterCounts = Object.fromEntries(FILTERS.map((f) => [f.key, allRows.filter((r) => matches(r.status, f.key)).length]));
   const rows = allRows.filter((r) => matches(r.status, filter));
-  const shown = searchParams?.all ? rows : rows.slice(0, PAGE_LIMIT);
 
   const href = (o: Partial<Params>) => {
     const next: Params = { w: view === 'month' ? undefined : view, m: monthKey === currentMonth ? undefined : monthKey, f: selected?.id, s: filter || undefined, ...o };
@@ -82,10 +70,6 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
   };
   const navBtn = 'h-9 w-9 inline-flex items-center justify-center rounded-[10px] border border-[#DCDFE5] bg-white text-slate-600 hover:bg-slate-50';
 
-  const exportRows = allRows.map((r) => ({
-    filing: r.filing_name, client: r.client_name, status: STATUS_LABEL[r.status], due: r.due_date ?? '', owner: r.assignee_name ?? '', completed: r.completed_date?.slice(0, 10) ?? '',
-  }));
-
   return (
     <div className="space-y-5">
       <PageHeader
@@ -94,7 +78,6 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
         showBreadcrumbs={false}
         actions={
           <>
-            <ExportButton data={exportRows} filename="compliance" format="excel" />
             <Link href="/admin/compliance/create-tasks">
               <Button size="sm" data-testid="create-deadline-tasks-link"><CalendarClock className="h-4 w-4" /> Create tasks for a deadline</Button>
             </Link>
@@ -131,7 +114,7 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(45%,220px),1fr))] gap-4">
             <StatCard label="Completed" value={`${totals.pct}%`} hint={`${totals.done.toLocaleString('en-IN')} of ${totals.expected.toLocaleString('en-IN')} filings`} icon={<CheckCircle2 />} />
             <StatCard label="In progress" value={totals.inProgress} hint="Started or waiting on a client" icon={<Play />} />
             <StatCard label="Overdue" value={totals.overdue} hint="Past the due date or stuck" icon={<CircleAlert />} tone="red" />
@@ -143,7 +126,7 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
               <h2 className="tff-section-title">Filings</h2>
               {selected && <Link href={href({ f: undefined, s: undefined })} className="text-sm font-medium text-teal-700 hover:underline">Show all filings</Link>}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
               {filings.map((f) => (
                 <Link
                   key={f.id}
@@ -171,8 +154,8 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
             </div>
           </div>
 
-          <div className="tff-card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8EAEE] px-5 py-4">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h3 className="tff-section-title">{selected ? selected.name : 'All filings'}</h3>
                 <p className="text-xs text-slate-500">
@@ -196,63 +179,8 @@ export default async function AdminCompliancePage({ searchParams: searchParamsPr
               </div>
             </div>
 
-            {rows.length === 0 ? (
-              <p className="px-5 py-10 text-center text-sm text-slate-500">
-                {filter === '' ? 'Nothing needs action here. Choose Everything to see every client.' : 'No clients match this filter.'}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-sm">
-                  <thead>
-                    <tr className="border-b border-[#E8EAEE] bg-slate-50/70 text-left text-xs text-slate-500">
-                      <th className="px-5 py-2.5 font-medium">Client</th>
-                      {!selected && <th className="px-3 py-2.5 font-medium">Filing</th>}
-                      <th className="px-3 py-2.5 font-medium">Due</th>
-                      <th className="px-3 py-2.5 font-medium">Status</th>
-                      <th className="px-3 py-2.5 font-medium">Owner</th>
-                      <th className="px-5 py-2.5 text-right font-medium">Completed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((r) => (
-                      <tr key={r.key} className="border-b border-[#E8EAEE] last:border-0 hover:bg-[#F8FBFB]">
-                        <td className="px-5 py-2.5">
-                          {r.task_id ? (
-                            <DockLink item={{ type: 'task', id: r.task_id }} href={`/admin/tasks/${r.task_id}`} className="font-medium text-slate-900 hover:text-teal-700">{r.client_name}</DockLink>
-                          ) : (
-                            <span className="font-medium text-slate-900">{r.client_name}</span>
-                          )}
-                        </td>
-                        {!selected && <td className="px-3 py-2.5 text-slate-600"><span className="inline-flex items-center gap-2"><ServiceTile name={r.filing_name} size="sm" />{r.filing_name}</span></td>}
-                        <td className="px-3 py-2.5 tabular-nums text-slate-600">{r.due_date ? formatDateIST(r.due_date) : '—'}</td>
-                        <td className="px-3 py-2.5"><Pill className={STATUS_PILL[r.status]}>{STATUS_LABEL[r.status]}</Pill></td>
-                        <td className="px-3 py-2.5">
-                          {r.assignee_name ? (
-                            <span className="inline-flex items-center gap-2 text-slate-700">
-                              <InitialsAvatar name={r.assignee_name} />
-                              {r.assignee_name}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">Unassigned</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-2.5 text-right tabular-nums text-slate-500">{r.completed_date ? formatDateIST(r.completed_date.slice(0, 10)) : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8EAEE] px-5 py-3 text-xs text-slate-500">
-              <span>Showing {shown.length.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}</span>
-              <span className="flex items-center gap-3">
-                {rows.length > shown.length && <Link href={href({ all: '1' })} className="font-medium text-teal-700 hover:underline">Show all</Link>}
-                {allRows.some((r) => r.status === 'missing') && (
-                  <Link href="/admin/compliance/create-tasks" className="font-medium text-teal-700 hover:underline">Create the missing tasks</Link>
-                )}
-              </span>
-            </div>
+            <OverviewList rows={rows} empty={filter === '' ? 'Nothing needs action here. Choose Everything to see every client.' : 'No clients match this filter.'} />
+            {allRows.some((r) => r.status === 'missing') && <p className="text-right text-xs"><Link href="/admin/compliance/create-tasks" className="font-medium text-teal-700 hover:underline">Create the missing tasks</Link></p>}
           </div>
         </>
       )}

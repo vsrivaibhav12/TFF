@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { DataList } from '@/components/list/DataList';
+import type { ListColumn, ListStart } from '@/lib/services/list-layout';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,6 +38,17 @@ const SOURCE_LABEL: Record<DeadlinePlanDTO['due_source'], string> = {
   none: 'No date set',
 };
 
+const CLIENTS = { one: 'client', many: 'clients' };
+const COMFORTABLE: ListStart = { density: 'comfortable' };
+const COLUMNS: ListColumn[] = [
+  { id: 'client', label: 'Client', kind: 'text', width: 280, fixed: true, grow: true, group: false },
+  { id: 'group', label: 'Group', kind: 'text', width: 150, off: true },
+  { id: 'gstin', label: 'GSTIN', kind: 'reference', width: 160, off: true },
+  { id: 'suggested', label: 'Suggested', kind: 'text', width: 200 },
+  { id: 'assign', label: 'Assign to', kind: 'text', width: 240, fixed: true },
+];
+const rowDomId = (key: string) => `deadline-row-${key}`;
+
 export default function CreateDeadlineTasks({
   subServices,
   team,
@@ -60,7 +73,6 @@ export default function CreateDeadlineTasks({
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [assign, setAssign] = useState<Record<string, string[]>>({});
-  const [groupFilter, setGroupFilter] = useState('all');
   const [bulkPeople, setBulkPeople] = useState<string[]>([]);
   const [view, setView] = useState<'pick' | 'review' | 'done'>('pick');
   const [dueDate, setDueDate] = useState('');
@@ -133,30 +145,9 @@ export default function CreateDeadlineTasks({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subId, periodKey]);
 
-  const groups = useMemo(() => {
-    const names = new Set<string>();
-    for (const c of plan?.clients ?? []) if (c.group_name) names.add(c.group_name);
-    return Array.from(names).sort();
-  }, [plan]);
-
-  const visible = (plan?.clients ?? []).filter((c) => groupFilter === 'all' || c.group_name === groupFilter);
   const selectedReady = (plan?.clients ?? []).filter((c) => c.status === 'ready' && selected.has(c.key));
   const missing = selectedReady.filter((c) => !assign[c.key]?.length);
 
-  function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-  function selectAllVisible(on: boolean) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const c of visible) if (c.status === 'ready') { if (on) next.add(c.key); else next.delete(c.key); }
-      return next;
-    });
-  }
   function assignLastPeriod() {
     setAssign((prev) => {
       const next = { ...prev };
@@ -291,55 +282,32 @@ export default function CreateDeadlineTasks({
               <MultiSelect options={people} value={bulkPeople} onChange={(v) => { setBulkPeople(v); assignSelected(v); }} placeholder="Assign selected to" searchPlaceholder="Search team..." className="min-h-8 w-52 text-xs" />
             </div>
             <Button type="button" variant="outline" size="sm" onClick={split}>Split by workload</Button>
-            {groups.length > 0 && (
-              <div className="ml-auto flex items-center gap-2 text-xs text-slate-500">
-                Group
-                <Select value={groupFilter} onValueChange={setGroupFilter}>
-                  <SelectTrigger className="h-8 w-40 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All groups</SelectItem>
-                    {groups.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
           </div>
 
-          <div className="tff-card overflow-hidden">
-            <div className="grid grid-cols-[28px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center px-4 py-2 text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
-              <Checkbox
-                checked={visible.some((c) => c.status === 'ready') && visible.filter((c) => c.status === 'ready').every((c) => selected.has(c.key))}
-                onCheckedChange={(v) => selectAllVisible(v === true)}
-                aria-label="Select all clients"
-              />
-              <span>Client</span><span>Suggested</span><span>Assign to</span>
-            </div>
-            <div className="divide-y divide-slate-100 max-h-[28rem] overflow-y-auto">
-              {visible.length === 0 && <p className="p-6 text-sm text-slate-500 text-center">No clients are linked to this service.</p>}
-              {visible.map((c) => {
-                const ready = c.status === 'ready';
-                return (
-                  <div key={c.key} className={`grid grid-cols-[28px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center px-4 py-2 text-sm ${ready ? '' : 'opacity-60'}`} data-testid={`deadline-row-${c.key}`}>
-                    <Checkbox checked={ready && selected.has(c.key)} disabled={!ready} onCheckedChange={() => toggle(c.key)} aria-label={`Select ${c.business_name}`} />
-                    <div className="min-w-0">
+          {/* Ticks stay while the list is filtered, so one group can be given to one person and the next to another before creating. */}
+          <DataList id="deadline-clients" label="Clients" noun={CLIENTS} columns={COLUMNS} tall start={COMFORTABLE} search="Search clients" empty="No clients are linked to this service." selected={selected} onSelect={setSelected} keepTicks rowDomId={rowDomId}
+            rows={plan.clients.map((c) => {
+              const ready = c.status === 'ready';
+              const suggestion = suggestionFor(c);
+              return {
+                id: c.key, noTick: !ready,
+                values: { client: c.business_name, group: c.group_name ?? null, gstin: c.gstin ?? null, suggested: ready ? (suggestion ? teamName(suggestion.userId) : null) : c.status === 'exists' ? 'Task exists' : c.reason ?? 'Does not apply', assign: ready ? (assign[c.key] ?? []).map(teamName).join(', ') || null : null },
+                cells: {
+                  client: (
+                    <div className={ready ? '' : 'opacity-60'}>
                       <div className="truncate text-slate-900">{c.business_name}</div>
-                      {(c.group_name || c.gstin) && <div className="text-xs text-slate-500 truncate tabular-nums">{[c.gstin, c.group_name].filter(Boolean).join(' · ')}</div>}
+                      {(c.group_name || c.gstin) && <div className="truncate text-xs tabular-nums text-slate-500">{[c.gstin, c.group_name].filter(Boolean).join(' · ')}</div>}
                     </div>
-                    {ready ? (
-                      <>
-                        <SuggestedCell suggestion={suggestionFor(c)} name={teamName} />
-                        <MultiSelect options={people} value={assign[c.key] ?? []} onChange={(v) => setAssign((p) => ({ ...p, [c.key]: v }))} disabled={!selected.has(c.key)}
-                          placeholder="Choose" searchPlaceholder="Search team..." label={`Assignees for ${c.business_name}`}
-                          className={`min-h-8 text-xs ${selected.has(c.key) && !assign[c.key]?.length ? 'border-amber-400' : ''}`} />
-                      </>
-                    ) : (
-                      <span className="col-span-2 text-xs text-slate-600">{c.status === 'exists' ? 'Task exists' : c.reason ?? 'Does not apply'}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                  ),
+                  suggested: ready ? <SuggestedCell suggestion={suggestion} name={teamName} /> : <span className="block whitespace-normal text-xs text-slate-500">{c.status === 'exists' ? 'Task exists' : c.reason ?? 'Does not apply'}</span>,
+                  assign: ready ? (
+                    <MultiSelect options={people} value={assign[c.key] ?? []} onChange={(v) => setAssign((p) => ({ ...p, [c.key]: v }))} disabled={!selected.has(c.key)}
+                      placeholder="Choose" searchPlaceholder="Search team..." label={`Assignees for ${c.business_name}`}
+                      className={`min-h-8 text-xs ${selected.has(c.key) && !assign[c.key]?.length ? 'border-amber-400' : ''}`} />
+                  ) : <span />,
+                },
+              };
+            })} />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
