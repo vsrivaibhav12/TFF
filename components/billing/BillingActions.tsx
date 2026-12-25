@@ -11,8 +11,7 @@ import {
   recordPaymentClaimAction, voidPaymentClaimAction,
 } from '@/lib/actions/billing';
 import type { ActionResult } from '@/lib/actions/result';
-import { CHANNELS, OUTCOMES } from '@/lib/services/collections-cases';
-import { PAY_MODES } from '@/lib/services/billing-claims';
+import type { FirmSettings, ListEntry } from '@/lib/services/firm-settings';
 import { formatCurrencyINR, formatDateIST } from '@/lib/utils';
 
 export interface ActionBill {
@@ -39,6 +38,8 @@ export interface ActionClaim {
 interface Props {
   bill: ActionBill;
   claims: ActionClaim[];
+  /** The firm's own lists. Hidden entries are not offered. */
+  lists: Pick<FirmSettings, 'outcomes' | 'channels' | 'modes'>;
   /** What can still be claimed: the open amount minus claims Tally has not confirmed. */
   claimable: number;
   eligible: Array<{ userId: string; fullName: string }>;
@@ -68,19 +69,26 @@ function useRun() {
   return { run, pending };
 }
 
+const shown = (l: ListEntry[]) => l.filter((e) => !e.hidden);
+const startAt = (l: ListEntry[], usual: string) => (l.find((e) => e.code === usual) ?? l[0])?.code ?? '';
 const CLAIM_LABEL: Record<string, string> = { claimed: 'Waiting for Tally', confirmed: 'Confirmed in Tally', unposted: 'Not in Tally yet', mismatch: 'Does not match Tally', void: 'Withdrawn' };
 
-export function BillingActions({ bill, claims, claimable, eligible, today, suggestedNextDate, canManage, openPayment = false }: Props) {
+export function BillingActions({ bill, claims, claimable, lists, eligible, today, suggestedNextDate, canManage, openPayment = false }: Props) {
   const { run, pending } = useRun();
   const id = `${bill.ledgerGuid}-${bill.reference}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 
+  const channels = shown(lists.channels);
+  const outcomes = shown(lists.outcomes);
+  const modes = shown(lists.modes);
+
   // sent
   const [sentOn, setSentOn] = React.useState(today);
-  const [sentChannel, setSentChannel] = React.useState('whatsapp');
+  const [sentChannel, setSentChannel] = React.useState(startAt(channels, 'whatsapp'));
   const [sentNote, setSentNote] = React.useState('');
   // follow-up
-  const [channel, setChannel] = React.useState('call');
-  const [outcome, setOutcome] = React.useState('no_answer');
+  const [channel, setChannel] = React.useState(startAt(channels, 'call'));
+  const [outcome, setOutcome] = React.useState(startAt(outcomes, 'no_answer'));
+  const promised = outcomes.find((o) => o.code === outcome)?.means === 'promised';
   const [next, setNext] = React.useState(suggestedNextDate);
   const [promiseDate, setPromiseDate] = React.useState('');
   const [promiseAmount, setPromiseAmount] = React.useState('');
@@ -88,7 +96,7 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
   // payment
   const [amount, setAmount] = React.useState('');
   const [paidOn, setPaidOn] = React.useState(today);
-  const [mode, setMode] = React.useState('bank');
+  const [mode, setMode] = React.useState(startAt(modes, 'bank'));
   const [refNo, setRefNo] = React.useState('');
   const [payNote, setPayNote] = React.useState('');
 
@@ -135,7 +143,7 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
               </div>
               <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={sentChannel} onChange={(e) => setSentChannel(e.target.value)}>
-                  {CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  {channels.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </select>
               </label>
               <div className="sm:col-span-2"><Textarea placeholder="Note" value={sentNote} maxLength={1000} onChange={(e) => setSentNote(e.target.value)} /></div>
@@ -148,19 +156,19 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={channel} onChange={(e) => setChannel(e.target.value)}>
-                  {CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  {channels.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </select>
               </label>
               <label className="space-y-1 text-xs text-slate-500">What came of it
                 <select className={FIELD} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-                  {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {outcomes.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}
                 </select>
               </label>
               <div className="space-y-1 text-xs text-slate-500">
                 <label htmlFor={`next-${id}`}>Next follow-up</label>
                 <Input id={`next-${id}`} type="date" value={next} min={today} onChange={(e) => setNext(e.target.value)} />
               </div>
-              {outcome === 'promised' && (
+              {promised && (
                 <>
                   <div className="space-y-1 text-xs text-slate-500">
                     <label htmlFor={`pd-${id}`}>Promised date</label>
@@ -179,10 +187,10 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
                   const ok = await run(() => logBillFollowUpAction({
                     ledgerGuid: bill.ledgerGuid, reference: bill.reference, channel, outcome, note,
                     nextFollowUpDate: next || null,
-                    promiseDate: outcome === 'promised' ? promiseDate || null : null,
-                    promiseAmount: outcome === 'promised' && promiseAmount ? Number(promiseAmount) : null,
+                    promiseDate: promised ? promiseDate || null : null,
+                    promiseAmount: promised && promiseAmount ? Number(promiseAmount) : null,
                   }), 'Follow-up logged');
-                  if (ok) { setNote(''); setPromiseDate(''); setPromiseAmount(''); setOutcome('no_answer'); }
+                  if (ok) { setNote(''); setPromiseDate(''); setPromiseAmount(''); setOutcome(startAt(outcomes, 'no_answer')); }
                 }}
               >Save</Button>
             </div>
@@ -202,7 +210,7 @@ export function BillingActions({ bill, claims, claimable, eligible, today, sugge
               </div>
               <label className="space-y-1 text-xs text-slate-500">How
                 <select className={FIELD} value={mode} onChange={(e) => setMode(e.target.value)}>
-                  {PAY_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  {modes.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
                 </select>
               </label>
               <div className="space-y-1 text-xs text-slate-500">

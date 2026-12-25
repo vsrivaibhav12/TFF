@@ -31,7 +31,7 @@ if (!ref || !token) {
   process.exit(1);
 }
 
-async function runRolledBack(name: string, body: string): Promise<{ ok: boolean; detail: string }> {
+async function runRolledBack(body: string): Promise<{ ok: boolean; detail: string }> {
   const sql = `DO $$ DECLARE uid uuid; res text := ''; n bigint; BEGIN
     SELECT id INTO uid FROM public.users_profile WHERE role = 'team' AND is_active LIMIT 1;
     ${body}
@@ -155,7 +155,7 @@ checks.push(
 (async () => {
   let failed = 0;
   for (const c of checks) {
-    const r = await runRolledBack(c.name, c.body);
+    const r = await runRolledBack(c.body);
     const pass = r.ok && c.expect(r.detail);
     if (!pass) failed++;
     console.log(`${pass ? 'PASS' : 'FAIL'}  ${c.name}  (${r.detail})`);

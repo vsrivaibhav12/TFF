@@ -11,7 +11,7 @@ import { listClientSubServices, listSubServices } from '@/lib/repositories/servi
 import { listTaskTemplates } from '@/lib/repositories/task-templates';
 import { listTaskSteps } from '@/lib/repositories/task-steps';
 import { listDefinitionsForSubService, listValuesForTask, listLabels, listLabelsForTask } from '@/lib/repositories/task-custom-fields';
-import { listWorkDoneForTask } from '@/lib/repositories/workdone';
+import { listWorkDoneForTask } from '@/lib/repositories/work-done';
 import { listEffectiveCapabilities, listGrantedCapabilities } from '@/lib/repositories/staff-capabilities';
 import { listRoleTemplates } from '@/lib/repositories/role-templates';
 import { requireClientAccess } from '@/lib/auth/client-access';

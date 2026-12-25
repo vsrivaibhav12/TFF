@@ -6,7 +6,9 @@ import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useConfirm } from '@/components/ui/use-confirm';
 import { RuleEditor } from '@/components/payroll/RuleEditor';
+import { Labeled } from '@/components/payroll/Labeled';
 import { selectCls } from '@/components/payroll/styles';
 import { savePayrollProfileAction, savePayrollCalendarAction, savePayrollRulesAction, finalisePayrollAction, reopenPayrollAction, finaliseAllPayrollAction } from '@/lib/actions/payroll';
 import type { PayrollRule } from '@/lib/services/payroll-rules';
@@ -15,10 +17,6 @@ import type { LeavePlan } from '@/lib/services/leave-plan';
 import { formatDateIST } from '@/lib/utils';
 
 const DAYS = [{ id: 1, label: 'Monday' }, { id: 2, label: 'Tuesday' }, { id: 3, label: 'Wednesday' }, { id: 4, label: 'Thursday' }, { id: 5, label: 'Friday' }, { id: 6, label: 'Saturday' }];
-
-function Labeled({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return <label className="flex flex-col gap-1 text-sm"><span className="text-xs font-medium text-slate-600">{label}</span>{children}{hint && <span className="text-xs text-slate-500">{hint}</span>}</label>;
-}
 
 export function RulesForm({ initial }: { initial: PayrollRule[] }) {
   const router = useRouter();
@@ -195,8 +193,9 @@ export function ProfileForm({ initial, defaultRules, plans }: { initial: StoredP
 export function FinaliseButton({ userId, month, final, canFinalise }: { userId: string; month: string; final: boolean; canFinalise: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
+  const [ConfirmDialog, confirm] = useConfirm();
   async function run() {
-    if (final && !window.confirm('Reopen this month? The saved payslip is discarded and the month is worked out again from current attendance.')) return;
+    if (final && !(await confirm({ title: 'Reopen this month?', description: 'The saved payslip is discarded and the month is worked out again from current attendance.', confirmText: 'Reopen' }))) return;
     setBusy(true);
     const r = final ? await reopenPayrollAction({ userId, month }) : await finalisePayrollAction({ userId, month });
     setBusy(false);
@@ -205,14 +204,15 @@ export function FinaliseButton({ userId, month, final, canFinalise }: { userId: 
     router.refresh();
   }
   if (!final && !canFinalise) return <span className="text-sm text-slate-500">A month can be finalised once it has ended.</span>;
-  return <Button type="button" variant={final ? 'outline' : 'default'} size="sm" onClick={run} disabled={busy}>{busy ? 'Working' : final ? 'Reopen month' : 'Finalise month'}</Button>;
+  return <><ConfirmDialog /><Button type="button" variant={final ? 'outline' : 'default'} size="sm" onClick={run} disabled={busy}>{busy ? 'Working' : final ? 'Reopen month' : 'Finalise month'}</Button></>;
 }
 
 export function FinaliseAllButton({ month, count }: { month: string; count: number }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
+  const [ConfirmDialog, confirm] = useConfirm();
   async function run() {
-    if (!window.confirm(`Finalise ${count} payslip${count === 1 ? '' : 's'} for this month? Each is saved as it stands now and can be reopened later.`)) return;
+    if (!(await confirm({ title: `Finalise ${count} payslip${count === 1 ? '' : 's'}?`, description: 'Each is saved as it stands now and can be reopened later.', confirmText: 'Finalise' }))) return;
     setBusy(true);
     const r = await finaliseAllPayrollAction({ month });
     setBusy(false);
@@ -220,5 +220,5 @@ export function FinaliseAllButton({ month, count }: { month: string; count: numb
     toast.success(`${r.data.count} finalised`);
     router.refresh();
   }
-  return <Button type="button" variant="outline" size="sm" onClick={run} disabled={busy || count === 0}>{busy ? 'Working' : `Finalise all (${count})`}</Button>;
+  return <><ConfirmDialog /><Button type="button" variant="outline" size="sm" onClick={run} disabled={busy || count === 0}>{busy ? 'Working' : `Finalise all (${count})`}</Button></>;
 }

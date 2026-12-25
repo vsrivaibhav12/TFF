@@ -1,10 +1,8 @@
-export const dynamic = 'force-dynamic';
-
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapability } from '@/lib/auth/require-capability';
 import TaskImportForm from '@/components/tasks/task-import-form';
 
-export default async function TaskImportPage(_props: unknown, rolePrefix: string) {
+export default async function TaskImportPage() {
   const me = await requireRole(['admin', 'team']);
   await requireCapability(me, 'tasks.create');
 

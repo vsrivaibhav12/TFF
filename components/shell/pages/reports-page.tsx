@@ -10,8 +10,6 @@ import {
   Clock,
   ArrowRight } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 interface Props {
   rolePrefix: string;
 }

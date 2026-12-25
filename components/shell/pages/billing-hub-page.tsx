@@ -3,10 +3,12 @@ import { Wallet, Clock, AlertTriangle, BellRing, BadgeCheck, ShieldAlert, ArrowU
 import { requireRole } from '@/lib/auth/require-role';
 import { requireCapabilityOrRedirect, hasCapability } from '@/lib/auth/require-capability';
 import { loadBillingData } from '@/lib/repositories/billing-data';
+import { getFirmSettings } from '@/lib/repositories/firm-settings';
+import { bandLabels, type Bands } from '@/lib/services/firm-settings';
 import { buildBillItems, summarizeByClient, summarizeByGroup, totalsFor, type BillItem } from '@/lib/services/billing-view';
 import {
   parseListQuery, applyFilters, ageingTotals, listQueryToParams, sortClients, sortGroups, sortBills,
-  BUCKET_LABEL, STAGES, RISK_LABEL, type ListQuery, type RiskClass,
+  STAGES, RISK_LABEL, type ListQuery, type RiskClass,
 } from '@/lib/services/billing-list';
 import { AGE_BUCKETS } from '@/lib/services/collections-math';
 import { formatCurrencyINR, formatDateIST, todayIST } from '@/lib/utils';
@@ -20,8 +22,6 @@ import { BillingNav } from '@/components/billing/BillingNav';
 import { BillingFilters } from '@/components/billing/BillingFilters';
 import { BulkBills, BillTick, BillTickAll } from '@/components/billing/BulkBills';
 import { QuickBillActions } from '@/components/billing/QuickBillActions';
-
-export const dynamic = 'force-dynamic';
 
 export type BillingSearchParams = Record<string, string | undefined>;
 interface Props { rolePrefix: string; searchParams: Promise<BillingSearchParams> }
@@ -44,9 +44,10 @@ export default async function BillingHubPage({ rolePrefix, searchParams: searchP
   const showTotals = me.role === 'admin';
 
   const today = todayIST();
-  const data = await loadBillingData();
+  const [data, { bands }] = await Promise.all([loadBillingData(), getFirmSettings()]);
+  const bandLabel = bandLabels(bands);
   const asOf = data.asOf ?? today;
-  const all = buildBillItems({ asOf: today, clients: data.clients, bills: data.bills, tracking: data.tracking, claims: data.claims, names: data.names });
+  const all = buildBillItems({ asOf: today, clients: data.clients, bills: data.bills, tracking: data.tracking, claims: data.claims, names: data.names, bands });
 
   const tab = TABS.some((t) => t.id === first(searchParams.tab)) ? first(searchParams.tab) : 'outstanding';
   const view = VIEWS.some((v) => v.id === first(searchParams.view)) ? first(searchParams.view) : 'client';
@@ -110,7 +111,7 @@ export default async function BillingHubPage({ rolePrefix, searchParams: searchP
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
             <StatCard label="Open" value={formatCurrencyINR(totals.open)} icon={<Wallet className="h-4 w-4" />} hint={`${totals.billsOpen} bills`} />
             <StatCard label="Overdue" value={formatCurrencyINR(totals.overdue)} icon={<Clock className="h-4 w-4" />} tone="amber" />
-            <StatCard label="Over 90 days" value={formatCurrencyINR(totals.over90)} icon={<AlertTriangle className="h-4 w-4" />} tone="red" />
+            <StatCard label={bandLabel.d90_plus} value={formatCurrencyINR(totals.over90)} icon={<AlertTriangle className="h-4 w-4" />} tone="red" />
             <StatCard label="Follow-ups due" value={totals.followUpsDue} icon={<BellRing className="h-4 w-4" />} tone="warning" href={href({ tab: 'followups', client: '', bill: '' })} />
             <StatCard label="To acknowledge" value={totals.paymentReceived} icon={<BadgeCheck className="h-4 w-4" />} href={href({ tab: 'payments', client: '', bill: '' })} />
             <StatCard label="Claims not in Tally" value={totals.claimsUnposted} icon={<ShieldAlert className="h-4 w-4" />} tone="warning" href={href({ tab: 'payments', client: '', bill: '' })} />
@@ -127,7 +128,7 @@ export default async function BillingHubPage({ rolePrefix, searchParams: searchP
                 return (
                   <Link key={a.bucket} href={href({ bucket: active ? '' : a.bucket, tab: 'outstanding', client: '', bill: '' })} aria-current={active ? 'true' : undefined}
                     className={`block rounded-xl border px-3.5 py-2.5 transition-colors ${active ? 'border-teal-600 bg-[#EEF9F7]' : 'border-[#E8EAEE] hover:border-slate-300'}`}>
-                    <p className="flex items-center gap-1.5 text-xs text-slate-500"><span className={`h-2 w-2 rounded-full ${BUCKET_TONE[a.bucket]}`} aria-hidden="true" />{BUCKET_LABEL[a.bucket]}</p>
+                    <p className="flex items-center gap-1.5 text-xs text-slate-500"><span className={`h-2 w-2 rounded-full ${BUCKET_TONE[a.bucket]}`} aria-hidden="true" />{bandLabel[a.bucket]}</p>
                     <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-base font-semibold tabular-nums text-slate-900">{formatCurrencyINR(a.amount)}</span><span className="text-xs text-slate-500">{a.bills} {a.bills === 1 ? 'bill' : 'bills'}</span></p>
                   </Link>
                 );
@@ -148,7 +149,7 @@ export default async function BillingHubPage({ rolePrefix, searchParams: searchP
         keep={{ ...(tab !== 'outstanding' ? { tab } : {}), ...(view !== 'client' ? { view } : {}), ...(query.sort ? { sort: query.sort } : {}), ...(query.sort && query.dir === 'asc' ? { dir: 'asc' } : {}) }}
         values={{ q: query.q, group: query.group, bucket: query.bucket, stage: query.stage, assignee: query.assignee, min: query.min ? String(query.min) : '', attention: query.attention, fresh: query.fresh }}
         groups={groups}
-        buckets={AGE_BUCKETS.map((b) => ({ value: b, label: BUCKET_LABEL[b] }))}
+        buckets={AGE_BUCKETS.map((b) => ({ value: b, label: bandLabel[b] }))}
         stages={STAGES}
         people={[{ value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned' }, ...people.filter(([id]) => id !== me.id).map(([value, label]) => ({ value, label }))]}
       />
@@ -164,8 +165,8 @@ export default async function BillingHubPage({ rolePrefix, searchParams: searchP
             </div>
             <p className="text-xs text-slate-500" aria-live="polite">{countLine(view, items)}</p>
           </div>
-          {view === 'client' && <ClientTable items={items} clientHref={clientHref} href={href} query={query} />}
-          {view === 'group' && <GroupTable items={items} href={href} query={query} />}
+          {view === 'client' && <ClientTable bands={bands} items={items} clientHref={clientHref} href={href} query={query} />}
+          {view === 'group' && <GroupTable bands={bands} items={items} href={href} query={query} />}
           {view === 'bill' && <BillTable items={items.filter((i) => i.status === 'open')} billHref={billHref} quick={quick} href={href} query={query} sortable />}
         </>
       )}
@@ -204,8 +205,8 @@ function SortHead({ id, label, defaultDir = 'desc', align, href, query }: { id: 
   );
 }
 
-function ClientTable({ items, clientHref, href, query }: { items: BillItem[]; clientHref: (id: string) => string; href: Href; query: ListQuery }) {
-  const rows = sortClients(summarizeByClient(items), query.sort, query.dir);
+function ClientTable({ bands, items, clientHref, href, query }: { bands: Bands; items: BillItem[]; clientHref: (id: string) => string; href: Href; query: ListQuery }) {
+  const rows = sortClients(summarizeByClient(items, bands), query.sort, query.dir);
   if (rows.length === 0) return <Empty text="No clients match." />;
   const h = { href, query };
   return (
@@ -217,7 +218,7 @@ function ClientTable({ items, clientHref, href, query }: { items: BillItem[]; cl
             <SortHead id="group" label="Group" defaultDir="asc" {...h} />
             <SortHead id="risk" label="Class" {...h} />
             <SortHead id="open" label="Open" align="right" {...h} />
-            {AGE_BUCKETS.map((b) => <TableHead key={b} className="text-right text-xs">{BUCKET_LABEL[b].replace(' days', '')}</TableHead>)}
+            {AGE_BUCKETS.map((b) => <TableHead key={b} className="text-right text-xs">{bandLabels(bands)[b].replace(' days', '')}</TableHead>)}
             <SortHead id="bills" label="Bills" align="right" {...h} />
             <SortHead id="oldest" label="Oldest overdue" align="right" {...h} />
             <SortHead id="attention" label="Needs attention" {...h} />
@@ -242,7 +243,7 @@ function ClientTable({ items, clientHref, href, query }: { items: BillItem[]; cl
   );
 }
 
-function GroupTable({ items, href, query }: { items: BillItem[]; href: Href; query: ListQuery }) {
+function GroupTable({ bands, items, href, query }: { bands: Bands; items: BillItem[]; href: Href; query: ListQuery }) {
   const rows = sortGroups(summarizeByGroup(items), query.sort, query.dir);
   if (rows.length === 0) return <Empty text="No groups match." />;
   const h = { href, query };
@@ -255,7 +256,7 @@ function GroupTable({ items, href, query }: { items: BillItem[]; href: Href; que
             <SortHead id="clients" label="Clients" align="right" {...h} />
             <SortHead id="bills" label="Bills" align="right" {...h} />
             <SortHead id="open" label="Open" align="right" {...h} />
-            {AGE_BUCKETS.map((b) => <TableHead key={b} className="text-right text-xs">{BUCKET_LABEL[b].replace(' days', '')}</TableHead>)}
+            {AGE_BUCKETS.map((b) => <TableHead key={b} className="text-right text-xs">{bandLabels(bands)[b].replace(' days', '')}</TableHead>)}
           </TableRow>
         </TableHeader>
         <TableBody>

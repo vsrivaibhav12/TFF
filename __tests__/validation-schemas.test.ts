@@ -1,39 +1,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createClientSchema,
   createTaskSchema,
-  createQuerySchema,
-  replyQuerySchema,
   taskStatusEnum,
 } from '../lib/validation/schemas';
 
-describe('createClientSchema', () => {
-  test('accepts valid client', () => {
-    const r = createClientSchema.safeParse({
-      business_name: 'Acme Corp',
-      pan: 'ABCDE1234F',
-      gstin: '27ABCDE1234F1Z5',
-    });
-    assert.equal(r.success, true);
-  });
-  test('rejects empty business name', () => {
-    const r = createClientSchema.safeParse({ business_name: '' });
-    assert.equal(r.success, false);
-  });
-  test('rejects invalid PAN', () => {
-    const r = createClientSchema.safeParse({ business_name: 'X', pan: 'invalid' });
-    assert.equal(r.success, false);
-  });
-  test('rejects invalid GSTIN', () => {
-    const r = createClientSchema.safeParse({ business_name: 'X', gstin: 'bad' });
-    assert.equal(r.success, false);
-  });
-  test('allows optional fields to be omitted', () => {
-    const r = createClientSchema.safeParse({ business_name: 'Solo' });
-    assert.equal(r.success, true);
-  });
-});
 
 describe('createTaskSchema', () => {
   test('accepts valid task', () => {
@@ -83,41 +54,7 @@ describe('createTaskSchema', () => {
   });
 });
 
-describe('createQuerySchema', () => {
-  test('accepts valid query', () => {
-    const r = createQuerySchema.safeParse({
-      client_id: '550e8400-e29b-41d4-a716-446655440000',
-      subject: 'GST notice clarification',
-      description: 'Need to understand Section 74 implications.',
-    });
-    assert.equal(r.success, true);
-  });
-  test('rejects empty description', () => {
-    const r = createQuerySchema.safeParse({
-      client_id: '550e8400-e29b-41d4-a716-446655440000',
-      subject: 'X',
-      description: '',
-    });
-    assert.equal(r.success, false);
-  });
-});
 
-describe('replyQuerySchema', () => {
-  test('accepts valid reply', () => {
-    const r = replyQuerySchema.safeParse({
-      query_id: '550e8400-e29b-41d4-a716-446655440000',
-      message: 'Here is the document you requested.',
-    });
-    assert.equal(r.success, true);
-  });
-  test('rejects empty message', () => {
-    const r = replyQuerySchema.safeParse({
-      query_id: '550e8400-e29b-41d4-a716-446655440000',
-      message: '',
-    });
-    assert.equal(r.success, false);
-  });
-});
 
 describe('taskStatusEnum', () => {
   test('allows valid statuses', () => {

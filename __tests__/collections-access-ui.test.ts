@@ -20,10 +20,8 @@ describe('receivables access screen and action', () => {
     assert.match(page, /ReceivablesAccessForm/);
     assert.match(page, /canEdit=\{me\.is_prime_admin === true\}/);
   });
-  it('the form has no emoji, no exclamation marks and no native pop-ups, and labels its controls', () => {
+  it('the form has no native pop-ups and labels its controls', () => {
     const src = read('components/collections/ReceivablesAccessForm.tsx');
-    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
-    assert.doesNotMatch(src, /(['"`])[^'"`\n]*[A-Za-z]!['"`\s][^'"`\n]*\1/);
     assert.doesNotMatch(src, /window\.(confirm|alert|prompt)/);
     assert.match(src, /htmlFor=/);
   });

@@ -5,7 +5,7 @@ import { VaultImport } from '@/components/vault/vault-import';
 export const dynamic = 'force-dynamic';
 
 export default async function DscImportPage() {
-  const me = await requireRole(['admin', 'team']);
+  const me = await requireRole('admin');
   await requireCapabilityOrRedirect(me, 'dsc.manage');
   return <VaultImport kind="dsc" />;
 }

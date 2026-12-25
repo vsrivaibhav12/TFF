@@ -211,12 +211,3 @@ export function parseNaturalLanguage(
 
   return null;
 }
-
-export const examplePrompts = [
-  'Tasks due this week',
-  'High priority tasks',
-  'Go to clients',
-  'Create task for Acme',
-  'Compliance this month',
-  'Overdue notices',
-];

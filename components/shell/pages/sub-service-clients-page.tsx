@@ -14,8 +14,6 @@ import { ChevronLeft, Building2, Users, Briefcase } from 'lucide-react';
 
 import LinkClientForm from '@/components/services/sub-services/[id]/clients/link-client-form';
 
-export const dynamic = 'force-dynamic';
-
 interface Props {
   params: Promise<{ id: string }>;
   rolePrefix: string;

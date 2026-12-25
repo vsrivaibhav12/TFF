@@ -15,9 +15,9 @@ export function isNotApplied(e: unknown): boolean {
 
 const COLUMN_FIELDS = 'id, name, kind, scope, options, task_field, is_archived';
 
-/** The shared column library, or null while the database update waits. */
+/** The shared column library without the columns that belong to one sheet, or null while the database update waits. */
 export async function listTrackerColumns(): Promise<TrackerColumn[] | null> {
-  const { data, error } = await createClient().from('tracker_columns').select(COLUMN_FIELDS).order('name').limit(1000);
+  const { data, error } = await createClient().from('tracker_columns').select(COLUMN_FIELDS).in('scope', ['job', 'client', 'client_year']).order('name').limit(1000);
   if (error) { if (isNotApplied(error)) return null; throw error; }
   return (data ?? []) as TrackerColumn[];
 }
@@ -90,21 +90,31 @@ export async function listClientValues(clientIds: string[]): Promise<Array<{ cli
     sb.from('tracker_client_values').select('client_id, column_id, fy, value').in('client_id', part).order('client_id').order('column_id').order('fy'), undefined, undefined, null));
 }
 
-/** Save a value, or clear it when blank. A refused write is an error from the database, never a silent miss. */
+/** The database says nothing when a person may not clear a value. If it is still there afterwards, it was refused. */
+async function checkCleared(gone: unknown[] | null, stillThere: PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<void> {
+  if (gone && gone.length > 0) return;
+  const { data, error } = await stillThere;
+  if (error) throw error;
+  if (data && data.length > 0) throw Object.assign(new Error('row-level security: the value was not cleared'), { code: '42501' });
+}
+
+/** Save a value, or clear it when blank. A refused write is always an error, never a silent miss. */
 export async function saveTaskValue(taskId: string, columnId: string, value: string, by: string): Promise<void> {
   const t = createClient().from('tracker_task_values');
-  const { error } = value
-    ? await t.upsert({ task_id: taskId, column_id: columnId, value, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'task_id,column_id' })
-    : await t.delete().eq('task_id', taskId).eq('column_id', columnId);
+  const { data, error } = value
+    ? await t.upsert({ task_id: taskId, column_id: columnId, value, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'task_id,column_id' }).select('task_id')
+    : await t.delete().eq('task_id', taskId).eq('column_id', columnId).select('task_id');
   if (error) throw error;
+  if (!value) await checkCleared(data, createClient().from('tracker_task_values').select('task_id').eq('task_id', taskId).eq('column_id', columnId));
 }
 
 export async function saveClientValue(clientId: string, columnId: string, fy: string, value: string, by: string): Promise<void> {
   const t = createClient().from('tracker_client_values');
-  const { error } = value
-    ? await t.upsert({ client_id: clientId, column_id: columnId, fy, value, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'client_id,column_id,fy' })
-    : await t.delete().eq('client_id', clientId).eq('column_id', columnId).eq('fy', fy);
+  const { data, error } = value
+    ? await t.upsert({ client_id: clientId, column_id: columnId, fy, value, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'client_id,column_id,fy' }).select('client_id')
+    : await t.delete().eq('client_id', clientId).eq('column_id', columnId).eq('fy', fy).select('client_id');
   if (error) throw error;
+  if (!value) await checkCleared(data, createClient().from('tracker_client_values').select('client_id').eq('client_id', clientId).eq('column_id', columnId).eq('fy', fy));
 }
 
 /** Sign or reopen a stage. False when nothing changed: somebody else was quicker, or the task is out of reach. */

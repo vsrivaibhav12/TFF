@@ -5,6 +5,7 @@ import { listComplianceTasks } from '@/lib/repositories/compliance-tasks';
 import { listExpiringDsc } from '@/lib/repositories/dsc';
 import { DeadlineProgress, WorkloadBars } from '@/components/dashboard/home-widgets';
 import { getAdminHome, getUnbilledSummary, countTasksToCheck } from '@/lib/services/home-service';
+import { getFirmSettings } from '@/lib/repositories/firm-settings';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { addDaysIso, formatInrCompact } from '@/lib/services/home-metrics';
 import Link from 'next/link';
@@ -67,7 +68,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     listComplianceTasks(bounds.from < todayIST() ? bounds.from : todayIST(), bounds.to > addDaysIso(todayIST(), 14) ? bounds.to : addDaysIso(todayIST(), 14)),
     getAdminHome(),
     getBillingHeadline().then(async (b) => ({ billing: b, unbilled: b ? null : await getUnbilledSummary() })),
-    listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
+    getFirmSettings().then((s) => listTasks({ assignedTo: meId, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), s.soon_days), limit: 100 })),
     countTasksToCheck(),
     stagesWaitingFor(meId),
   ]);
@@ -114,7 +115,7 @@ async function DashboardBody({ meId, cview, cmonth }: { meId: string; cview?: st
     })),
   ].slice(0, 5);
 
-  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck, stages });
+  const day = buildMyDay({ userId: meId, todayIso: home.todayIso, tasks: myTasks, bills: billing?.items ?? [], approvals: pendingApprovals.total, toCheck, stages, soonDays: (await getFirmSettings()).soon_days });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';

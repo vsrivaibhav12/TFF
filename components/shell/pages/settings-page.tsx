@@ -1,12 +1,10 @@
-export const dynamic = 'force-dynamic';
-
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability } from '@/lib/auth/require-capability';
 import type { Capability } from '@/lib/auth/capabilities';
 import { PageHeader } from '@/components/ui/page-header';
 import {
-  Wallet, FolderTree, Calendar, Lock,
+  Wallet, FolderTree, Calendar, Lock, ListChecks,
 } from 'lucide-react';
 
 interface SettingCard {
@@ -29,11 +27,12 @@ export default async function SettingsPage({ rolePrefix }: Props) {
     { href: `${rolePrefix}/settings/profit-cost-centres`, title: 'Profit & cost centres', body: 'Two-character codes used to slice tasks, work-done, and reports by pillar (CaaS / BizLens / vCFO).', icon: FolderTree, testid: 'set-pc-cc', cap: 'services.manage' },
     { href: `${rolePrefix}/settings/labels`, title: 'Labels', body: 'Categorise tasks and clients with custom colour-coded labels.', icon: Lock, testid: 'set-labels', cap: 'manage_labels' },
     { href: `${rolePrefix}/settings/period-review`, title: 'Period review', body: 'Find tasks whose period does not fit their service, and correct them.', icon: Calendar, testid: 'set-period-review', cap: 'services.manage' },
+    { href: `${rolePrefix}/settings/lists`, title: 'Lists and numbers', body: 'Follow-up outcomes, how bills are sent and paid, age bands, and when reminders go out.', icon: ListChecks, testid: 'set-lists', cap: 'services.manage' },
   ];
 
-  // This screen only exists under /admin. Linking to it from the team workspace
-  // produced a 404, so hide it there until a team version is built.
-  const ADMIN_ONLY_CARDS = new Set(['set-period-review']);
+  // These screens only exist under /admin. Linking to them from the team workspace
+  // produced a 404, so hide them there.
+  const ADMIN_ONLY_CARDS = new Set(['set-period-review', 'set-lists']);
 
   const CARDS: SettingCard[] = [];
   for (const c of ALL_CARDS) {

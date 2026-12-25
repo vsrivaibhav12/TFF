@@ -1,22 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeSearchTerm, wrapLike, mergeById } from '@/lib/supabase/safe-search';
-
-describe('sanitizeSearchTerm()', () => {
-  it('removes PostgREST structural characters', () => {
-    assert.equal(sanitizeSearchTerm('a,b'), 'ab');
-    assert.equal(sanitizeSearchTerm('a(b)'), 'ab');
-    assert.equal(sanitizeSearchTerm('a:b'), 'ab');
-    assert.equal(sanitizeSearchTerm('a.b'), 'ab');
-    assert.equal(sanitizeSearchTerm('a[b]'), 'ab');
-  });
-
-  it('preserves normal text, numbers and wildcards', () => {
-    assert.equal(sanitizeSearchTerm('Acme 123'), 'Acme 123');
-    assert.equal(sanitizeSearchTerm('50% off'), '50% off');
-    assert.equal(sanitizeSearchTerm('under_score'), 'under_score');
-  });
-});
+import { wrapLike, mergeById } from '@/lib/supabase/safe-search';
 
 describe('wrapLike()', () => {
   it('wraps the term in %', () => {

@@ -10,8 +10,6 @@ import CreateDeadlineTasks from '@/components/compliance/create-deadline-tasks';
 import { listTeamUsers } from '@/lib/repositories/clients';
 import { countOpenTasksByAssignee, listSchedulableSubServices } from '@/lib/repositories/deadlines';
 
-export const dynamic = 'force-dynamic';
-
 export default async function DeadlineTasksPage(props: { searchParams?: Promise<{ sub?: string; period?: string; client?: string }> }, rolePrefix: string) {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'compliance.generate_tasks');

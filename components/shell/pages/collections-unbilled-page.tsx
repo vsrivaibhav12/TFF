@@ -10,8 +10,6 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FileWarning, Briefcase } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 /** The financial year starts on 1 April. */
 function fyStart(today: string): string {
   const year = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 4 ? 1 : 0);

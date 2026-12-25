@@ -6,6 +6,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useConfirm } from '@/components/ui/use-confirm';
 import { selectCls } from '@/components/payroll/styles';
 import { Labeled } from '@/components/payroll/Labeled';
 import { saveLeavePlanAction, removeLeavePlanAction } from '@/lib/actions/payroll';
@@ -19,6 +20,7 @@ export function LeavePlans({ plans, usage }: { plans: LeavePlan[]; usage: Record
   const router = useRouter();
   const [draft, setDraft] = React.useState<LeavePlan | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [ConfirmDialog, confirm] = useConfirm();
 
   async function save() {
     if (!draft) return;
@@ -32,7 +34,7 @@ export function LeavePlans({ plans, usage }: { plans: LeavePlan[]; usage: Record
   }
   async function remove(p: LeavePlan) {
     const n = usage[p.id] ?? 0;
-    if (!window.confirm(n > 0 ? `${n} ${n === 1 ? 'person follows' : 'people follow'} this plan. They go back to their own monthly allowance. Remove the plan?` : 'Remove this leave plan?')) return;
+    if (!(await confirm({ title: `Remove ${p.name}?`, description: n > 0 ? `${n} ${n === 1 ? 'person follows' : 'people follow'} this plan. They go back to their own monthly allowance.` : 'Nobody follows this plan.', confirmText: 'Remove', isDestructive: true }))) return;
     setBusy(true);
     const r = await removeLeavePlanAction({ id: p.id });
     setBusy(false);
@@ -43,6 +45,7 @@ export function LeavePlans({ plans, usage }: { plans: LeavePlan[]; usage: Record
 
   return (
     <div className="space-y-4">
+      <ConfirmDialog />
       {plans.length === 0 && !draft && (
         <div className="tff-card tff-card-pad text-sm text-slate-600">
           <p className="font-medium text-slate-900">No leave plans yet</p>

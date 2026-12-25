@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import BackButton from '@/components/sophistication/back-button';
 
-export type BillingSection = 'overview' | 'analytics' | 'cashflow' | 'unbilled' | 'profit';
+export type BillingSection = 'overview' | 'sheet' | 'analytics' | 'cashflow' | 'unbilled' | 'profit';
 
 const SECTIONS: Array<{ id: BillingSection; label: string; path: string; superOnly: boolean }> = [
   { id: 'overview', label: 'Outstanding', path: '', superOnly: false },
+  { id: 'sheet', label: 'Sheet', path: '/sheet', superOnly: false },
   { id: 'analytics', label: 'Analytics', path: '/analytics', superOnly: true },
   { id: 'cashflow', label: 'Cash flow', path: '/cashflow', superOnly: true },
   { id: 'unbilled', label: 'Unbilled work', path: '/unbilled', superOnly: true },

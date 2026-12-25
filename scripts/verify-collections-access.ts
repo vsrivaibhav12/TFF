@@ -51,7 +51,50 @@ const MIGRATIONS = [
   '2026-12-27-desktop-notifications.sql',
   '2026-12-28-service-trackers.sql',
   '2026-12-29-shared-pan-and-gst-registrations.sql',
+  '2026-12-30-billing-sheet.sql',
+  '2026-12-31-one-sheet-everywhere.sql',
+  '2027-01-01-firm-settings.sql',
+  '2027-01-02-registers.sql',
+  '2027-01-03-rules.sql',
 ].filter((f) => existsSync(join(process.cwd(), 'db', 'migrations', f)));
+
+/** What the billing sheet checks should find. The Tally steps must work the same with the firm's own values in place. */
+const SHEET_EXPECTED: Record<string, string> = {
+  sheet_team_adds_column: 'blocked', sheet_same_name_as_tracker: 'allowed', sheet_same_name_twice: 'blocked',
+  sheet_save_granted: 'saved', sheet_values_seen: '1', sheet_history_seen: '1', sheet_tracking_saved: '1', sheet_event_saved: '1',
+  sheet_clash_value: 'clash', sheet_clash_tracking: 'clash', sheet_clash_kept: '1', sheet_save_other: 'blocked', sheet_direct_other: 'blocked', sheet_direct_logged: '2',
+  sheet_history_forged: 'blocked', sheet_history_edited: 'blocked', sheet_unknown_field: 'blocked', sheet_formula_value: 'blocked',
+  sheet_view_only_save: 'blocked', sheet_view_only_reads: '1', sheet_no_capability_reads: '0', sheet_other_client_reads: '0',
+  sheet_default_by_team: 'blocked', sheet_default_by_admin: 'allowed', sheet_default_private: 'blocked',
+  sheet_tally_upsert: 'allowed', sheet_tally_amount: '1', sheet_tally_cleared: '1', sheet_cleared_save: 'blocked', sheet_values_after_clear: '1', sheet_tally_reopened: '1',
+  sheet_all_fields: 'saved', sheet_all_fields_seen: '1', sheet_all_events: '3', sheet_same_again: 'saved', sheet_promise_cleared: 'saved', sheet_undo: 'saved', sheet_undo_seen: '1', sheet_value_cleared: 'saved', sheet_value_gone: '0',
+  sheet_after_relink: '1', sheet_after_relink_old: '0',
+};
+const SHEET_CHECKS = Object.keys(SHEET_EXPECTED);
+
+/** What the tasks, clients and tracker sheets add: views of their own, and client values for people who edit clients. */
+const SETTINGS_EXPECTED: Record<string, string> = {
+  set_team_adds: 'blocked', set_admin_adds: 'allowed', set_admin_unknown: 'blocked', set_team_reads: '1', set_team_changed: '0', set_admin_deletes: 'blocked',
+};
+/** ZZ people: c1 seen by tm (viewer, then editor), c2 not. ZZ admins is for admins only. */
+const REGISTER_EXPECTED: Record<string, string> = {
+  reg_team_makes: 'blocked', reg_admin_makes: 'allowed', reg_same_column_name: 'allowed', reg_same_name_twice: 'blocked', reg_column_without_register: 'blocked',
+  reg_viewer_registers: '1', reg_viewer_columns: '1', reg_viewer_rows: '1', reg_viewer_values: '1', reg_viewer_adds: 'blocked', reg_viewer_writes: 'blocked', reg_viewer_renamed: '0',
+  reg_editor_adds: 'allowed', reg_editor_adds_other_client: 'blocked', reg_editor_adds_no_client: 'blocked', reg_editor_writes: 'allowed', reg_editor_writes_admins: 'blocked', reg_editor_wrong_column: 'blocked',
+  reg_editor_moves: 'blocked', reg_editor_bins: '1', reg_editor_writes_in_bin: 'blocked', reg_editor_restores: '1', reg_editor_deletes: 'blocked', reg_history: '6', reg_history_written_by_hand: 'blocked',
+  reg_closed_seen: '0', reg_about_kept: 'blocked',
+};
+
+/** Rules: admins make them, only the scheduled job acts, and it is told who may see a record by the ordinary access rules. */
+const RULE_EXPECTED: Record<string, string> = {
+  rule_team_makes: 'blocked', rule_admin_makes: 'allowed', rule_admin_odd_source: 'blocked', rule_admin_deletes: 'blocked', rule_admin_writes_log: 'allowed', rule_admin_deletes_log: 'blocked', rule_admin_asks_who: 'admin', rule_admin_after: 'same', rule_team_asks_who: 'blocked', rule_team_writes_log: 'blocked', rule_team_reads: '0', rule_team_reads_log: '0',
+  rule_job_logs: 'allowed', rule_job_same_twice: 'blocked', rule_job_notes_seen: 'allowed', rule_job_notes_run: 'allowed', rule_job_own_bill_column: 'allowed', rule_job_next_call: 'allowed', rule_job_bill_event: 'allowed', rule_job_task: 'allowed',
+  rule_who_own_client: 'admin+team', rule_who_other_client: 'admin', rule_who_task: 'admin', rule_who_bill_none: 'admin', rule_who_bill_viewer: 'admin+team', rule_who_bill_viewer_changes: 'admin', rule_role_after: 'service_role',
+};
+const EVERY_SHEET_EXPECTED: Record<string, string> = {
+  every_view_tasks: 'allowed', every_view_tracker: 'allowed', every_view_unknown: 'blocked', every_view_bad_id: 'blocked',
+  every_client_value_plain: 'blocked', every_client_value_editor: 'allowed', every_client_value_seen: '1', every_client_value_other: 'blocked',
+};
 
 /** What the shared PAN and GST registration checks should find. */
 const GST_EXPECTED: Record<string, string> = {
@@ -768,6 +811,243 @@ function extraChecks(): string {
     END;
   END IF;
 
+  -- One sheet everywhere
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'tracker_client_values_client_editor') THEN
+    res := res || '${Object.keys(EVERY_SHEET_EXPECTED).map((c) => `${c}=not_applied;`).join('')}';
+  ELSE
+    DECLARE col uuid; given int; BEGIN
+      INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('ZZ about client', 'text', 'client') RETURNING id INTO col;
+      INSERT INTO public.team_client_assignment (client_id, team_user_id, assigned_from) SELECT c1, tm, current_date WHERE NOT EXISTS (SELECT 1 FROM public.team_client_assignment WHERE client_id = c1 AND team_user_id = tm); GET DIAGNOSTICS given = ROW_COUNT;
+      CREATE TEMP TABLE zz_caps ON COMMIT DROP AS SELECT * FROM public.staff_capabilities WHERE user_id = tm;
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      ${asUser('tm')}
+      ${attempt('every_view_tasks', "INSERT INTO public.saved_views (owner_id, scope, name) VALUES (tm, 'task_sheet', 'ZZ t')")}
+      ${attempt('every_view_tracker', "INSERT INTO public.saved_views (owner_id, scope, name) VALUES (tm, 'tracker:11111111-1111-4111-8111-111111111111', 'ZZ t')")}
+      ${attempt('every_view_unknown', "INSERT INTO public.saved_views (owner_id, scope, name) VALUES (tm, 'other', 'ZZ t')")}
+      ${attempt('every_view_bad_id', "INSERT INTO public.saved_views (owner_id, scope, name) VALUES (tm, 'tracker:abc', 'ZZ t')")}
+      ${attempt('every_client_value_plain', "INSERT INTO public.tracker_client_values (client_id, column_id, fy, value) VALUES (c1, col, '', '1')")}
+      ${back}
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'clients.edit', prime);
+      ${asUser('tm')}
+      ${attempt('every_client_value_editor', "INSERT INTO public.tracker_client_values (client_id, column_id, fy, value) VALUES (c1, col, '', '1')")}
+      ${count('every_client_value_seen', 'tracker_client_values', 'column_id = col')}
+      ${attempt('every_client_value_other', "INSERT INTO public.tracker_client_values (client_id, column_id, fy, value) VALUES (c2, col, '', '1')")}
+      ${back}
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      INSERT INTO public.staff_capabilities SELECT * FROM zz_caps;
+      IF given > 0 THEN DELETE FROM public.team_client_assignment WHERE client_id = c1 AND team_user_id = tm; END IF;
+    END;
+  END IF;
+
+  -- Lists and numbers
+  IF to_regclass('public.firm_settings') IS NULL THEN
+    res := res || '${Object.keys(SETTINGS_EXPECTED).map((c) => `${c}=not_applied;`).join('')}';
+  ELSE
+    DELETE FROM public.firm_settings;
+    ${asUser('tm')} ${attempt('set_team_adds', "INSERT INTO public.firm_settings (key, value) VALUES ('soon_days', '9')")} ${back}
+    ${asUser('adm')} ${attempt('set_admin_adds', "INSERT INTO public.firm_settings (key, value) VALUES ('soon_days', '9')")}
+    ${attempt('set_admin_unknown', "INSERT INTO public.firm_settings (key, value) VALUES ('anything', '9')")}
+    ${attempt('set_admin_deletes', 'DELETE FROM public.firm_settings')} ${back}
+    ${asUser('tm')} ${count('set_team_reads', 'firm_settings')}
+    UPDATE public.firm_settings SET value = '30' WHERE key = 'soon_days'; GET DIAGNOSTICS n = ROW_COUNT; res := res || 'set_team_changed=' || n || ';'; ${back}
+  END IF;
+
+  -- Registers
+  IF to_regclass('public.registers') IS NULL THEN
+    res := res || '${Object.keys(REGISTER_EXPECTED).map((c) => `${c}=not_applied;`).join('')}';
+  ELSE
+    DECLARE reg uuid; other uuid; col uuid; ocol uuid; r1 uuid; r2 uuid; o1 uuid; given int; BEGIN
+      INSERT INTO public.team_client_assignment (client_id, team_user_id, assigned_from) SELECT c1, tm, current_date WHERE NOT EXISTS (SELECT 1 FROM public.team_client_assignment WHERE client_id = c1 AND team_user_id = tm); GET DIAGNOSTICS given = ROW_COUNT;
+      CREATE TEMP TABLE zz_caps2 ON COMMIT DROP AS SELECT * FROM public.staff_capabilities WHERE user_id = tm;
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      ${asUser('tm')} ${attempt('reg_team_makes', "INSERT INTO public.registers (name) VALUES ('ZZ mine')")} ${back}
+      ${asUser('adm')}
+      ${attempt('reg_admin_makes', `reg := public.save_register(NULL, '{"name":"ZZ people","note":"","icon":"list","row_label":"Number","belongs_to":"client","access":"people","everyone_edits":false}', jsonb_build_array(jsonb_build_object('user_id', tm, 'can_edit', false)))`)}
+      other := public.save_register(NULL, '{"name":"ZZ admins","note":"","icon":"list","row_label":"Number","belongs_to":"none","access":"admins","everyone_edits":true}', '[]');
+      INSERT INTO public.tracker_columns (name, kind, scope, register_id) VALUES ('ZZ Status', 'text', 'register', reg) RETURNING id INTO col;
+      ${attempt('reg_same_column_name', "INSERT INTO public.tracker_columns (name, kind, scope, register_id) VALUES ('ZZ Status', 'text', 'register', other) RETURNING id INTO ocol")}
+      ${attempt('reg_same_name_twice', "INSERT INTO public.tracker_columns (name, kind, scope, register_id) VALUES ('zz status', 'text', 'register', reg)")}
+      ${attempt('reg_column_without_register', "INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('ZZ loose', 'text', 'register')")}
+      INSERT INTO public.register_rows (register_id, title, client_id) VALUES (reg, 'one', c1) RETURNING id INTO r1;
+      INSERT INTO public.register_rows (register_id, title, client_id) VALUES (reg, 'two', c2) RETURNING id INTO r2;
+      INSERT INTO public.register_rows (register_id, title) VALUES (other, 'secret') RETURNING id INTO o1;
+      INSERT INTO public.register_values (row_id, column_id, value) VALUES (r1, col, 'a'), (r2, col, 'b'), (o1, ocol, 'c');
+      ${attempt('reg_about_kept', `PERFORM public.save_register(reg, '{"name":"ZZ people","note":"","icon":"list","row_label":"Number","belongs_to":"none","access":"people","everyone_edits":false}', '[]')`)}
+      ${back}
+      ${asUser('tm')}
+      ${count('reg_viewer_registers', 'registers', "name LIKE 'ZZ %'")} ${count('reg_viewer_columns', 'tracker_columns', "name = 'ZZ Status'")}
+      ${count('reg_viewer_rows', 'register_rows', 'register_id IN (reg, other)')} ${count('reg_viewer_values', 'register_values', 'row_id IN (r1, r2, o1)')}
+      ${attempt('reg_viewer_adds', "INSERT INTO public.register_rows (register_id, title, client_id) VALUES (reg, 'x', c1)")}
+      ${attempt('reg_viewer_writes', "INSERT INTO public.register_values (row_id, column_id, value) VALUES (r1, col, 'x') ON CONFLICT (row_id, column_id) DO UPDATE SET value = excluded.value")}
+      UPDATE public.register_rows SET title = 'x' WHERE id = r1; GET DIAGNOSTICS n = ROW_COUNT; res := res || 'reg_viewer_renamed=' || n || ';';
+      ${back}
+      UPDATE public.register_people SET can_edit = true WHERE register_id = reg;
+      ${asUser('tm')}
+      ${attempt('reg_editor_adds', "INSERT INTO public.register_rows (register_id, title, client_id) VALUES (reg, 'y', c1)")}
+      ${attempt('reg_editor_adds_other_client', "INSERT INTO public.register_rows (register_id, title, client_id) VALUES (reg, 'y', c2)")}
+      ${attempt('reg_editor_adds_no_client', "INSERT INTO public.register_rows (register_id, title) VALUES (reg, 'y')")}
+      ${attempt('reg_editor_writes', "INSERT INTO public.register_values (row_id, column_id, value) VALUES (r1, col, 'x') ON CONFLICT (row_id, column_id) DO UPDATE SET value = excluded.value")}
+      ${attempt('reg_editor_writes_admins', "INSERT INTO public.register_values (row_id, column_id, value) VALUES (o1, ocol, 'x') ON CONFLICT (row_id, column_id) DO UPDATE SET value = excluded.value")}
+      ${attempt('reg_editor_wrong_column', "INSERT INTO public.register_values (row_id, column_id, value) VALUES (r1, ocol, 'x')")}
+      ${attempt('reg_editor_moves', 'UPDATE public.register_rows SET client_id = c2 WHERE id = r1')}
+      UPDATE public.register_rows SET title = 'one more', is_deleted = true WHERE id = r1; GET DIAGNOSTICS n = ROW_COUNT; res := res || 'reg_editor_bins=' || n || ';';
+      ${attempt('reg_editor_writes_in_bin', "INSERT INTO public.register_values (row_id, column_id, value) VALUES (r1, col, 'z') ON CONFLICT (row_id, column_id) DO UPDATE SET value = excluded.value")}
+      UPDATE public.register_rows SET is_deleted = false WHERE id = r1; GET DIAGNOSTICS n = ROW_COUNT; res := res || 'reg_editor_restores=' || n || ';';
+      ${attempt('reg_editor_deletes', 'DELETE FROM public.register_rows WHERE id = r1')}
+      ${count('reg_history', 'register_history', 'row_id = r1')}
+      ${attempt('reg_history_written_by_hand', "INSERT INTO public.register_history (row_id, what) VALUES (r1, 'added')")}
+      ${back}
+      UPDATE public.registers SET is_archived = true WHERE id = reg;
+      ${asUser('tm')} ${count('reg_closed_seen', 'registers', "name LIKE 'ZZ %'")} ${back}
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      INSERT INTO public.staff_capabilities SELECT * FROM zz_caps2;
+      IF given > 0 THEN DELETE FROM public.team_client_assignment WHERE client_id = c1 AND team_user_id = tm; END IF;
+    END;
+  END IF;
+
+  -- Rules. Everything here is undone at the end of the block; only the results stay.
+  IF to_regclass('public.rules') IS NULL THEN
+    res := res || '${Object.keys(RULE_EXPECTED).map((c) => `${c}=not_applied;`).join('')}';
+  ELSE
+    DECLARE r uuid; b uuid; bc uuid; tk uuid; t text; BEGIN
+      DELETE FROM public.staff_capabilities WHERE user_id = tm;
+      DELETE FROM public.collections_access WHERE user_id = tm;
+      DELETE FROM public.team_client_assignment WHERE team_user_id = tm;
+      INSERT INTO public.team_client_assignment (client_id, team_user_id, assigned_from) VALUES (c1, tm, current_date);
+      INSERT INTO public.tally_ledgers (guid, name, group_name, client_id) VALUES ('ZZ-R', 'Ledger R', 'Office Clients', c1);
+      INSERT INTO public.tally_bills (ledger_guid, reference, bill_date, due_date, amount) VALUES ('ZZ-R', 'R9', current_date, current_date, 100) RETURNING id INTO b;
+      INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('ZZ rule column', 'text', 'bill') RETURNING id INTO bc;
+      INSERT INTO public.tasks (client_id, title, assigned_to) VALUES (c2, 'ZZ rule task', adm) RETURNING id INTO tk;
+      ${asUser('tm')} ${attempt('rule_team_makes', "INSERT INTO public.rules (name, source, definition) VALUES ('ZZ', 'tasks', '{}')")} ${back}
+      ${asUser('adm')}
+      ${attempt('rule_admin_makes', "INSERT INTO public.rules (name, source, definition, is_on, on_since) VALUES ('ZZ', 'tasks', '{}', true, now()) RETURNING id INTO r")}
+      ${attempt('rule_admin_odd_source', "INSERT INTO public.rules (name, source, definition) VALUES ('ZZ', 'payroll', '{}')")}
+      ${attempt('rule_admin_deletes', 'DELETE FROM public.rules')}
+      ${attempt('rule_admin_writes_log', "INSERT INTO public.rule_hits (rule_id, record_key, record_label, mark) VALUES (r, 'y', 'y', 'y')")}
+      ${attempt('rule_admin_deletes_log', 'DELETE FROM public.rule_hits')}
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+') INTO t FROM public.people_who_see('tasks', tk::text, ARRAY[tm, adm]) w; res := res || 'rule_admin_asks_who=' || coalesce(t, 'nobody') || ';';
+      res := res || 'rule_admin_after=' || CASE WHEN auth.uid() = adm AND current_user = 'authenticated' THEN 'same' ELSE 'changed' END || ';';
+      ${back}
+      ${asUser('tm')} ${attempt('rule_team_asks_who', "PERFORM public.people_who_see('tasks', tk::text, ARRAY[tm])")} ${attempt('rule_team_writes_log', "INSERT INTO public.rule_hits (rule_id, record_key, record_label, mark) VALUES (r, 'z', 'z', 'z')")} ${count('rule_team_reads', 'rules')} ${count('rule_team_reads_log', 'rule_hits')} ${back}
+      PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true); SET LOCAL ROLE service_role;
+      ${attempt('rule_job_logs', "INSERT INTO public.rule_hits (rule_id, record_key, record_label, mark) VALUES (r, 'x', 'x', 'x')")}
+      ${attempt('rule_job_same_twice', "INSERT INTO public.rule_hits (rule_id, record_key, record_label, mark) VALUES (r, 'x', 'x', 'x')")}
+      ${attempt('rule_job_notes_seen', "INSERT INTO public.rule_seen (rule_id, record_key, value) VALUES (r, 'x', 'x')")}
+      ${attempt('rule_job_notes_run', "INSERT INTO public.rule_runs (rule_id) VALUES (r)")}
+      ${attempt('rule_job_own_bill_column', "INSERT INTO public.bill_values (ledger_guid, reference, column_id, value) VALUES ('ZZ-R', 'R9', bc, 'x')")}
+      ${attempt('rule_job_next_call', "INSERT INTO public.bill_tracking (ledger_guid, reference, client_id, next_follow_up_date) VALUES ('ZZ-R', 'R9', c1, current_date)")}
+      ${attempt('rule_job_bill_event', "INSERT INTO public.bill_events (ledger_guid, reference, client_id, event_type, occurred_on, performed_by, data) VALUES ('ZZ-R', 'R9', c1, 'note', current_date, adm, '{}')")}
+      ${attempt('rule_job_task', "UPDATE public.tasks SET due_date = current_date WHERE id = tk; INSERT INTO public.task_activity (task_id, action, field_name) VALUES (tk, 'rule_updated', 'due_date')")}
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('clients', c1::text, ARRAY[tm, adm]) w; res := res || 'rule_who_own_client=' || coalesce(t, 'nobody') || ';';
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('clients', c2::text, ARRAY[tm, adm]) w; res := res || 'rule_who_other_client=' || coalesce(t, 'nobody') || ';';
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('tasks', tk::text, ARRAY[tm, adm]) w; res := res || 'rule_who_task=' || coalesce(t, 'nobody') || ';';
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('bills', b::text, ARRAY[tm, adm]) w; res := res || 'rule_who_bill_none=' || coalesce(t, 'nobody') || ';';
+      res := res || 'rule_role_after=' || current_user || ';';
+      ${back}
+      INSERT INTO public.collections_access (user_id, scope, client_id, granted_by) VALUES (tm, 'client', c1, prime);
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.view', adm);
+      SET LOCAL ROLE service_role;
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('bills', b::text, ARRAY[tm, adm]) w; res := res || 'rule_who_bill_viewer=' || coalesce(t, 'nobody') || ';';
+      SELECT string_agg(CASE WHEN w = tm THEN 'team' ELSE 'admin' END, '+' ORDER BY CASE WHEN w = tm THEN 2 ELSE 1 END) INTO t FROM public.people_who_see('bill_change', b::text, ARRAY[tm, adm]) w; res := res || 'rule_who_bill_viewer_changes=' || coalesce(t, 'nobody') || ';';
+      ${back}
+      RAISE EXCEPTION USING errcode = 'ZZ001', message = 'undo';
+    EXCEPTION WHEN SQLSTATE 'ZZ001' THEN NULL; END;
+  END IF;
+
+  -- X. the billing sheet: own columns, saving without overwriting, and the Tally steps with values in place
+  IF to_regprocedure('public.save_bill_row(text,text,jsonb,jsonb,jsonb,jsonb)') IS NULL THEN
+    res := res || '${SHEET_CHECKS.map((c) => `${c}=not_applied;`).join('')}';
+  ELSE
+    DECLARE col uuid; fcol uuid; vw uuid; pv uuid; BEGIN
+      INSERT INTO public.tally_ledgers (guid, name, group_name, client_id) VALUES ('ZZ-S', 'Ledger S', 'Office Clients', c1), ('ZZ-T', 'Ledger T', 'Office Clients', c2);
+      INSERT INTO public.tally_bills (ledger_guid, reference, bill_date, due_date, amount) VALUES ('ZZ-S', 'S1', current_date, current_date, 100), ('ZZ-T', 'T1', current_date, current_date, 200);
+      INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('ZZ remark', 'text', 'bill') RETURNING id INTO col;
+      INSERT INTO public.tracker_columns (name, kind, scope, formula) VALUES ('ZZ worked out', 'amount', 'bill', '1+1') RETURNING id INTO fcol;
+      INSERT INTO public.bill_values (ledger_guid, reference, column_id, value) VALUES ('ZZ-T', 'T1', col, 'other client');
+      ${attempt('sheet_same_name_as_tracker', "INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('Bill amount', 'amount', 'bill')")}
+      ${attempt('sheet_same_name_twice', "INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('zz REMARK', 'text', 'bill')")}
+      DELETE FROM public.collections_access WHERE user_id = tm;
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability LIKE 'collections.%';
+      INSERT INTO public.collections_access (user_id, scope, client_id, granted_by) VALUES (tm, 'client', c1, prime);
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.manage', prime);
+      ${asUser('tm')}
+      ${attempt('sheet_team_adds_column', "INSERT INTO public.tracker_columns (name, kind, scope) VALUES ('ZZ team', 'text', 'bill')")}
+      BEGIN res := res || 'sheet_save_granted=' || (public.save_bill_row('ZZ-S', 'S1', '{"tracking":{"next_follow_up_date":null},"values":{}}',
+        jsonb_build_object('next_follow_up_date', current_date + 2), jsonb_build_object(col, 'first'), jsonb_build_array(jsonb_build_object('event_type', 'note', 'occurred_on', current_date, 'data', '{"sheet":"zz"}'::jsonb)))->>'status') || ';';
+      EXCEPTION WHEN OTHERS THEN res := res || 'sheet_save_granted=' || translate(sqlerrm, ';"=', ', :') || ';'; END;
+      ${count('sheet_values_seen', 'bill_values', "ledger_guid LIKE 'ZZ-%' AND value = 'first'")}
+      ${count('sheet_other_client_reads', 'bill_values', "ledger_guid = 'ZZ-T'")}
+      ${count('sheet_history_seen', 'bill_value_history', "ledger_guid = 'ZZ-S' AND old_value IS NULL AND new_value = 'first' AND changed_by = tm")}
+      ${count('sheet_tracking_saved', 'bill_tracking', "ledger_guid = 'ZZ-S' AND next_follow_up_date = current_date + 2")}
+      ${count('sheet_event_saved', 'bill_events', "ledger_guid = 'ZZ-S' AND performed_by = tm AND data ? 'sheet'")}
+      res := res || 'sheet_clash_value=' || (public.save_bill_row('ZZ-S', 'S1', '{"tracking":{},"values":{}}', '{}', jsonb_build_object(col, 'late'), '[]')->>'status') || ';';
+      res := res || 'sheet_clash_tracking=' || (public.save_bill_row('ZZ-S', 'S1', '{"tracking":{"next_follow_up_date":null},"values":{}}', jsonb_build_object('next_follow_up_date', current_date + 9), '{}', '[]')->>'status') || ';';
+      ${count('sheet_clash_kept', 'bill_values', "ledger_guid = 'ZZ-S' AND value = 'first'")}
+      ${attempt('sheet_save_other', "PERFORM public.save_bill_row('ZZ-T', 'T1', '{\"tracking\":{},\"values\":{}}', '{}', jsonb_build_object(col, 'x'), '[]')")}
+      ${attempt('sheet_direct_other', "INSERT INTO public.bill_values (ledger_guid, reference, column_id, value) VALUES ('ZZ-T', 'T1', fcol, 'x')")}
+      UPDATE public.bill_values SET value = 'second' WHERE ledger_guid = 'ZZ-S';
+      ${count('sheet_direct_logged', 'bill_value_history', "ledger_guid = 'ZZ-S'")}
+      ${attempt('sheet_history_forged', "INSERT INTO public.bill_value_history (ledger_guid, reference, column_id, new_value, changed_by) VALUES ('ZZ-S', 'S1', col, 'x', adm)")}
+      ${attempt('sheet_history_edited', "UPDATE public.bill_value_history SET new_value = 'x' WHERE ledger_guid = 'ZZ-S'")}
+      ${attempt('sheet_unknown_field', "PERFORM public.save_bill_row('ZZ-S', 'S1', '{\"tracking\":{\"client_id\":null},\"values\":{}}', '{\"client_id\":null}', '{}', '[]')")}
+      ${attempt('sheet_formula_value', "PERFORM public.save_bill_row('ZZ-S', 'S1', '{\"tracking\":{},\"values\":{}}', '{}', jsonb_build_object(fcol, '5'), '[]')")}
+      -- Every follow-up field and every kind of history entry, on a bill that already has a tracking row.
+      res := res || 'sheet_all_fields=' || (public.save_bill_row('ZZ-S', 'S1',
+        jsonb_build_object('tracking', jsonb_build_object('assigned_to', null, 'sent_on', null, 'promise_date', null, 'promise_amount', null, 'next_follow_up_date', current_date + 2), 'values', '{}'::jsonb),
+        jsonb_build_object('assigned_to', tm, 'sent_on', current_date, 'promise_date', current_date + 5, 'promise_amount', 60.5, 'next_follow_up_date', current_date + 3), '{}',
+        jsonb_build_array(jsonb_build_object('event_type', 'assign', 'occurred_on', current_date, 'data', jsonb_build_object('edit', 'zz1')), jsonb_build_object('event_type', 'sent', 'occurred_on', current_date, 'channel', 'other', 'data', '{}'::jsonb),
+          jsonb_build_object('event_type', 'promise', 'occurred_on', current_date, 'promise_date', current_date + 5, 'promise_amount', 60.5, 'data', '{}'::jsonb)))->>'status') || ';';
+      ${count('sheet_all_fields_seen', 'bill_tracking', "ledger_guid = 'ZZ-S' AND assigned_to = tm AND sent_on = current_date AND promise_date = current_date + 5 AND promise_amount = 60.5 AND next_follow_up_date = current_date + 3")}
+      ${count('sheet_all_events', 'bill_events', "ledger_guid = 'ZZ-S' AND event_type IN ('assign', 'sent', 'promise') AND performed_by = tm")}
+      -- 60.5 as the browser holds it is the 60.50 the table keeps.
+      res := res || 'sheet_same_again=' || (public.save_bill_row('ZZ-S', 'S1', '{"tracking":{"promise_amount":60.5},"values":{}}', '{"promise_amount":60}', '{}', '[]')->>'status') || ';';
+      res := res || 'sheet_promise_cleared=' || (public.save_bill_row('ZZ-S', 'S1', jsonb_build_object('tracking', jsonb_build_object('promise_date', current_date + 5, 'promise_amount', 60), 'values', '{}'::jsonb), '{"promise_date":null,"promise_amount":null}', '{}', '[]')->>'status') || ';';
+      res := res || 'sheet_undo=' || (public.save_bill_row('ZZ-S', 'S1', jsonb_build_object('tracking', jsonb_build_object('assigned_to', tm, 'sent_on', current_date), 'values', '{}'::jsonb), '{"assigned_to":null,"sent_on":null}', '{}',
+        jsonb_build_array(jsonb_build_object('event_type', 'note', 'occurred_on', current_date, 'data', '{"undo":"sheet"}'::jsonb)))->>'status') || ';';
+      ${count('sheet_undo_seen', 'bill_tracking', "ledger_guid = 'ZZ-S' AND assigned_to IS NULL AND sent_on IS NULL AND promise_date IS NULL AND promise_amount IS NULL")}
+      res := res || 'sheet_value_cleared=' || (public.save_bill_row('ZZ-S', 'S1', jsonb_build_object('tracking', '{}'::jsonb, 'values', jsonb_build_object(col, 'second')), '{}', jsonb_build_object(col, null), '[]')->>'status') || ';';
+      ${count('sheet_value_gone', 'bill_values', "ledger_guid = 'ZZ-S'")}
+      INSERT INTO public.bill_values (ledger_guid, reference, column_id, value) VALUES ('ZZ-S', 'S1', col, 'second');
+      INSERT INTO public.saved_views (owner_id, scope, name, is_shared) VALUES (tm, 'billing', 'ZZ shared', true) RETURNING id INTO vw;
+      INSERT INTO public.saved_views (owner_id, scope, name) VALUES (tm, 'billing', 'ZZ private') RETURNING id INTO pv;
+      ${attempt('sheet_default_by_team', 'UPDATE public.saved_views SET is_default = true WHERE id = vw')}
+      ${back}
+      ${asUser('adm')}
+      ${attempt('sheet_default_private', "PERFORM public.set_default_view('billing', pv)")}
+      ${attempt('sheet_default_by_admin', "PERFORM public.set_default_view('billing', vw)")}
+      ${back}
+      UPDATE public.staff_capabilities SET capability = 'collections.view' WHERE user_id = tm AND capability = 'collections.manage';
+      ${asUser('tm')}
+      ${count('sheet_view_only_reads', 'bill_values', "ledger_guid = 'ZZ-S'")}
+      ${attempt('sheet_view_only_save', "PERFORM public.save_bill_row('ZZ-S', 'S1', '{\"tracking\":{},\"values\":{}}', '{}', '{}', '[]')")}
+      ${back}
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability LIKE 'collections.%';
+      ${asUser('tm')}
+      ${count('sheet_no_capability_reads', 'bill_values', "ledger_guid = 'ZZ-S'")}
+      ${back}
+      -- What a sync does, as the super admin it runs for.
+      ${asUser('prime')}
+      ${attempt('sheet_tally_upsert', "INSERT INTO public.tally_bills (ledger_guid, reference, bill_date, due_date, amount, status, cleared_on, last_seen_at) VALUES ('ZZ-S', 'S1', current_date, current_date, 60, 'open', NULL, now()) ON CONFLICT (ledger_guid, reference) DO UPDATE SET amount = excluded.amount, status = excluded.status, cleared_on = excluded.cleared_on, last_seen_at = excluded.last_seen_at")}
+      ${count('sheet_tally_amount', 'tally_bills', "ledger_guid = 'ZZ-S' AND amount = 60 AND original_amount = 100")}
+      SELECT public.tally_mark_bills_cleared(jsonb_build_array(jsonb_build_object('ledger_guid', 'ZZ-S', 'reference', 'S1', 'cleared_on', current_date))) INTO n; res := res || 'sheet_tally_cleared=' || n || ';';
+      ${attempt('sheet_cleared_save', "PERFORM public.save_bill_row('ZZ-S', 'S1', '{\"tracking\":{},\"values\":{}}', '{}', '{}', '[]')")}
+      ${count('sheet_values_after_clear', 'bill_values', "ledger_guid = 'ZZ-S' AND value = 'second'")}
+      UPDATE public.tally_bills SET status = 'open', cleared_on = NULL WHERE ledger_guid = 'ZZ-S';
+      ${count('sheet_tally_reopened', 'tally_bills', "ledger_guid = 'ZZ-S' AND status = 'open'")}
+      UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-S';
+      ${back}
+      INSERT INTO public.staff_capabilities (user_id, capability, granted_by) VALUES (tm, 'collections.view', prime);
+      ${asUser('tm')}
+      ${count('sheet_after_relink_old', 'bill_values', "ledger_guid = 'ZZ-S'")}
+      ${back}
+      UPDATE public.collections_access SET client_id = c2 WHERE user_id = tm;
+      ${asUser('tm')}
+      ${count('sheet_after_relink', 'bill_values', "ledger_guid = 'ZZ-S'")}
+      ${back}
+      DELETE FROM public.staff_capabilities WHERE user_id = tm AND capability LIKE 'collections.%';
+    END;
+  END IF;
+
   -- N. moving a ledger to another client moves the history of its bills with it
   UPDATE public.tally_ledgers SET client_id = c2 WHERE guid = 'ZZ-A';
   SELECT count(*) INTO n FROM public.bill_events WHERE ledger_guid = 'ZZ-A' AND client_id = c2;
@@ -858,6 +1138,7 @@ async function run(): Promise<void> {
     manager_reads_history: '0',
     manager_reads_ledger_links: '0',
     ...EXTRA_EXPECTED,
+    ...SHEET_EXPECTED, ...EVERY_SHEET_EXPECTED, ...SETTINGS_EXPECTED, ...REGISTER_EXPECTED, ...RULE_EXPECTED,
   };
   let failed = 0;
   for (const [k, want] of Object.entries(expected)) {

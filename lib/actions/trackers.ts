@@ -8,10 +8,8 @@ import * as repo from '@/lib/repositories/trackers';
 import { getTask } from '@/lib/repositories/tasks';
 import { writeAudit } from '@/lib/services/audit-service';
 import { canEditTaskFields } from '@/lib/services/task-modify-guard';
-import { loadTrackerRows } from '@/lib/services/tracker-page';
-import { attachFile, setDetail, setValue, signStage, undoStage } from '@/lib/services/tracker-service';
+import { attachFile, signStage, undoStage } from '@/lib/services/tracker-service';
 import { COLUMN_KINDS, COLUMN_SCOPES, trackerItemsSchema, trackerProblems, type TrackerColumn, type TrackerItem } from '@/lib/services/tracker-rules';
-import { exportRows, filterRows, sortRows, type View } from '@/lib/services/tracker-view';
 
 /** Errors written for people are passed on. A raw database message is logged and replaced. */
 function failed(e: unknown): ActionResult<never> {
@@ -58,35 +56,6 @@ export async function undoStageAction(input: z.infer<typeof undoSchema>): Promis
   } catch (e: unknown) { return failed(e); }
 }
 
-const valueSchema = z.object({ task_id: z.guid(), column_id: z.guid(), value: z.string().max(500) });
-export async function setTrackerValueAction(input: z.infer<typeof valueSchema>): Promise<ActionResult<void>> {
-  try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, ['tasks.edit', 'tasks.complete']);
-    const p = valueSchema.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
-    await setValue(p.data.task_id, p.data.column_id, p.data.value, { id: me.id, isAdmin: me.role === 'admin' });
-    refresh(p.data.task_id);
-    return ok(undefined);
-  } catch (e: unknown) { return failed(e); }
-}
-
-const detailSchema = z.discriminatedUnion('field', [
-  z.object({ task_id: z.guid(), field: z.literal('target_date'), value: z.iso.date().nullable() }),
-  z.object({ task_id: z.guid(), field: z.literal('tracker_note'), value: z.string().trim().max(1000).nullable() }),
-]);
-export async function setTrackerDetailAction(input: z.infer<typeof detailSchema>): Promise<ActionResult<void>> {
-  try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, ['tasks.edit', 'tasks.complete']);
-    const p = detailSchema.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
-    await setDetail(p.data.task_id, p.data.field, p.data.value || null, { id: me.id, isAdmin: me.role === 'admin' });
-    refresh(p.data.task_id);
-    return ok(undefined);
-  } catch (e: unknown) { return failed(e); }
-}
-
 export async function attachTrackerFileAction(form: FormData): Promise<ActionResult<void>> {
   try {
     const me = await requireRole(['admin', 'team']);
@@ -110,18 +79,6 @@ export async function openTrackerFileAction(path: string): Promise<ActionResult<
     console.error('[trackers] file', e);
     return fail('This file could not be opened', 'NOT_FOUND');
   }
-}
-
-const exportSchema = z.object({ service: z.guid(), period: z.string().max(20), view: z.enum(['open', 'mine', 'late', 'waiting', 'done', 'all']), q: z.string().max(100).optional(), person: z.string().max(40).optional(), stage: z.string().max(40).optional() });
-export async function exportTrackerAction(input: z.infer<typeof exportSchema>): Promise<ActionResult<Record<string, string | number>[]>> {
-  try {
-    const me = await requireRole(['admin', 'team']);
-    const p = exportSchema.safeParse(input);
-    if (!p.success) return fail('Invalid input', 'VALIDATION');
-    const data = await loadTrackerRows(p.data.service, p.data.period, { id: me.id, isAdmin: me.role === 'admin' });
-    if (!data) return fail('This service has no tracker', 'NOT_FOUND');
-    return ok(exportRows(sortRows(filterRows(data.rows, { ...p.data, view: p.data.view as View })), data.items, data.columns));
-  } catch (e: unknown) { return failed(e); }
 }
 
 // ---------- Admins only ----------
@@ -193,8 +150,8 @@ export async function createTrackerColumnAction(input: z.infer<typeof columnSche
   }
 }
 
-const editSchema = z.object({ id: z.guid(), name: z.string().trim().min(1, 'Name the column').max(60), options });
-/** Rename a column or change its choices, for every service that uses it. Its type never changes: the values would stop fitting. */
+const editSchema = z.object({ id: z.guid(), name: z.string().trim().min(1, 'Name the column').max(60), options, hidden: z.boolean().optional() });
+/** Rename a column, change its choices, hide it or bring it back, for every service and sheet that uses it. Its type never changes: the values would stop fitting. */
 export async function updateTrackerColumnAction(input: z.infer<typeof editSchema>): Promise<ActionResult<TrackerColumn>> {
   try {
     const me = await requireRole('admin');
@@ -204,15 +161,17 @@ export async function updateTrackerColumnAction(input: z.infer<typeof editSchema
     const now = columns?.find((c) => c.id === p.data.id);
     if (!now) return fail('Column not found', 'NOT_FOUND');
     if (now.kind === 'choice' && p.data.options.length < 2) return fail('A choice list needs at least two choices', 'VALIDATION');
+    const user = p.data.hidden ? trackers?.find((t) => t.items.some((i) => i.type === 'column' && i.columnId === now.id)) : undefined;
+    if (user) return fail(`The ${user.name} tracker uses this column. Take it out there first`, 'IN_USE');
     // Another service's rule may read the choice being removed.
     const next = { ...now, name: p.data.name, options: now.kind === 'choice' ? p.data.options : [] };
     for (const t of trackers ?? []) {
       const problem = trackerProblems(t.items, columns!.map((c) => (c.id === next.id ? next : c)))[0];
       if (problem) return fail(`The ${t.name} tracker uses this. ${problem}`, 'IN_USE');
     }
-    const c = await repo.updateTrackerColumn(next.id, { name: next.name, options: next.options });
+    const c = await repo.updateTrackerColumn(next.id, { name: next.name, options: next.options, ...(p.data.hidden === undefined ? {} : { is_archived: p.data.hidden }) });
     if (!c) return fail('Column not found', 'NOT_FOUND');
-    await writeAudit({ action: 'tracker.column_update', entity_type: 'tracker_column', entity_id: c.id, performed_by: me.id, details: { name: c.name, options: c.options } });
+    await writeAudit({ action: 'tracker.column_update', entity_type: 'tracker_column', entity_id: c.id, performed_by: me.id, details: { name: c.name, options: c.options, hidden: c.is_archived } });
     refresh();
     return ok(c);
   } catch (e: unknown) {

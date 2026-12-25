@@ -8,7 +8,7 @@ import { getClientComplianceSummary } from '@/lib/repositories/compliance-tasks'
 import { todayIST } from '@/lib/utils';
 import { countActiveEngagementsForClients } from '@/lib/repositories/client-sub-services';
 import { Button } from '@/components/ui/button';
-import { Upload, Users, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Table2, Upload, Users, ChevronLeft, ChevronRight } from 'lucide-react';
 import EmptyState from '@/components/sophistication/empty-state';
 import FilterBar from '@/components/sophistication/filter-bar';
 import ClientsTableClient from '@/components/clients/clients-table-client';
@@ -86,6 +86,7 @@ export default async function AdminClientsList({ searchParams: searchParamsPromi
           <p className="tff-page-subtitle">{totalCount.toLocaleString('en-IN')} client{totalCount !== 1 ? 's' : ''} in your firm&apos;s roster.{syncSummary ? ` ${syncSummary}.` : ''}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild className="max-md:hidden"><Link href="/admin/clients/sheet"><Table2 className="h-4 w-4 mr-1" /> Sheet</Link></Button>
           <FullExport source={{ kind: 'clients', filters: { group: searchParams.group, city: searchParams.city, q: searchParams.q } }} label="clients" filename="clients" total={totalCount} />
           <Button variant="outline" asChild>
             <Link href="/admin/clients/groups"><Users className="h-4 w-4 mr-1" /> Groups</Link>

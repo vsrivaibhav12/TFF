@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
 
-export default function TeamError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function TeamError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const router = useRouter();
 
   return (

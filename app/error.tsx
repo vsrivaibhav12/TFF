@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 
-export default function RootError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function RootError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
       <div className="text-center space-y-4 max-w-md px-6">

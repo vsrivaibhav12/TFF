@@ -1,5 +1,4 @@
 'use server';
-import { dayIST } from '@/lib/utils';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -80,52 +79,6 @@ export async function addManualWorkDoneAction(input: Record<string, unknown>): P
     await writeAudit({ action: 'workdone.create', entity_type: 'work_done', entity_id: data.id, performed_by: me.id, details: { task_id: parsed.data.task_id, duration_minutes: parsed.data.duration_minutes } });
     revalidatePath(`/team/tasks/${parsed.data.task_id}`);
     return ok({ id: data.id });
-  } catch (e: unknown) {
-    return fail(e instanceof Error ? e.message : 'unknown', (e as { code?: string })?.code ?? 'UNKNOWN');
-  }
-}
-
-const timerSchema = z.object({
-  task_id: z.guid(),
-  started_at: z.string(),
-  ended_at: z.string(),
-  note: z.string().max(500).optional().nullable(),
-});
-
-export async function logTimerWorkDoneAction(input: Record<string, unknown>): Promise<ActionResult<{ id: string; duration_minutes: number }>> {
-  try {
-    const me = await requireRole(['admin', 'team']);
-    await requireCapability(me, 'workdone.manage');
-    const parsed = timerSchema.safeParse(input);
-    if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Invalid input', 'VALIDATION');
-    const start = new Date(parsed.data.started_at);
-    const end = new Date(parsed.data.ended_at);
-    const minutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60000));
-    if (minutes > 1440) return fail('Timer duration exceeds 24 hours — split into multiple entries', 'VALIDATION');
-    const sb = createClient();
-    const { data: task } = await sb.from('tasks').select('client_id, status, is_deleted').eq('id', parsed.data.task_id).maybeSingle();
-    if (!task) return fail('Task not found', 'NOT_FOUND');
-    const typedTask = task as { client_id: string | null; status: string; is_deleted: boolean | null };
-    if (!canModifyTask(typedTask)) return fail('Completed or deleted tasks cannot be modified', 'IMMUTABLE');
-    const { data, error } = await sb
-      .from('task_workdone')
-      .insert({
-        task_id: parsed.data.task_id,
-        user_id: me.id,
-        client_id: typedTask.client_id,
-        work_date: dayIST(start),
-        duration_minutes: minutes,
-        note: parsed.data.note ?? null,
-        entry_method: 'timer',
-        started_at: parsed.data.started_at,
-        ended_at: parsed.data.ended_at,
-      })
-      .select('id')
-      .single();
-    if (error) return fail(error.message, 'DB');
-    await writeAudit({ action: 'workdone.create', entity_type: 'work_done', entity_id: data.id, performed_by: me.id, details: { task_id: parsed.data.task_id, duration_minutes: minutes } });
-    revalidatePath(`/team/tasks/${parsed.data.task_id}`);
-    return ok({ id: data.id, duration_minutes: minutes });
   } catch (e: unknown) {
     return fail(e instanceof Error ? e.message : 'unknown', (e as { code?: string })?.code ?? 'UNKNOWN');
   }

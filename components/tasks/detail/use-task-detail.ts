@@ -5,7 +5,7 @@ import { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateTaskAction, addTaskNoteAction, transitionTaskAction } from '@/lib/actions/tasks';
 import { templateLinkMessage } from '@/lib/services/task-template-link';
-import { addManualWorkDoneAction, deleteWorkDoneAction } from '@/lib/actions/workdone';
+import { addManualWorkDoneAction, deleteWorkDoneAction } from '@/lib/actions/work-done';
 import { setTaskBlockedOnClientAction, setTaskStuckAction } from '@/lib/actions/task-flags';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/use-confirm';

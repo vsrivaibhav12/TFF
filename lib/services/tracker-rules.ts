@@ -1,7 +1,7 @@
 // How a service tracker behaves: what a stage or column needs, who may fill it, and when it does not apply. Pure.
 // The database repeats the sign-off rules (guard_tracker_stage); this module explains them and covers the rest.
 import { z } from 'zod';
-import { formatPeriodColumns, fyStartYear, makeYearly, parsePeriodKey } from '@/lib/periods';
+import { fyStartYear, makeYearly, parsePeriodKey } from '@/lib/periods';
 import { formatCurrencyINR, formatDateIST } from '@/lib/utils';
 
 /** The host refuses a request over about 4.5 MB, so a bigger file could never arrive. */
@@ -162,7 +162,6 @@ export function jobYear(task: { period_key?: string | null; due_date?: string | 
   const [y, m] = task.due_date.split('-').map(Number);
   return makeYearly(fyStartYear(y, m)).key as string;
 }
-export const jobPeriodLabel = formatPeriodColumns;
 
 // ---------- State of one job ----------
 

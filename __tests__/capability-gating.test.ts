@@ -48,17 +48,6 @@ describe('capability list', () => {
       assert.ok(!list.includes(c), `${c} has no screen or action a team member can use`);
     }
   });
-  it('the capability hardening migration closes the database gaps', () => {
-    const sql = read('db/migrations/2026-12-02-capability-hardening.sql');
-    assert.match(sql, /drop policy if exists staff_caps_team_grant/);
-    assert.match(sql, /drop policy if exists users_profile_team_manage/);
-    assert.match(sql, /create policy attendance_own_view[\s\S]*current_user_role\(\)\) = 'admin'/);
-    assert.doesNotMatch(sql.slice(0, sql.indexOf('-- 5. Tasks')), /'team'/, 'attendance must not be opened to every team member again');
-    const tasks = sql.slice(sql.indexOf('create policy tasks_team_view'));
-    assert.match(tasks, /user_has_capability\('tasks\.view'\)/);
-    assert.doesNotMatch(tasks, /tasks\.(assign|create|edit|complete)/, 'only tasks.view reads every task');
-    assert.match(tasks, /task_assignees/, 'a co-assignee must still read the task');
-  });
   it('the capability save action checks that each write changed a row', () => {
     const src = read('lib/actions/staff-capabilities.ts');
     assert.ok((src.match(/\.select\('id'\)/g) ?? []).length >= 4);

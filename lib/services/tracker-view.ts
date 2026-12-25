@@ -2,7 +2,6 @@
 import { defaultPeriodKey, parsePeriodKey, periodOptions, type PeriodOption, type PeriodType, type SubServicePeriodType } from '@/lib/periods';
 import { taskPeriodKey } from '@/lib/services/period-grid';
 import { registrationName } from '@/lib/services/gst-registrations';
-import { formatDateIST } from '@/lib/utils';
 import { columnState, showValue, stagesOf, stageState, waitsFor, type Job, type StageState, type TrackerColumn, type TrackerItem, type Viewer } from '@/lib/services/tracker-rules';
 
 export interface TaskFacts {
@@ -99,25 +98,4 @@ export function stageCounts(rows: TrackerRow[], items: TrackerItem[]): Record<st
     const states = rows.map((r) => r.stages[s.id]?.state);
     return [s.id, { signed: states.filter((x) => x === 'done').length, needed: states.filter((x) => x && x !== 'not_needed').length }];
   }));
-}
-
-/** The table as plain rows for Excel. */
-export function exportRows(rows: TrackerRow[], items: TrackerItem[], columns: Map<string, TrackerColumn>): Record<string, string | number>[] {
-  return rows.map((r) => {
-    const out: Record<string, string | number> = { Client: r.client, PAN: r.pan, GSTIN: r.gstin, Person: r.owner, 'Target date': r.target ?? '', 'Due date': r.due ?? '', Status: r.done ? 'Done' : r.waiting ? 'Waiting on client' : r.late ? 'Late' : 'Open' };
-    const put = (name: string, v: string | number) => { out[name in out ? `${name} (tracker)` : name] = v; };
-    for (const i of items) {
-      if (i.hidden) continue;
-      if (i.type === 'column') {
-        const col = columns.get(i.columnId);
-        const c = r.cells[i.columnId];
-        if (col && c) put(col.name, c.state === 'not_needed' ? 'Not needed' : col.kind === 'amount' && c.value ? Number(c.value) : c.shown);
-        continue;
-      }
-      const st = r.stages[i.id];
-      put(i.name, st.state === 'done' ? `${st.signed.byName ?? 'Someone who left'}, ${formatDateIST(st.signed.at)}` : st.state === 'not_needed' ? 'Not needed' : '');
-    }
-    out.Notes = r.note;
-    return out;
-  });
 }

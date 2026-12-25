@@ -33,7 +33,7 @@ export default function CustomFieldsPanel({
   const valueMap: Record<string, CustomFieldValue> = {};
   for (const v of values) valueMap[v.definition_id] = v;
 
-  function persistValue(defId: string, fieldKey: keyof CustomFieldValue, raw: any) {
+  function persistValue(defId: string, raw: any) {
     startTransition(async () => {
       const def = definitions.find((d) => d.id === defId);
       if (!def) return;
@@ -126,7 +126,7 @@ export default function CustomFieldsPanel({
                     <Input
                       id={`cf-${d.id}`}
                       defaultValue={v?.value_text ?? ''}
-                      onBlur={(e) => persistValue(d.id, 'value_text', e.target.value)}
+                      onBlur={(e) => persistValue(d.id, e.target.value)}
                       disabled={readonly}
                     />
                   )}
@@ -135,7 +135,7 @@ export default function CustomFieldsPanel({
                       id={`cf-${d.id}`}
                       type="number"
                       defaultValue={v?.value_number ?? ''}
-                      onBlur={(e) => persistValue(d.id, 'value_number', e.target.value)}
+                      onBlur={(e) => persistValue(d.id, e.target.value)}
                       disabled={readonly}
                     />
                   )}
@@ -144,7 +144,7 @@ export default function CustomFieldsPanel({
                       id={`cf-${d.id}`}
                       type="date"
                       defaultValue={v?.value_date ?? ''}
-                      onBlur={(e) => persistValue(d.id, 'value_date', e.target.value)}
+                      onBlur={(e) => persistValue(d.id, e.target.value)}
                       disabled={readonly}
                     />
                   )}
@@ -153,7 +153,7 @@ export default function CustomFieldsPanel({
                       <Switch
                         id={`cf-${d.id}`}
                         checked={!!v?.value_bool}
-                        onCheckedChange={(c) => persistValue(d.id, 'value_bool', c)}
+                        onCheckedChange={(c) => persistValue(d.id, c)}
                         disabled={readonly}
                       />
                       <span className="text-xs text-slate-500">{v?.value_bool ? 'Yes' : 'No'}</span>
@@ -162,7 +162,7 @@ export default function CustomFieldsPanel({
                   {d.field_type === 'dropdown' && (
                     <Select
                       defaultValue={v?.value_text ?? ''}
-                      onValueChange={(val) => persistValue(d.id, 'value_text', val)}
+                      onValueChange={(val) => persistValue(d.id, val)}
                       disabled={readonly}
                     >
                       <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>

@@ -3,26 +3,6 @@ import { z } from 'zod';
 export const clientCategoryEnum = z.enum([
   'sole_proprietor', 'partnership', 'llp', 'pvt_ltd', 'public_ltd', 'huf', 'aop', 'ngo', 'other',
 ]);
-const nullableStr = (max = 200) => z.string().max(max).optional().nullable().or(z.literal(''));
-
-export const createClientSchema = z.object({
-  business_name: z.string().min(2, 'Business name is required').max(200),
-  business_registration_number: nullableStr(80),
-  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Invalid PAN').optional().nullable().or(z.literal('')),
-  gstin: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Invalid GSTIN').optional().nullable().or(z.literal('')),
-  category: clientCategoryEnum.optional().nullable(),
-  industry: nullableStr(120),
-  primary_contact_person: nullableStr(120),
-  primary_contact_email: z.string().email().optional().nullable().or(z.literal('')),
-  primary_contact_phone: nullableStr(30),
-  city: nullableStr(80),
-  state: nullableStr(80),
-  pincode: nullableStr(10),
-  group_id: z.guid().optional().nullable(),
-  primary_owner_id: z.guid().optional().nullable(),
-  notes: nullableStr(2000),
-});
-
 export const taskStatusEnum = z.enum(['pending', 'in_progress', 'completed', 'cancelled']);
 export type TaskStatus = z.infer<typeof taskStatusEnum>;
 
@@ -82,17 +62,4 @@ export const transitionTaskSchema = z.object({
   is_arn_client_visible: z.boolean().optional(),
   bill_reference: z.string().max(80).optional().nullable(),
   bill_amount: z.number().nonnegative().optional().nullable(),
-});
-
-export const createQuerySchema = z.object({
-  client_id: z.guid(),
-  task_id: z.guid().optional().nullable(),
-  subject: z.string().min(2).max(200),
-  description: z.string().min(1).max(5000),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
-});
-
-export const replyQuerySchema = z.object({
-  query_id: z.guid(),
-  message: z.string().min(1).max(5000),
 });

@@ -47,13 +47,3 @@ export function grantsToInput(grants: Grant[]): GrantInput {
   const clientIds = distinct(grants.filter((g) => g.scope === 'client').map((g) => g.clientId ?? ''));
   return groupIds.length + clientIds.length === 0 ? { mode: 'none', groupIds: [], clientIds: [] } : { mode: 'selected', groupIds, clientIds };
 }
-
-export function describeGrants(grants: Grant[]): string {
-  if (grants.some((g) => g.scope === 'all')) return 'All receivables';
-  const groups = distinct(grants.filter((g) => g.scope === 'group').map((g) => g.groupId ?? '')).length;
-  const clients = distinct(grants.filter((g) => g.scope === 'client').map((g) => g.clientId ?? '')).length;
-  const parts: string[] = [];
-  if (groups) parts.push(`${groups} ${groups === 1 ? 'group' : 'groups'}`);
-  if (clients) parts.push(`${clients} ${clients === 1 ? 'client' : 'clients'}`);
-  return parts.length ? parts.join(' and ') : 'No access';
-}

@@ -16,6 +16,7 @@ const config = [
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': ['warn', { args: 'after-used', argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
       // New in eslint-plugin-react-hooks 7. Existing components break them, so they warn until those are reworked.
       'react-hooks/immutability': 'warn',
       'react-hooks/purity': 'warn',

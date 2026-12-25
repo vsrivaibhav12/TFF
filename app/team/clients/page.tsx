@@ -6,7 +6,7 @@ import { requireRole } from '@/lib/auth/require-role';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
 import Link from 'next/link';
 import NewClientDialog from '@/components/clients/new-client-dialog';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Table2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FullExport } from '@/components/reports/full-export';
 import EmptyState from '@/components/sophistication/empty-state';
@@ -30,7 +30,8 @@ export default async function TeamClientsList({ searchParams: searchParamsPromis
     q: searchParams.q,
   };
 
-  const caps = await hasCapabilities(me, ['clients.create', 'services.assign', 'clients.delete']);
+  const caps = await hasCapabilities(me, ['clients.create', 'services.assign', 'clients.delete', 'clients.read.all', 'clients.edit']);
+  const canSheet = me.role === 'admin' || caps.has('clients.read.all') || caps.has('clients.edit');
   const canCreate = me.role === 'admin' || caps.has('clients.create');
   const canDelete = me.role === 'admin' || caps.has('clients.delete');
 
@@ -82,6 +83,7 @@ export default async function TeamClientsList({ searchParams: searchParamsPromis
           <p className="tff-page-subtitle">{totalCount} client{totalCount !== 1 ? 's' : ''} assigned to you</p>
         </div>
         <div className="flex gap-2">
+          {canSheet && <Button variant="outline" asChild className="max-md:hidden"><Link href="/team/clients/sheet"><Table2 className="h-4 w-4 mr-1" /> Sheet</Link></Button>}
           <FullExport source={{ kind: 'clients', filters: { group: searchParams.group, city: searchParams.city, q: searchParams.q } }} label="clients" filename="clients" total={totalCount} />
           {canCreate && (
             <Button asChild>

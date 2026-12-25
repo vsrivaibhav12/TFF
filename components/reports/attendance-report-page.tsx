@@ -17,8 +17,6 @@ import { ReportExport } from '@/components/reports/report-export';
 import { Pager } from '@/components/reports/report-bits';
 import { UserCheck, Home, Palmtree, UserX, CircleHelp, Percent } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 interface SearchParams {
   from?: string;
   to?: string;

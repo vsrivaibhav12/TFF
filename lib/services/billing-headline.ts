@@ -1,5 +1,6 @@
 import 'server-only';
 import { loadBillingData } from '@/lib/repositories/billing-data';
+import { getFirmSettings } from '@/lib/repositories/firm-settings';
 import { buildBillItems, totalsFor, type BillItem, type BillTotals } from '@/lib/services/billing-view';
 import { todayIST } from '@/lib/utils';
 
@@ -9,8 +10,8 @@ import { todayIST } from '@/lib/utils';
  */
 export async function getBillingHeadline(): Promise<(BillTotals & { items: BillItem[] }) | null> {
   try {
-    const data = await loadBillingData();
-    const items = buildBillItems({ asOf: todayIST(), clients: data.clients, bills: data.bills, tracking: data.tracking, claims: data.claims, names: data.names });
+    const [data, { bands }] = await Promise.all([loadBillingData(), getFirmSettings()]);
+    const items = buildBillItems({ asOf: todayIST(), clients: data.clients, bills: data.bills, tracking: data.tracking, claims: data.claims, names: data.names, bands });
     return { ...totalsFor(items), items };
   } catch {
     return null;

@@ -3,9 +3,9 @@
  * Idempotent: skips buckets that already exist.
  *
  *   documents          - all client documents (RLS via folder = client_id)
- *   dsc-files          - DSC certificate uploads (encrypted at rest)
+ *   dsc-files          - DSC certificate uploads
  *   engagement-letters - signed engagement letters (consent record)
- *   bizlens-exports    - BizLens PDF exports
+ *   tracker-files      - files attached in service trackers
  */
 import { config as loadEnv } from 'dotenv';
 import path from 'path';
@@ -20,11 +20,11 @@ const sb = createClient(
   { auth: { autoRefreshToken: false, persistSession: false } }
 );
 
-const buckets = [
+const buckets: Array<{ id: string; public: boolean; fileSizeLimit: number; allowedMimeTypes?: string[] }> = [
   { id: 'documents', public: false, fileSizeLimit: 50 * 1024 * 1024 },
-  { id: 'dsc-files', public: false, fileSizeLimit: 5 * 1024 * 1024 },
+  { id: 'dsc-files', public: false, fileSizeLimit: 5 * 1024 * 1024, allowedMimeTypes: ['application/pdf', 'image/png', 'image/jpeg', 'application/pkcs12', 'application/x-pkcs12'] },
   { id: 'engagement-letters', public: false, fileSizeLimit: 25 * 1024 * 1024 },
-  { id: 'bizlens-exports', public: false, fileSizeLimit: 25 * 1024 * 1024 },
+  { id: 'tracker-files', public: false, fileSizeLimit: 4 * 1024 * 1024 },
 ];
 
 async function main() {
@@ -39,6 +39,7 @@ async function main() {
     const { error } = await sb.storage.createBucket(b.id, {
       public: b.public,
       fileSizeLimit: b.fileSizeLimit,
+      allowedMimeTypes: b.allowedMimeTypes,
     });
     if (error) {
       console.error(`[buckets] ${b.id} FAILED: ${error.message}`);

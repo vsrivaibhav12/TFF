@@ -79,12 +79,10 @@ const nextConfig = {
     ],
     serverActions: {
       bodySizeLimit: '10mb',
-      // Allow the preview domain (request goes through K8s ingress + FastAPI proxy on 8001 -> 3000)
       allowedOrigins: [
         'localhost:3000',
         '127.0.0.1:3000',
-        '127.0.0.1:8001',
-        'portal.fiscalfulcrum.in',
+        'www.fiscalfulcrum.in',
         'fiscalfulcrum.in',
       ],
     },

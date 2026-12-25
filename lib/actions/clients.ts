@@ -64,7 +64,6 @@ export async function createClient(input: CreateClientInput): Promise<ActionResu
     // 3. Execute Business Logic via Service
     const newClient = await clientService.createClientRecord({
       ...parsedData.data,
-      created_by: me.id
     });
     await writeAudit({ action: 'client.create', entity_type: 'client', entity_id: newClient.id, performed_by: me.id, details: { business_name: parsedData.data.business_name, ...(parsedData.data.separate_business && { shares_pan: true }) } });
     revalidatePath('/admin/clients');

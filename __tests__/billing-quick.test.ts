@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBillingService, type BillRow } from '../lib/services/billing-service';
-import { weekAfter, quickNextFollowUp } from '../lib/services/billing-followup';
+import { chaseAfter, quickNextFollowUp } from '../lib/services/billing-followup';
 import { buildBillItems, summarizeByClient, describeEvent } from '../lib/services/billing-view';
 
 const NOW = new Date('2026-12-22T10:00:00Z');
@@ -25,8 +25,8 @@ function fake(opts: { bill?: BillRow | null; tracking?: any; eligible?: string[]
 
 describe('follow-up a week later', () => {
   test('is seven days on, and a Sunday moves to Monday', () => {
-    assert.equal(weekAfter('2026-12-22'), '2026-12-29');
-    assert.equal(weekAfter('2026-12-20'), '2026-12-28'); // Sunday to Sunday
+    assert.equal(chaseAfter('2026-12-22'), '2026-12-29');
+    assert.equal(chaseAfter('2026-12-20'), '2026-12-28'); // Sunday to Sunday
   });
   test('a live promise is left alone; a missed one is not', () => {
     assert.equal(quickNextFollowUp(TODAY, { nextFollowUpDate: '2027-01-05', promiseDate: '2027-01-04' }), '2027-01-05');

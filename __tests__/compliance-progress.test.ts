@@ -57,7 +57,7 @@ describe('summariseProgress', () => {
   });
 });
 
-import { tasksToProgressEvents, summariseByDueMonth, upcomingFilings, type ComplianceTask } from '../lib/services/compliance-progress';
+import { tasksToProgressEvents, upcomingFilings, type ComplianceTask } from '../lib/services/compliance-progress';
 
 const task = (o: Partial<ComplianceTask>): ComplianceTask => ({
   id: Math.random().toString(36).slice(2), client_id: 'c', sub_service_id: 's1', sub_service_name: 'GSTR-1',
@@ -73,19 +73,6 @@ describe('compliance tasks', () => {
       task({}),
     ]), today);
     assert.deepEqual([rows[0].rule_name, rows[0].total, rows[0].completed, rows[0].inProgress, rows[0].overdue], ['GSTR-1', 3, 1, 1, 1]);
-  });
-  test('by due month splits on-time, delayed, pending and overdue', () => {
-    const rows = summariseByDueMonth([
-      task({ status: 'completed', completed_date: '2026-11-10' }),
-      task({ status: 'completed', completed_date: '2026-11-13T05:00:00Z' }),
-      task({ due_date: '2026-11-25' }),
-      task({ due_date: '2026-11-20', is_stuck: true }),
-      task({}),
-      task({ due_date: '2026-12-11' }),
-    ], today);
-    assert.equal(rows.length, 2);
-    const nov = rows[0];
-    assert.deepEqual([nov.month, nov.total, nov.done, nov.onTime, nov.delayed, nov.pending, nov.overdue], ['2026-11', 5, 2, 1, 1, 1, 2]);
   });
   test('upcoming filings stay inside the window and sort by date', () => {
     const rows = upcomingFilings([

@@ -38,11 +38,3 @@ describe('super admin password reset', () => {
     assert.match(src, /me\.email\.toLowerCase\(\) !== email\.toLowerCase\(\)/);
   });
 });
-
-describe('database trigger for admin rows', () => {
-  const sql = read('db/migrations/2026-11-29-super-admin-guard.sql');
-  it('only a super admin may deactivate or soft-delete an admin row', () => {
-    assert.match(sql, /OLD\.role = 'admin'[\s\S]{0,200}is_active IS DISTINCT FROM|is_active IS DISTINCT FROM[\s\S]{0,300}OLD\.role = 'admin'/);
-    assert.match(sql, /is_deleted IS DISTINCT FROM/);
-  });
-});

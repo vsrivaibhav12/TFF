@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { copyItems, describe as rulesOf, moveItem, removeItem, startFromChecklist } from '@/lib/services/tracker-draft';
 import { itemKey, newColumnItem, newStage, trackerProblems, type Job, type StageItem, type TrackerColumn, type TrackerItem } from '@/lib/services/tracker-rules';
-import { buildRow, exportRows, filterRows, inPeriod, sortRows, stageCounts, trackerPeriods, type TaskFacts } from '@/lib/services/tracker-view';
+import { buildRow, filterRows, inPeriod, sortRows, stageCounts, trackerPeriods, type TaskFacts } from '@/lib/services/tracker-view';
+import { trackerColumns, trackerRows } from '@/lib/services/tracker-sheet';
 import { buildDeadlinePlan } from '@/lib/services/deadline-plan';
 
 const id = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
@@ -36,11 +37,13 @@ describe('tracker rows', () => {
     const rows = [row(task(1, { status: 'completed', due_date: '2026-01-01' }), none), row(task(2), none), row(task(3, { target_date: '2026-12-24' }), none)];
     assert.deepEqual(sortRows(rows).map((r) => r.client), ['Client 3', 'Client 2', 'Client 1']);
   });
-  it('exports what the screen shows, with the date the person saw in India', () => {
-    const [r] = exportRows([row(task(1), prepared)], items, columns);
-    assert.equal(r.Fee, 5000);
-    assert.match(String(r.Prepared), /^Anu, .*21/);
-    assert.equal(r.Filed, '');
+  it('shows the same on the sheet, with the date the person saw in India', () => {
+    const [r] = trackerRows([row(task(1), prepared)], items, columns, { fill: true, sign: true }, false);
+    const cols = trackerColumns(items, columns, [], { fill: true, sign: true });
+    const at = (label: string) => r.values[cols.find((c) => c.label === label)!.id];
+    assert.equal(at('Fee'), 5000);
+    assert.match(String(at('Prepared')), /^Anu, .*21/);
+    assert.doesNotMatch(String(at('Filed')), /^Anu/);
   });
 });
 

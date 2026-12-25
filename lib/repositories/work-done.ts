@@ -20,14 +20,6 @@ export interface WorkDoneRow {
   clients?: { business_name: string } | null;
 }
 
-export interface WorkDoneSummaryRow {
-  user_id: string;
-  user_name: string;
-  client_id: string;
-  client_name: string;
-  total_minutes: number;
-}
-
 export async function listWorkDone(opts: {
   userId?: string;
   startDate?: string;
@@ -122,28 +114,6 @@ export async function listWorkDoneForUser(userId: string, fromIso: string, toIso
     .order('work_date', { ascending: false }).order('started_at', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     .limit(200);
   return (data ?? []) as unknown as WorkDoneRow[];
-}
-
-export async function listWorkDoneSummary(fromIso: string, toIso: string): Promise<WorkDoneSummaryRow[]> {
-  const sb = createClient();
-  const { data, error } = await sb.rpc('list_workdone_summary', {
-    p_from: fromIso,
-    p_to: toIso,
-  });
-  if (error) throw error;
-  return ((data ?? []) as Array<{
-    user_id: string;
-    user_name: string;
-    client_id: string;
-    client_name: string;
-    total_minutes: number | string;
-  }>).map((r) => ({
-    user_id: r.user_id,
-    user_name: r.user_name ?? 'Unknown',
-    client_id: r.client_id,
-    client_name: r.client_name ?? 'Unknown',
-    total_minutes: Number(r.total_minutes),
-  }));
 }
 
 export async function addWorkDoneRecord(payload: {

@@ -35,9 +35,6 @@ export function clientWriteError(e: unknown): unknown {
 export async function createClientRecord(data: any) {
   // Business logic here (e.g. formatting, defaults)
   const {
-    portal_email: _portalEmail,
-    portal_password: _portalPassword,
-    created_by,
     separate_business: separateBusiness,
     ...clientPayload
   } = data;

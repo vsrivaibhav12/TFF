@@ -11,8 +11,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { TrendChart } from '@/components/collections/TrendChart';
 import { Wallet, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 export default async function CollectionsAnalyticsPage({ rolePrefix }: { rolePrefix: string }) {
   const me = await requireRole(['admin', 'team']);
   // Firm-wide money: super admin only, and a plain 404 for anyone else.

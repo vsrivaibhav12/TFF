@@ -1,8 +1,9 @@
 import { ServiceError } from '@/lib/actions/result';
 import type * as Repo from '@/lib/repositories/billing';
-import { CHANNELS, validateAttempt } from '@/lib/services/collections-cases';
+import { validateAttempt } from '@/lib/services/collections-cases';
 import { daysBetween } from '@/lib/services/collections-math';
-import { quickNextFollowUp, weekAfter } from '@/lib/services/billing-followup';
+import { chaseAfter, quickNextFollowUp } from '@/lib/services/billing-followup';
+import { DEFAULT_SETTINGS, offered, ownCode, type FirmSettings } from '@/lib/services/firm-settings';
 import { reconcileClaims, validateClaim, type BillFacts, type ClaimFact } from '@/lib/services/billing-claims';
 
 // Logging what happens to a bill: sent, follow-ups, promises, payments received (in parts), acknowledgements.
@@ -23,6 +24,8 @@ export interface BillingDeps {
   today: () => string;
   /** The current time, for the undo window. */
   now?: () => Date;
+  /** The firm's own lists and day counts. Today's defaults when not given. */
+  settings?: () => Promise<FirmSettings>;
 }
 
 export type QuickKind = 'sent' | 'followed_up';
@@ -34,9 +37,11 @@ const UNDO_MS = 10 * 60_000;
 export interface Actor { id: string }
 interface BillKey { ledgerGuid: string; reference: string }
 
+/** The firm's own names for how and what, kept beside the built-in values. Nothing when only built-in ones were used. */
+const named = (own: { channel?: string; outcome?: string }) => (own.channel || own.outcome ? { own } : {});
 const isDate = (v: string | null | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function makeBillingService({ repo, today, now = () => new Date() }: BillingDeps) {
+export function makeBillingService({ repo, today, now = () => new Date(), settings = async () => DEFAULT_SETTINGS }: BillingDeps) {
   async function openBillOrThrow(key: BillKey): Promise<BillRow> {
     const b = await repo.getBill(key.ledgerGuid, key.reference);
     if (!b) throw new ServiceError('Bill not found', 'NOT_FOUND');
@@ -49,18 +54,20 @@ export function makeBillingService({ repo, today, now = () => new Date() }: Bill
     if (!isDate(input.sentOn)) throw new ServiceError('Enter the date the bill was sent', 'VALIDATION');
     if (daysBetween(input.sentOn, today()) < 0) throw new ServiceError('The date sent cannot be in the future', 'VALIDATION');
     if (daysBetween(b.billDate, input.sentOn) < 0) throw new ServiceError('The bill cannot have been sent before its bill date', 'VALIDATION');
-    if (!CHANNELS.some((c) => c.value === input.channel)) throw new ServiceError('Choose how it was sent', 'VALIDATION');
+    const firm = await settings();
+    const how = offered(firm.channels, input.channel);
+    if (!how) throw new ServiceError('Choose how it was sent', 'VALIDATION');
     if (input.note.length > 1000) throw new ServiceError('Keep the note under 1,000 characters', 'VALIDATION');
 
-    // Sending a bill plans the first chase a week later, unless one is already planned.
+    // Sending a bill plans the first chase, unless one is already planned.
     const planned = (await repo.getTracking(b.ledgerGuid, b.reference))?.nextFollowUpDate;
-    const chase = weekAfter(input.sentOn);
+    const chase = chaseAfter(input.sentOn, firm.follow_up_days);
     await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, {
       sentOn: input.sentOn, ...(planned ? {} : { nextFollowUpDate: daysBetween(today(), chase) < 0 ? today() : chase }),
     });
     await repo.insertEvent({
       ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: 'sent', occurredOn: input.sentOn,
-      performedBy: actor.id, channel: input.channel, outcome: null, note: input.note.trim() || null, promiseDate: null, promiseAmount: null, claimId: null, data: {},
+      performedBy: actor.id, channel: how.means, outcome: null, note: input.note.trim() || null, promiseDate: null, promiseAmount: null, claimId: null, data: named({ channel: ownCode(how) }),
     });
   }
 
@@ -68,22 +75,29 @@ export function makeBillingService({ repo, today, now = () => new Date() }: Bill
     channel: string; outcome: string; note: string; nextFollowUpDate: string | null; promiseDate: string | null; promiseAmount: number | null;
   }): Promise<void> {
     const b = await openBillOrThrow(input);
-    const checked = validateAttempt({ channel: input.channel, outcome: input.outcome, note: input.note, promiseDate: input.promiseDate, promiseAmount: input.promiseAmount, nextFollowUpDate: input.nextFollowUpDate });
+    // An entry of the firm's own is kept as the built-in one it means, with its own name beside it.
+    const firm = await settings();
+    const how = offered(firm.channels, input.channel);
+    if (!how) throw new ServiceError('Choose how you got in touch', 'VALIDATION');
+    const came = offered(firm.outcomes, input.outcome);
+    if (!came) throw new ServiceError('Choose an outcome', 'VALIDATION');
+    const outcome = came.means;
+    const checked = validateAttempt({ channel: how.means, outcome, note: input.note, promiseDate: input.promiseDate, promiseAmount: input.promiseAmount, nextFollowUpDate: input.nextFollowUpDate });
     if (!checked.ok) throw new ServiceError(checked.error, 'VALIDATION');
     if (input.nextFollowUpDate && daysBetween(today(), input.nextFollowUpDate) < 0) throw new ServiceError('The next follow-up cannot be in the past', 'VALIDATION');
-    if (input.outcome === 'promised') {
+    if (outcome === 'promised') {
       if (input.promiseDate && daysBetween(today(), input.promiseDate) < 0) throw new ServiceError('The promised date cannot be in the past', 'VALIDATION');
       if (input.promiseAmount !== null && input.promiseAmount > b.openAmount) throw new ServiceError('The promised amount cannot be more than what is still open on the bill', 'VALIDATION');
     }
 
     const patch: { nextFollowUpDate?: string | null; promiseDate?: string | null; promiseAmount?: number | null; lastFollowUpOn?: string } = { lastFollowUpOn: today() };
     if (input.nextFollowUpDate) patch.nextFollowUpDate = input.nextFollowUpDate;
-    if (input.outcome === 'promised') { patch.promiseDate = input.promiseDate; patch.promiseAmount = input.promiseAmount; }
+    if (outcome === 'promised') { patch.promiseDate = input.promiseDate; patch.promiseAmount = input.promiseAmount; }
     await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, patch);
     await repo.insertEvent({
       ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: 'follow_up', occurredOn: today(),
-      performedBy: actor.id, channel: input.channel, outcome: input.outcome, note: input.note.trim() || null,
-      promiseDate: input.outcome === 'promised' ? input.promiseDate : null, promiseAmount: input.outcome === 'promised' ? input.promiseAmount : null, claimId: null, data: {},
+      performedBy: actor.id, channel: how.means, outcome, note: input.note.trim() || null,
+      promiseDate: outcome === 'promised' ? input.promiseDate : null, promiseAmount: outcome === 'promised' ? input.promiseAmount : null, claimId: null, data: named({ channel: ownCode(how), outcome: ownCode(came) }),
     });
   }
 
@@ -96,7 +110,7 @@ export function makeBillingService({ repo, today, now = () => new Date() }: Bill
     if ((sent ? before?.sentOn : before?.lastFollowUpOn) === day) {
       throw new ServiceError(sent ? 'This bill is already logged as sent today' : 'A follow-up is already logged today', 'ALREADY_LOGGED');
     }
-    const nextFollowUpDate = quickNextFollowUp(day, before);
+    const nextFollowUpDate = quickNextFollowUp(day, before, (await settings()).follow_up_days);
     // Reminders go to the assignee, so a bill nobody holds goes to the person working on it, if they may hold it.
     const assignedToMe = !before?.assignedTo && (await repo.listEligibleAssignees(b.clientId)).some((e) => e.userId === actor.id);
 
@@ -152,19 +166,21 @@ export function makeBillingService({ repo, today, now = () => new Date() }: Bill
   async function recordClaim(actor: Actor, input: BillKey & { amount: number; paidOn: string; mode: string; referenceNo: string | null; note: string }): Promise<string> {
     const b = await openBillOrThrow(input);
     const claims = await repo.listClaims(b.ledgerGuid, b.reference);
-    const checked = validateClaim({ amount: input.amount, paidOn: input.paidOn, mode: input.mode }, b, claims, today());
+    const how = offered((await settings()).modes, input.mode);
+    if (!how) throw new ServiceError('Choose how it was paid', 'VALIDATION');
+    const checked = validateClaim({ amount: input.amount, paidOn: input.paidOn, mode: how.means }, b, claims, today());
     if (!checked.ok) throw new ServiceError(checked.error, 'VALIDATION');
     if (input.note.length > 1000) throw new ServiceError('Keep the note under 1,000 characters', 'VALIDATION');
 
     const id = await repo.insertClaim({
-      ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, amount: input.amount, paidOn: input.paidOn, mode: input.mode,
+      ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, amount: input.amount, paidOn: input.paidOn, mode: how.means,
       referenceNo: input.referenceNo?.trim() || null, note: input.note.trim() || null, claimedBy: actor.id,
     });
     await repo.upsertTracking(b.ledgerGuid, b.reference, b.clientId, {});
     await repo.insertEvent({
       ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, eventType: 'claim', occurredOn: input.paidOn,
       performedBy: actor.id, channel: null, outcome: null, note: input.note.trim() || null, promiseDate: null, promiseAmount: null, claimId: id,
-      data: { amount: input.amount, mode: input.mode, referenceNo: input.referenceNo?.trim() || null },
+      data: { amount: input.amount, mode: how.code, referenceNo: input.referenceNo?.trim() || null },
     });
     return id;
   }

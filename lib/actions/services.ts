@@ -98,7 +98,7 @@ export async function linkMultipleSubServicesToClientAction(input: { client_id: 
 
     revalidatePath(`/admin/clients/${input.client_id}`);
     revalidatePath(`/team/clients/${input.client_id}`);
-    revalidatePath('/admin/services/sub-services');
+    for (const id of toLink) for (const base of ['/admin', '/team']) revalidatePath(`${base}/services/sub-services/${id}/clients`);
 
     return ok({ linked: toLink.length, skipped: input.sub_service_ids.length - toLink.length });
   } catch (e: any) {

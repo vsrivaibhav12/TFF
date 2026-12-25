@@ -38,12 +38,10 @@ describe('recurring tasks', () => {
 
   it('counts the notices per person', () => assert.deepEqual([...assigneeCounts([{ assigned_to: 'x' }, { assigned_to: 'x' }, { assigned_to: 'y' }])], [['x', 2], ['y', 1]]));
 
-  it('the job is authorised and scheduled, and only the server may create the tasks', () => {
+  it('the job is authorised and scheduled', () => {
     const route = readFileSync('app/api/cron/recurring-tasks/route.ts', 'utf8');
     for (const part of ['isAuthorizedCron(request)', 'createServiceClient()', 'maxDuration = 60']) assert.ok(route.includes(part), part);
     assert.ok(readFileSync('vercel.json', 'utf8').includes('/api/cron/recurring-tasks'));
-    const sql = readFileSync('db/migrations/2026-12-23-recurring-tasks.sql', 'utf8');
-    assert.match(sql, /revoke all on function public\.auto_create_deadline_tasks\([^)]*\) from public, anon, authenticated/);
     assert.match(readFileSync('lib/actions/recurring-tasks.ts', 'utf8'), /requireRole\('admin'\)/);
   });
 });

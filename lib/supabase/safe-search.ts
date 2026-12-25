@@ -1,17 +1,5 @@
 import 'server-only';
 
-const POSTGREST_STRUCTURAL = /[,()\[\]:.]/g;
-
-/**
- * Sanitize a user-supplied search term so it can safely be embedded in a
- * PostgREST filter value. This strips structural characters that would break
- * `.or()` string parsing (` ,()[]:. `). The term remains suitable for
- * `.ilike('%term%')` substring searches.
- */
-export function sanitizeSearchTerm(term: string): string {
-  return term.replace(POSTGREST_STRUCTURAL, '');
-}
-
 /**
  * Build a safe `%term%` pattern for `.ilike()` calls.
  */

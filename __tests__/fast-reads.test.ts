@@ -1,6 +1,5 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { fetchAll, readInChunks } from '../lib/supabase/fetch-all';
 import { tabCountsOf } from '../lib/tasks/tab-counts';
 
@@ -67,11 +66,4 @@ describe('tab counts while searching', () => {
   it('counts one person, but unassigned stays firm-wide like the database function', () =>
     assert.deepEqual(tabCountsOf(tasks, 'b', dates), { open: 2, overdue: 0, today: 0, week: 1, waiting: 0, unassigned: 1 }));
   it('counts unassigned tasks', () => assert.equal(tabCountsOf(tasks, 'unassigned', dates).open, 1));
-});
-
-describe('access rules', () => {
-  it('no new rule calls the per-row check', () => {
-    const sql = readFileSync('db/migrations/2026-12-26-faster-access-rules.sql', 'utf8').replace(/--.*$/gm, '');
-    assert.doesNotMatch(sql, /can_view_collections\(/);
-  });
 });

@@ -6,8 +6,6 @@ import { requireCapability } from '@/lib/auth/require-capability';
 import type { ActionResult } from '@/lib/actions/result';
 import { guarded, parse, isoDate, uuid } from '@/lib/actions/run';
 import { billing } from '@/lib/services/billing-wired';
-import { CHANNELS, OUTCOMES } from '@/lib/services/collections-cases';
-import { PAY_MODES } from '@/lib/services/billing-claims';
 
 // Every action: role, then the collections.manage capability. The database (row level security and grants)
 // is the real lock: a person can only touch bills of clients they have been granted.
@@ -16,8 +14,10 @@ const PATHS = ['/admin/billing', '/team/billing'];
 const refresh = () => PATHS.forEach((p) => revalidatePath(p));
 
 const bill = { ledgerGuid: z.string().min(1).max(100), reference: z.string().min(1).max(200) };
-const channel = z.enum(CHANNELS.map((c) => c.value) as [string, ...string[]]);
-const outcome = z.enum(OUTCOMES.map((o) => o.value) as [string, ...string[]]);
+// Which of these are offered is the firm's own list, checked in the service.
+const listed = z.string().min(1).max(40);
+const channel = listed;
+const outcome = listed;
 const note = z.string().max(1000).default('');
 
 export async function logBillSentAction(input: unknown): Promise<ActionResult<void>> {
@@ -57,7 +57,7 @@ export async function recordPaymentClaimAction(input: unknown): Promise<ActionRe
     ...bill,
     amount: z.number().positive(),
     paidOn: isoDate,
-    mode: z.enum(PAY_MODES.map((m) => m.value) as [string, ...string[]]),
+    mode: listed,
     referenceNo: z.string().max(100).nullable().optional(),
     note,
   });

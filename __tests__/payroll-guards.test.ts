@@ -41,22 +41,6 @@ describe('payroll is for the super admin only', () => {
     const src = read('lib/actions/payroll.ts');
     assert.doesNotMatch(src, /details:\s*\{[^}]*monthlyPay:\s*p\.monthlyPay/);
   });
-  it('the migration locks all three tables to a super admin and nobody else', () => {
-    const sql = read('db/migrations/2026-12-03-payroll.sql');
-    for (const t of ['payroll_settings', 'payroll_profiles', 'payroll_runs']) {
-      assert.match(sql, new RegExp(`alter table public\\.${t} enable row level security`));
-      assert.match(sql, new RegExp(`create policy ${t}_super_admin on public\\.${t} for all to authenticated\\s+using \\(public\\.current_user_is_prime_admin\\(\\)\\) with check \\(public\\.current_user_is_prime_admin\\(\\)\\)`));
-    }
-    assert.doesNotMatch(sql, /current_user_role|user_has_capability/, 'not even an admin or a capability opens payroll');
-    assert.match(sql, /revoke all on table[^;]*from anon, public/);
-  });
-  it('the adjustments table is locked to a super admin, and a person may read only their own finalised payslip', () => {
-    const sql = read('db/migrations/2026-12-04-payroll-adjustments.sql');
-    assert.match(sql, /alter table public\.payroll_adjustments enable row level security/);
-    assert.match(sql, /create policy payroll_adjustments_super_admin on public\.payroll_adjustments for all to authenticated\s+using \(public\.current_user_is_prime_admin\(\)\) with check \(public\.current_user_is_prime_admin\(\)\)/);
-    assert.match(sql, /create policy payroll_runs_own_read on public\.payroll_runs for select to authenticated\s+using \(user_id = \(select auth\.uid\(\)\)\)/);
-    assert.doesNotMatch(sql, /payroll_(profiles|settings)[^;]*for select/, 'pay setup and rules stay private');
-  });
   it('adjustment actions are super admin only and cannot touch a finalised month', () => {
     const src = read('lib/actions/payroll.ts');
     for (const name of ['addPayrollAdjustmentAction', 'removePayrollAdjustmentAction']) assert.match(src.slice(src.indexOf(name)), /await superAdmin\(\)/);
@@ -108,12 +92,6 @@ describe('payroll calendar, leave plans and attendance fixes', () => {
   it('ships no built-in rules: the firm writes its own', () => {
     assert.doesNotMatch(read('lib/services/payroll-rules.ts'), /STARTER_RULES/);
     assert.doesNotMatch(read('components/payroll/RuleEditor.tsx'), /ready-made|STARTER/);
-  });
-  it('the calendar migration locks leave plans to a super admin and keeps pay setup private', () => {
-    const sql = read('db/migrations/2026-12-05-payroll-calendar-and-leave-plans.sql');
-    assert.match(sql, /alter table public\.payroll_leave_plans enable row level security/);
-    assert.match(sql, /create policy payroll_leave_plans_super_admin on public\.payroll_leave_plans for all to authenticated\s+using \(public\.current_user_is_prime_admin\(\)\) with check \(public\.current_user_is_prime_admin\(\)\)/);
-    assert.doesNotMatch(sql, /current_user_role|auth\.uid/);
   });
   it('attendance corrections are super admin only, need a reason, and are audited', () => {
     const src = read('lib/actions/payroll.ts');

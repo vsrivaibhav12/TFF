@@ -119,45 +119,6 @@ export function tasksToProgressEvents(tasks: ComplianceTask[]): ProgressEvent[] 
   }));
 }
 
-export type FilingPeriodRow = {
-  key: string;
-  sub_service_id: string;
-  name: string;
-  month: string; // YYYY-MM of the due date
-  first_due: string;
-  total: number;
-  done: number;
-  pending: number;
-  overdue: number;
-  onTime: number;
-  delayed: number;
-};
-
-/** One row per sub-service per due month, with on-time and delayed counts for finished tasks. */
-export function summariseByDueMonth(tasks: ComplianceTask[], todayIso: string): FilingPeriodRow[] {
-  const by = new Map<string, FilingPeriodRow>();
-  for (const t of tasks) {
-    const month = t.due_date.slice(0, 7);
-    const key = `${t.sub_service_id}::${month}`;
-    let row = by.get(key);
-    if (!row) {
-      row = { key, sub_service_id: t.sub_service_id, name: t.sub_service_name, month, first_due: t.due_date, total: 0, done: 0, pending: 0, overdue: 0, onTime: 0, delayed: 0 };
-      by.set(key, row);
-    }
-    row.total += 1;
-    if (t.due_date < row.first_due) row.first_due = t.due_date;
-    if (t.status === 'completed') {
-      row.done += 1;
-      if (t.completed_date) {
-        if (t.completed_date.slice(0, 10) <= t.due_date) row.onTime += 1;
-        else row.delayed += 1;
-      }
-    } else if (t.is_stuck || t.due_date < todayIso) row.overdue += 1;
-    else row.pending += 1;
-  }
-  return [...by.values()].sort((a, b) => a.first_due.localeCompare(b.first_due) || a.name.localeCompare(b.name));
-}
-
 export type UpcomingFiling = { key: string; name: string; due_date: string; filed: number; total: number; overdue: number };
 
 /** Filings falling due from today to toIso, one row per sub-service per due date, soonest first. */

@@ -15,8 +15,6 @@ import { ExternalLink, Upload } from 'lucide-react';
 import EmptyState from '@/components/sophistication/empty-state';
 import FilterBar from '@/components/sophistication/filter-bar';
 
-export const dynamic = 'force-dynamic';
-
 interface Props {
   searchParams: Promise<{ query?: string }>;
 }

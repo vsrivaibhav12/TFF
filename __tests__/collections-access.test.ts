@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { covers, grantsFromInput, grantsToInput, describeGrants, type Grant } from '../lib/services/collections-access';
+import { covers, grantsFromInput, grantsToInput, type Grant } from '../lib/services/collections-access';
 
 const client = (id: string, groupId: string | null = 'g1') => ({ id, groupId });
 
@@ -54,15 +54,5 @@ describe('grantsFromInput and grantsToInput', () => {
     const sel = grantsToInput([{ scope: 'group', groupId: 'g1' }, { scope: 'client', clientId: 'c1' }]);
     assert.deepEqual(sel, { mode: 'selected', groupIds: ['g1'], clientIds: ['c1'] });
     assert.deepEqual(grantsFromInput(sel), [{ scope: 'group', groupId: 'g1' }, { scope: 'client', clientId: 'c1' }]);
-  });
-});
-
-describe('describeGrants', () => {
-  test('says all receivables, a count of groups and clients, or no access', () => {
-    assert.equal(describeGrants([{ scope: 'all' }]), 'All receivables');
-    assert.equal(describeGrants([]), 'No access');
-    assert.equal(describeGrants([{ scope: 'group', groupId: 'a' }, { scope: 'group', groupId: 'b' }, { scope: 'client', clientId: 'c' }]), '2 groups and 1 client');
-    assert.equal(describeGrants([{ scope: 'group', groupId: 'a' }]), '1 group');
-    assert.equal(describeGrants([{ scope: 'client', clientId: 'c' }, { scope: 'client', clientId: 'd' }]), '2 clients');
   });
 });

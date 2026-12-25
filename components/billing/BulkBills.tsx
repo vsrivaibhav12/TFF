@@ -52,7 +52,7 @@ export function BulkBills({ bills, children }: { bills: BillKeyLite[]; children:
     const rest = [skipped && `${skipped} already logged today`, failed && `${failed} could not be saved`].filter(Boolean).join(', ');
     const what = kind === 'sent' ? 'logged as sent' : 'followed up';
     if (done.length > 0) {
-      toast.success(`${done.length} ${done.length === 1 ? 'bill' : 'bills'} ${what}`, { description: rest || 'Next follow-up is planned for a week from today', duration: 12000, action: { label: 'Undo', onClick: () => void undo(done) } });
+      toast.success(`${done.length} ${done.length === 1 ? 'bill' : 'bills'} ${what}`, { description: rest || 'The next follow-up is planned', duration: 12000, action: { label: 'Undo', onClick: () => void undo(done) } });
     } else toast.error(rest ? `Nothing changed: ${rest}` : 'Nothing changed');
     if (failed === 0) set(new Set());
     refresh();

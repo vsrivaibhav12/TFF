@@ -1,6 +1,7 @@
 // One client's story in one list: tasks, bills, work, DSC and changes to the client itself. Pure.
 import { describeClientChange, describeTaskActivity, type ActivityTone } from '@/lib/services/activity-words';
 import { describeEvent } from '@/lib/services/billing-view';
+import type { FirmSettings } from '@/lib/services/firm-settings';
 import type { EventRow } from '@/lib/repositories/billing';
 import type { ClientBill, ClientTaskEvent, ClientWork } from '@/lib/repositories/client-overview';
 
@@ -11,6 +12,8 @@ export interface TimelineInput {
   tasks: ClientTaskEvent[];
   bills: ClientBill[];
   billEvents: EventRow[];
+  /** The firm's own names for outcomes and channels. */
+  lists?: FirmSettings;
   work: ClientWork[];
   dsc: Array<{ id: string; holder_name: string; issued_date: string | null; expiry_date: string }>;
   changes: Array<{ id: string; action: string; performed_at: string; performed_by?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null }>;
@@ -39,7 +42,7 @@ export function buildClientTimeline(input: TimelineInput, todayIso: string): Tim
     if (b.billDate) items.push({ id: `b${b.reference}|${b.billDate}`, kind: 'bill', at: day(b.billDate), title: `Bill ${b.reference} raised`, detail: rupees(b.originalAmount), tone: 'info' });
   }
   for (const e of input.billEvents) {
-    items.push({ id: `e${e.id}`, kind: 'bill', at: when(e.occurredOn, e.createdAt), title: describeEvent(e), detail: [e.reference && `Bill ${e.reference}`, e.note].filter(Boolean).join(' · ') || undefined, tone: BILL_TONE[e.eventType] ?? 'mute', who: e.performedByName });
+    items.push({ id: `e${e.id}`, kind: 'bill', at: when(e.occurredOn, e.createdAt), title: describeEvent(e, input.lists), detail: [e.reference && `Bill ${e.reference}`, e.note].filter(Boolean).join(' · ') || undefined, tone: BILL_TONE[e.eventType] ?? 'mute', who: e.performedByName });
   }
   for (const w of input.work) {
     items.push({ id: `w${w.id}`, kind: 'work', at: when(w.date, w.createdAt), title: `${hoursText(w.minutes)} of work${w.taskName ? ` on ${w.taskName}` : ''}`, detail: w.note ?? undefined, tone: 'mute', who: w.who });

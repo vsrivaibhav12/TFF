@@ -65,6 +65,9 @@ export function notificationPath(role: 'admin' | 'team', n: { related_entity_typ
     case 'leave_approval':
     case 'permission_approval': return `/${role}/approvals`;
     case 'dsc_record': return `/${role}/dsc`;
+    case 'client': return n.related_entity_id ? `/${role}/clients/${encodeURIComponent(n.related_entity_id)}` : `/${role}/clients`;
+    case 'register': return n.related_entity_id ? `/${role}/registers/${encodeURIComponent(n.related_entity_id)}` : `/${role}/registers`;
+    case 'rules': return role === 'admin' ? '/admin/rules' : '/team';
     default: return '/account/notifications';
   }
 }

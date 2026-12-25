@@ -1,8 +1,9 @@
 // The read model for the Billing screens: one item per bill with everything the lists need. Pure.
-import { AGE_BUCKETS, bucketFor, daysBetween, type AgeBucket } from '@/lib/services/collections-math';
-import { followUpState, promiseBroken, CHANNELS, OUTCOMES, type DueState } from '@/lib/services/collections-cases';
-import { deriveStage, paidInTally, reconcileClaims, type BillFacts, type ClaimFact, type ClaimStatus, type PaidTag, type Stage, PAY_MODES } from '@/lib/services/billing-claims';
+import { AGE_BUCKETS, daysBetween, type AgeBucket } from '@/lib/services/collections-math';
+import { followUpState, promiseBroken, type DueState } from '@/lib/services/collections-cases';
+import { deriveStage, paidInTally, reconcileClaims, type BillFacts, type ClaimFact, type ClaimStatus, type PaidTag, type Stage } from '@/lib/services/billing-claims';
 import { CLAIM_EVENT_NOTE } from '@/lib/services/billing-reconcile';
+import { bandFor, DEFAULT_SETTINGS, labelOf, type Bands, type FirmSettings } from '@/lib/services/firm-settings';
 import { riskClass, type RiskClass } from '@/lib/services/billing-list';
 import type { EventRow } from '@/lib/repositories/billing';
 
@@ -85,6 +86,8 @@ export function buildBillItems(input: {
   tracking: TrackingInput[];
   claims: ClaimInput[];
   names: Map<string, string>;
+  /** Where the age bands end. */
+  bands?: Bands;
 }): BillItem[] {
   const clientById = new Map(input.clients.map((c) => [c.id, c]));
   const trackingBy = new Map(input.tracking.map((t) => [key(t.ledgerGuid, t.reference), t]));
@@ -116,7 +119,7 @@ export function buildBillItems(input: {
     items.push({
       ledgerGuid: b.ledgerGuid, reference: b.reference, clientId: b.clientId, clientName: client.name, groupName: client.groupName,
       status: b.status, billDate: b.billDate, dueDate: b.dueDate, originalAmount: b.originalAmount, openAmount: facts.openAmount,
-      paidInTally: paid, partlyPaid: open && paid > 1, daysOverdue, bucket: open ? bucketFor(daysOverdue) : 'not_due',
+      paidInTally: paid, partlyPaid: open && paid > 1, daysOverdue, bucket: open ? bandFor(daysOverdue, input.bands) : 'not_due',
       stage, tag: rec.tag, extraPaid: rec.extraPaid,
       claimedPending: reconciled.filter((c) => c.status === 'claimed' || c.status === 'unposted').reduce((s, c) => s + c.amount, 0),
       assignedTo: t?.assignedTo ?? null, assigneeName: t?.assignedTo ? input.names.get(t.assignedTo) ?? null : null,
@@ -149,7 +152,7 @@ export interface ClientRollup {
 const emptyBuckets = (): Record<AgeBucket, number> => Object.fromEntries(AGE_BUCKETS.map((b) => [b, 0])) as Record<AgeBucket, number>;
 const roundBuckets = (b: Record<AgeBucket, number>) => Object.fromEntries(AGE_BUCKETS.map((k) => [k, round2(b[k])])) as Record<AgeBucket, number>;
 
-export function summarizeByClient(items: BillItem[]): ClientRollup[] {
+export function summarizeByClient(items: BillItem[], bands?: Bands): ClientRollup[] {
   const map = new Map<string, ClientRollup>();
   const missed = new Set<string>();
   for (const i of openItems(items)) {
@@ -163,7 +166,7 @@ export function summarizeByClient(items: BillItem[]): ClientRollup[] {
     if (i.tag !== 'none' || i.followUpState === 'overdue' || i.followUpState === 'today') r.attention += 1;
     map.set(i.clientId, r);
   }
-  return [...map.values()].map((r) => ({ ...r, open: round2(r.open), overdue: round2(r.overdue), buckets: roundBuckets(r.buckets), risk: riskClass(r.oldestOverdueDays, missed.has(r.clientId)) })).sort((a, b) => b.open - a.open || a.clientName.localeCompare(b.clientName));
+  return [...map.values()].map((r) => ({ ...r, open: round2(r.open), overdue: round2(r.overdue), buckets: roundBuckets(r.buckets), risk: riskClass(r.oldestOverdueDays, missed.has(r.clientId), bands) })).sort((a, b) => b.open - a.open || a.clientName.localeCompare(b.clientName));
 }
 
 export interface GroupRollup { group: string; open: number; overdue: number; clients: number; bills: number; buckets: Record<AgeBucket, number> }
@@ -187,6 +190,7 @@ export function summarizeByGroup(items: BillItem[]): GroupRollup[] {
 export interface BillTotals {
   open: number;
   overdue: number;
+  /** Past the last age band: 90 days unless the firm changed it. */
   over90: number;
   billsOpen: number;
   followUpsDue: number;
@@ -208,22 +212,23 @@ export function totalsFor(items: BillItem[]): BillTotals {
 }
 
 const num = (n: unknown) => Number(n ?? 0).toLocaleString('en-IN');
-const channelLabel = (v: string | null) => CHANNELS.find((c) => c.value === v)?.label ?? '';
-const via = (v: string | null) => ({ whatsapp: ' by WhatsApp', email: ' by email', call: ' by call', visit: ' in person' } as Record<string, string>)[v ?? ''] ?? '';
+const VIA: Record<string, string> = { whatsapp: ' by WhatsApp', email: ' by email', call: ' by call', visit: ' in person' };
+/** Inside a sentence, unless it starts with an abbreviation. */
+const inSentence = (s: string) => (/^[A-Z][a-z ]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 /** One plain line for the history window. The note, person and date are shown beside it. */
-export function describeEvent(e: EventRow): string {
+export function describeEvent(e: EventRow, lists: FirmSettings = DEFAULT_SETTINGS): string {
+  const own = (e.data as { own?: { channel?: string; outcome?: string } } | null)?.own;
+  const how = labelOf(lists.channels, own?.channel, e.channel);
   switch (e.eventType) {
-    case 'sent': return `Bill sent${via(e.channel)}`;
+    case 'sent': return `Bill sent${!how || how === labelOf(DEFAULT_SETTINGS.channels, null, e.channel) ? VIA[e.channel ?? ''] ?? '' : `, ${inSentence(how)}`}`;
     case 'follow_up': {
       if ((e.data as { quick?: string }).quick) return 'Followed up';
-      const outcome = OUTCOMES.find((o) => o.value === e.outcome);
-      let text = `${channelLabel(e.channel) || 'Follow-up'}: ${(outcome?.label ?? 'follow-up').toLowerCase()}`;
-      if (e.outcome === 'promised') text = `${channelLabel(e.channel) || 'Follow-up'}: promised to pay${e.promiseAmount ? ` ${num(e.promiseAmount)}` : ''}${e.promiseDate ? ` by ${e.promiseDate}` : ''}`;
-      return text;
+      const promise = e.outcome === 'promised' ? `${e.promiseAmount ? ` ${num(e.promiseAmount)}` : ''}${e.promiseDate ? ` by ${e.promiseDate}` : ''}` : '';
+      return `${how || 'Follow-up'}: ${inSentence(labelOf(lists.outcomes, own?.outcome, e.outcome) || 'follow-up')}${promise}`;
     }
     case 'claim': {
-      const mode = PAY_MODES.find((m) => m.value === (e.data as { mode?: string }).mode)?.label;
+      const mode = labelOf(lists.modes, (e.data as { mode?: string }).mode, null);
       return `Payment of ${num((e.data as { amount?: number }).amount)} received${mode ? ` by ${mode}` : ''}, waiting for Tally`;
     }
     case 'claim_void': return `Payment of ${num((e.data as { amount?: number }).amount)} withdrawn`;

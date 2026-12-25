@@ -1,14 +1,12 @@
 // Filters, ageing, risk class and sorting for the Billing lists. Pure: the page reads the URL, this decides what to show.
 import { AGE_BUCKETS, type AgeBucket } from '@/lib/services/collections-math';
+import { DEFAULT_SETTINGS, type Bands } from '@/lib/services/firm-settings';
 import type { BillItem, ClientRollup, GroupRollup } from '@/lib/services/billing-view';
 import type { Stage } from '@/lib/services/billing-claims';
 
 export type SortDir = 'asc' | 'desc';
 export type RiskClass = 'current' | 'watch' | 'overdue' | 'critical';
 
-export const BUCKET_LABEL: Record<AgeBucket, string> = {
-  not_due: 'Not due', d1_30: '1 to 30 days', d31_60: '31 to 60 days', d61_90: '61 to 90 days', d90_plus: 'Over 90 days',
-};
 export const STAGES: Array<{ value: Stage; label: string }> = [
   { value: 'not_sent', label: 'Not sent' }, { value: 'sent', label: 'Sent' }, { value: 'following_up', label: 'Following up' },
   { value: 'promised', label: 'Promised' }, { value: 'claimed', label: 'Payment claimed' },
@@ -95,9 +93,9 @@ export function ageingTotals(items: BillItem[]): Array<{ bucket: AgeBucket; amou
 const RISK_ORDER: RiskClass[] = ['current', 'watch', 'overdue', 'critical'];
 export const riskRank = (r: RiskClass) => RISK_ORDER.indexOf(r);
 
-/** How worried to be about a client: by the oldest overdue bill, one step worse when a promise was missed. */
-export function riskClass(oldestOverdueDays: number, promiseMissed: boolean): RiskClass {
-  let r = oldestOverdueDays <= 0 ? 0 : oldestOverdueDays <= 30 ? 1 : oldestOverdueDays <= 90 ? 2 : 3;
+/** How worried to be about a client: by the oldest overdue bill against the firm's first and last age band, one step worse when a promise was missed. */
+export function riskClass(oldestOverdueDays: number, promiseMissed: boolean, bands: Bands = DEFAULT_SETTINGS.bands): RiskClass {
+  let r = oldestOverdueDays <= 0 ? 0 : oldestOverdueDays <= bands[0] ? 1 : oldestOverdueDays <= bands[2] ? 2 : 3;
   if (promiseMissed) r = Math.min(3, r + 1);
   return RISK_ORDER[r];
 }

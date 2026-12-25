@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { taskTiles, tileFilterOpts, tileIsActive, tileHref, statusSplitWidths } from '../lib/tasks/tiles';
+import { taskTiles, tileFilterOpts, tileIsActive, tileHref } from '../lib/tasks/tiles';
 
 const dates = { todayIso: '2026-11-11', weekEndIso: '2026-11-18', yesterdayIso: '2026-11-10' };
 const tilesFor = (isAdmin: boolean) => taskTiles({ ...dates, isAdmin });
@@ -86,18 +86,6 @@ describe('tileIsActive and tileHref', () => {
   });
 });
 
-describe('statusSplitWidths', () => {
-  test('percentages of the total, rounded so they add up', () => {
-    assert.deepEqual(statusSplitWidths({ pending: 150, in_progress: 106, completed: 56 }), { pending: 48, in_progress: 34, completed: 18 });
-  });
-  test('an empty list has no widths', () => {
-    assert.deepEqual(statusSplitWidths({ pending: 0, in_progress: 0, completed: 0 }), { pending: 0, in_progress: 0, completed: 0 });
-  });
-  test('the parts always add up to 100', () => {
-    const w = statusSplitWidths({ pending: 1, in_progress: 1, completed: 1 });
-    assert.equal(w.pending + w.in_progress + w.completed, 100);
-  });
-});
 
 describe('the unassigned view', () => {
   test('only the Unassigned tile is active, not Open', () => {

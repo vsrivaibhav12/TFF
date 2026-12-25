@@ -26,13 +26,13 @@ export function suggestNextFollowUp(input: { today: string; dueDate: string; fol
   return skipSunday(addDays(input.today, followUpGapDays(input.followUpsSoFar)));
 }
 
-/** A week later, for the one-click updates. Sundays move to Monday. */
-export const weekAfter = (iso: string): string => skipSunday(addDays(iso, 7));
+/** The follow-up after a bill is sent or chased with one click: a week later unless the firm chose another gap. Sundays move to Monday. */
+export const chaseAfter = (iso: string, days = 7): string => skipSunday(addDays(iso, days));
 
-/** The follow-up date a one-click update sets: a week on, unless the client has promised a date that is still to come. */
-export function quickNextFollowUp(today: string, t: { nextFollowUpDate: string | null; promiseDate: string | null } | null): string {
+/** The follow-up date a one-click update sets: the firm's gap on, unless the client has promised a date that is still to come. */
+export function quickNextFollowUp(today: string, t: { nextFollowUpDate: string | null; promiseDate: string | null } | null, days = 7): string {
   if (t?.promiseDate && daysBetween(today, t.promiseDate) >= 0) return t.nextFollowUpDate ?? t.promiseDate;
-  return weekAfter(today);
+  return chaseAfter(today, days);
 }
 
 export interface DueRow { assignedTo: string | null; nextFollowUpDate: string | null; status: 'open' | 'cleared' }

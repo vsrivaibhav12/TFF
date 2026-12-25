@@ -2,6 +2,7 @@ import { Pill } from '@/components/ui/pill';
 import { Suspense } from 'react';
 import { requireRole } from '@/lib/auth/require-role';
 import { hasCapabilities } from '@/lib/auth/capabilities-cache';
+import { getFirmSettings } from '@/lib/repositories/firm-settings';
 import { getBillingHeadline } from '@/lib/services/billing-headline';
 import { listTasks, countTasksByStatus, countOverdueTasks } from '@/lib/repositories/tasks';
 import { listAccessibleClients } from '@/lib/repositories/clients';
@@ -73,7 +74,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
   const [counts, overdueCount, dueSoonRaw, clients, pendingLeaveAll, pendingPermissionAll, todayAttendance, memberHome, managerHome, toCheck, billing, stages] = await Promise.all([
     countTasksByStatus({ assignedTo: me.id }),
     countOverdueTasks({ assignedTo: me.id }),
-    listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), 7), limit: 100 }),
+    getFirmSettings().then((s) => listTasks({ assignedTo: me.id, status: ['pending', 'in_progress'], dueTo: addDaysIso(todayIST(), s.soon_days), limit: 100 })),
     listAccessibleClients({ limit: 8 }),
     canSeeApprovals ? listLeaveRequests({ status: 'pending' }) : Promise.resolve([]),
     canSeeApprovals ? listPermissionRequests({ status: 'pending' }) : Promise.resolve([]),
@@ -97,7 +98,7 @@ async function WorkspaceBody({ me }: { me: Awaited<ReturnType<typeof requireRole
     }
   }
 
-  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount, toCheck, stages });
+  const day = buildMyDay({ userId: me.id, todayIso: todayIST(), tasks: dueSoonRaw ?? [], bills: billing?.items ?? [], approvals: pendingApprovalsCount, toCheck, stages, soonDays: (await getFirmSettings()).soon_days });
 
   const hourIst = new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
   const greeting = hourIst < 12 ? 'Good morning' : hourIst < 17 ? 'Good afternoon' : 'Good evening';

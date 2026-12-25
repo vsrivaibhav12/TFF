@@ -8,8 +8,6 @@ import { parseParams, IdParamSchema } from '@/lib/validation/params';
 import BackButton from '@/components/sophistication/back-button';
 import ClientPage from '@/components/clients/client-page';
 
-export const dynamic = 'force-dynamic';
-
 export default async function ClientDetailPage({ params: paramsPromise, rolePrefix }: { params: Promise<{ id: string }>; rolePrefix: string }) {
   const params = await paramsPromise;
   const { id } = parseParams(params, IdParamSchema);

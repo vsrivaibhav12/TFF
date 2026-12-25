@@ -1,7 +1,7 @@
 'use client'
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, Sparkles, Phone, ArrowRight, Plus } from 'lucide-react'
+import { Check, Sparkles, Phone, ArrowRight } from 'lucide-react'
 
 /**
  * PricingBuilder — interactive picker that lets a visitor compose a plan

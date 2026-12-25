@@ -1,7 +1,4 @@
-import Impl from '@/components/shell/pages/tasks-import-page';
+import TaskImportPage from '@/components/shell/pages/tasks-import-page';
 
 export const dynamic = 'force-dynamic';
-
-export default async function Page(props: Parameters<typeof Impl>[0]) {
-  return Impl(props, '/team');
-}
+export default TaskImportPage;

@@ -27,7 +27,7 @@ import { ReassignAllMatching } from '@/components/tasks/reassign-all-matching';
 import { parseTaskFilterParams, type TaskFilterParams } from '@/lib/tasks/filter-params';
 import AdminTasksTable from '@/app/admin/tasks/tasks-table';
 import TeamTasksTable from '@/app/team/tasks/tasks-table-client';
-import { Layers, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Layers, Inbox, Table2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 // Filters the Filters panel owns; the quick chips and the view tabs are not counted.
 const FILTER_KEYS = ['priority', 'client', 'period_year', 'period_month', 'period_quarter', 'sub_service', 'label', 'is_billable', 'is_verified', 'verification'];
@@ -152,6 +152,7 @@ export default async function TasksListPage({
         subtitle={isAdminView ? 'Operational oversight of active engagements and team workflows.' : `${tasks.length} task${tasks.length === 1 ? '' : 's'} in this view.`}
         actions={
           <>
+            <Button asChild variant="outline" size="sm" className="max-md:hidden"><Link href={`${base}/sheet`}><Table2 className="mr-1 h-4 w-4" /> Sheet</Link></Button>
             <FullExport source={{ kind: 'tasks', filters: { ...searchParams, assigned: assignedTo, page: undefined } as TaskFilterParams }} label="tasks" filename="tasks" total={totalCount} />
             {showCreateTools && (
               <NewTaskDialog

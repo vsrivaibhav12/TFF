@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { PanelShell } from '@/components/billing/PanelShell';
+import { getFirmSettings } from '@/lib/repositories/firm-settings';
 import { HistoryTimeline } from '@/components/billing/HistoryTimeline';
 import { BulkBills, BillTick, BillTickAll } from '@/components/billing/BulkBills';
 import { QuickBillActions } from '@/components/billing/QuickBillActions';
 import { BillingActions, NoteForm, type ActionClaim } from '@/components/billing/BillingActions';
 import { Badge } from '@/components/ui/badge';
 import { listBillEvents, listClaims, listClientEvents, listEligibleAssignees } from '@/lib/repositories/billing';
+import { billOwnColumns } from '@/lib/repositories/billing-sheet';
+import { OwnColumnChanges, ownText } from '@/components/billing/OwnColumns';
 import { claimableAmount } from '@/lib/services/billing-claims';
 import { suggestNextFollowUp } from '@/lib/services/billing-followup';
 import type { BillItem } from '@/lib/services/billing-view';
@@ -46,7 +49,7 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
     const own = items.filter((i) => i.clientId === mode.clientId);
     const open = own.filter((i) => i.status === 'open');
     const first = own[0];
-    const events = await listClientEvents(mode.clientId);
+    const [events, lists] = await Promise.all([listClientEvents(mode.clientId), getFirmSettings()]);
     const total = open.reduce((s, i) => s + i.openAmount, 0);
     return (
       <PanelShell closeHref={closeHref} title={first?.clientName ?? 'Client'} subtitle={first?.groupName ?? 'No group'}>
@@ -85,7 +88,7 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
 
           <section className="space-y-2" aria-label="History">
             <h3 className="text-sm font-medium text-slate-900">History</h3>
-            <HistoryTimeline events={events} showBill />
+            <HistoryTimeline events={events} lists={lists} showBill />
           </section>
         </div>
       </PanelShell>
@@ -100,10 +103,12 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
       </PanelShell>
     );
   }
-  const [claimRows, events, eligible] = await Promise.all([
+  const [claimRows, events, eligible, own, lists] = await Promise.all([
     listClaims(item.ledgerGuid, item.reference),
     listBillEvents(item.ledgerGuid, item.reference),
     canManage && item.status === 'open' ? listEligibleAssignees(item.clientId) : Promise.resolve([] as Array<{ userId: string; fullName: string }>),
+    billOwnColumns(item.ledgerGuid, item.reference),
+    getFirmSettings(),
   ]);
   const claims: ActionClaim[] = claimRows.map((c) => ({ id: c.id, amount: c.amount, paidOn: c.paidOn, status: c.status, claimedByName: names.get(c.claimedBy) ?? null, mine: c.claimedBy === meId }));
   const claimable = claimableAmount({ status: item.status, originalAmount: item.originalAmount, openAmount: item.openAmount }, claimRows);
@@ -134,6 +139,7 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
           <div><dt className="text-xs text-slate-500">Next follow-up</dt><dd className="text-slate-900">{item.nextFollowUpDate ? formatDateIST(item.nextFollowUpDate) : 'Not set'}</dd></div>
           <div><dt className="text-xs text-slate-500">Promise</dt><dd className="text-slate-900">{item.promiseDate ? `${formatDateIST(item.promiseDate)}${item.promiseAmount ? `, ${formatCurrencyINR(item.promiseAmount)}` : ''}` : 'None'}</dd></div>
           <div className="col-span-2"><dt className="text-xs text-slate-500">Assigned to</dt><dd className="text-slate-900">{item.assigneeName ?? 'Not assigned'}</dd></div>
+          {own.values.map((v) => <div key={v.column}><dt className="text-xs text-slate-500">{v.column}</dt><dd className="break-words text-slate-900">{ownText(v.kind, v.value, names)}</dd></div>)}
         </dl>
 
         <BillingActions
@@ -141,6 +147,7 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
           openPayment={openPayment}
           bill={{ ledgerGuid: item.ledgerGuid, reference: item.reference, clientId: item.clientId, status: item.status, openAmount: item.openAmount, billDate: item.billDate, assignedTo: item.assignedTo, tag: item.tag, extraPaid: item.extraPaid }}
           claims={claims}
+          lists={lists}
           claimable={claimable}
           eligible={eligible}
           today={today}
@@ -152,7 +159,8 @@ export async function BillingDetail({ items, mode, today, canManage, names, meId
 
         <section className="space-y-2" aria-label="History">
           <h3 className="text-sm font-medium text-slate-900">History of this bill</h3>
-          <HistoryTimeline events={events} showBill={false} />
+          <HistoryTimeline events={events} lists={lists} showBill={false} />
+          <OwnColumnChanges changes={own.changes} names={names} />
         </section>
       </div>
     </PanelShell>

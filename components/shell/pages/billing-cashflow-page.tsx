@@ -9,8 +9,6 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Landmark, TrendingDown, CalendarClock } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 const DOUBTFUL_DAYS = 180;
 
 export default async function BillingCashFlowPage({ rolePrefix, searchParams: searchParamsPromise }: { rolePrefix: string; searchParams: Promise<{ min?: string }> }) {

@@ -52,8 +52,6 @@ interface TaskTemplateStep {
   title: string;
 }
 
-export const dynamic = 'force-dynamic';
-
 export default async function ServicesPage() {
   const me = await requireRole(['admin', 'team']);
   await requireCapabilityOrRedirect(me, 'services.view');

@@ -25,15 +25,3 @@ export async function listAllTemplateSteps() {
       .eq('is_deleted', false)
       .order('step_order', { ascending: true }));
 }
-
-export async function listTaskTemplateSteps(taskTemplateId: string) {
-  const sb = createClient();
-  const { data, error } = await sb
-    .from('task_template_steps')
-    .select('id, task_template_id, step_order, title, description, is_required, guidance_notes')
-    .eq('task_template_id', taskTemplateId)
-    .eq('is_deleted', false)
-    .order('step_order', { ascending: true });
-  if (error) throw error;
-  return data ?? [];
-}

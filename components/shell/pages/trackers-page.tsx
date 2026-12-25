@@ -4,21 +4,23 @@ import { requireRole } from '@/lib/auth/require-role';
 import { hasCapability, requireCapabilityOrRedirect } from '@/lib/auth/require-capability';
 import { createClient } from '@/lib/supabase/server';
 import { getSubServiceForDeadline } from '@/lib/repositories/deadlines';
+import { listSheetViews, readClock } from '@/lib/repositories/sheet-views';
 import { listNotNeeded, listTrackers } from '@/lib/repositories/trackers';
 import { subServicePeriodType } from '@/lib/periods';
+import { normalizeLayout } from '@/lib/services/sheet/layout';
+import { TRACKER_LAYOUT } from '@/lib/services/tracker-sheet';
 import { clientsWithoutTask, loadTrackerRows } from '@/lib/services/tracker-page';
 import { filterRows, sortRows, stageCounts, trackerPeriods, inView, VIEWS, type View } from '@/lib/services/tracker-view';
 import { ClientLists } from '@/components/trackers/client-lists';
 import { TrackerFilters } from '@/components/trackers/tracker-filters';
-import { TrackerGrid } from '@/components/trackers/tracker-grid';
+import { OnComputer } from '@/components/sheet/OnComputer';
+import { TrackerSheetLoader } from '@/components/trackers/TrackerSheetLoader';
 import EmptyState from '@/components/sophistication/empty-state';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
-import { Pagination } from '@/components/ui/pagination';
 import { ViewTabs } from '@/components/ui/view-tabs';
 import { todayIST } from '@/lib/utils';
 
-const PER_PAGE = 50;
 export type TrackerParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function TrackersPage({ searchParams, base }: { searchParams: TrackerParams; base: '/admin' | '/team' }) {
@@ -48,8 +50,9 @@ export default async function TrackersPage({ searchParams, base }: { searchParam
   const { types, options, start } = trackerPeriods(sub ? subServicePeriodType(sub) : 'none', today);
   const period = types.includes('none') ? 'all' : options.some((o) => o.key === param('period')) || param('period') === 'all' ? param('period') : start ?? 'all';
   const viewer = { id: me.id, isAdmin };
-  const [data, canFill, canSign, canCreate] = await Promise.all([
-    loadTrackerRows(id, period, viewer), hasCapability(me, ['tasks.edit', 'tasks.complete']), hasCapability(me, 'tasks.complete'), hasCapability(me, 'compliance.generate_tasks'),
+  const readAt = readClock();
+  const [data, canFill, canSign, canCreate, views] = await Promise.all([
+    loadTrackerRows(id, period, viewer), hasCapability(me, ['tasks.edit', 'tasks.complete']), hasCapability(me, 'tasks.complete'), hasCapability(me, 'compliance.generate_tasks'), listSheetViews(`tracker:${id}`),
   ]);
   if (!data) return <EmptyState variant="chart" title="This tracker could not be opened" body="The service may have been removed." />;
   const [missing, notNeeded] = await Promise.all([
@@ -57,32 +60,36 @@ export default async function TrackersPage({ searchParams, base }: { searchParam
   ]);
 
   const view = VIEWS.find((v) => v.key === param('view'))?.key ?? 'open';
-  const filters = { q: param('q'), person: param('person'), stage: param('stage') };
+  const filters = { person: param('person'), stage: param('stage') };
   const matching = filterRows(data.rows, { view: 'all', ...filters });
   const rows = sortRows(filterRows(matching, { view }));
-  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
-  const page = Math.min(pages, Math.max(1, Number(param('page')) || 1));
+  const counts = stageCounts(matching, data.items);
+  const stages = data.items.flatMap((i) => (i.type === 'stage' && !i.hidden ? [{ id: i.id, name: i.name }] : []));
+  const names = new Map(Object.entries(data.people));
   const href = (v: View) => `${base}/trackers?${new URLSearchParams({ service: id, period, view: v, ...Object.fromEntries(Object.entries(filters).filter(([, x]) => x)) })}`;
   const tone = { late: 'danger', waiting: 'warning' } as Partial<Record<View, 'danger' | 'warning'>>;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Trackers" subtitle="Click a cell to fill it in or sign it off. The same work shows on each task." showBreadcrumbs={false}
+        title="Trackers" subtitle="Type in a cell to fill it in, or choose Sign off. The same work shows on each task." showBreadcrumbs={false}
         actions={isAdmin && <>{setUp}<Button size="sm" variant="outline" asChild><Link href={`/admin/trackers/${id}/edit`}><Pencil className="h-4 w-4" /> Edit tracker</Link></Button></>}
       />
       <TrackerFilters
         base={base} service={id} period={period} view={view} filters={filters} periods={types.includes('none') ? [] : options}
         services={trackers.map((t) => ({ id: t.sub_service_id, name: t.name }))}
         people={[...new Map(data.rows.flatMap((r) => (r.ownerId ? [[r.ownerId, r.owner] as const] : []))).entries()].map(([pid, name]) => ({ id: pid, name })).sort((a, b) => a.name.localeCompare(b.name))}
-        stages={data.items.flatMap((i) => (i.type === 'stage' && !i.hidden ? [{ id: i.id, name: i.name }] : []))}
+        stages={stages}
       />
       <ViewTabs tabs={VIEWS.map((v) => ({ key: v.key, label: v.label, href: href(v.key), active: v.key === view, count: matching.filter((r) => inView(r, v.key)).length, tone: tone[v.key] }))} />
-      <TrackerGrid
-        rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} items={data.items.filter((i) => !i.hidden)} columns={[...data.columns.values()]} people={data.people}
-        counts={stageCounts(matching, data.items)} base={base} canFill={canFill} canSign={canSign} isAdmin={isAdmin} subServiceId={id}
-      />
-      <Pagination page={page} total={rows.length} limit={PER_PAGE} />
+      {stages.length > 0 && matching.length > 0 && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">{stages.map((x) => <span key={x.id}>{x.name} <span className="tabular-nums text-slate-900">{counts[x.id]?.signed ?? 0} of {counts[x.id]?.needed ?? 0}</span></span>)}</p>
+      )}
+      <OnComputer href={`${base}/tasks`} label="Open the tasks list instead. Stages can be signed on each task">
+        <TrackerSheetLoader key={id} rows={rows} readAt={readAt} items={data.items.filter((i) => !i.hidden)} columns={[...data.columns.values()]} people={data.people}
+          views={views.map((v) => ({ ...v, owner_name: names.get(v.owner_id) ?? null, layout: normalizeLayout(v.layout, TRACKER_LAYOUT) }))}
+          canFill={canFill} canSign={canSign} isAdmin={isAdmin} meId={me.id} today={today} subServiceId={id} service={tracker.name} />
+      </OnComputer>
       <ClientLists missing={missing} notNeeded={notNeeded} isAdmin={isAdmin} subServiceId={id} createHref={`${base}/compliance/create-tasks`} />
     </div>
   );

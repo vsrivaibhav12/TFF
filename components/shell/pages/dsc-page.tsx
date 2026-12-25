@@ -17,8 +17,6 @@ import { differenceInDays, parseISO } from 'date-fns';
 import FilterBar from '@/components/sophistication/filter-bar';
 import { ViewTabs } from '@/components/ui/view-tabs';
 
-export const dynamic = 'force-dynamic';
-
 interface Props {
   searchParams: Promise<{ query?: string; v?: string }>;
 }

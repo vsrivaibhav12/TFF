@@ -13,7 +13,7 @@ The portal is used by firm staff only:
 - **admin** — firm owners; full access and every capability implicitly.
 - **team** — staff members; access scoped by client assignment + capability grants.
 
-The `client` role was removed (database constraint is admin/team only; the client portal, the client portal, BizLens, vCFO, notices, hearings, queries, payroll, GST/TDS/IT filings, tax projections, insights and saved views were removed in Nov 2026 because they were never used; restore from git history if needed).
+The `client` role was removed (database constraint is admin/team only; the client portal, BizLens, vCFO, notices, hearings, queries, payroll, GST/TDS/IT filings, tax projections, insights and saved views were removed in Nov 2026 because they were never used; restore from git history if needed).
 
 Key functional modules: client management, task engine (with checklists), compliance calendar, document vault, credentials vault, DSC tracker, attendance/leave/approvals, work-done tracking, billing entities, reports, unified inbox, Tally sync (super admin) and Billing (outstanding bills by client, group and bill, bill tracking, part payments, follow-ups, analytics, unbilled work).
 
@@ -34,8 +34,8 @@ Production target: `https://www.fiscalfulcrum.in` (the address without `www` red
 | Validation | Zod 4 |
 | Forms | React Hook Form + `@hookform/resolvers` |
 | Email | Resend |
-| Charts | Recharts |
-| Tables | `@tanstack/react-table` + `@tanstack/react-virtual` |
+| Charts | Plain SVG (`components/collections/TrendChart.tsx`), no chart library |
+| Tables | Plain tables; `@tanstack/react-virtual` for the sheet |
 | Drag-and-drop | `@dnd-kit/*` |
 | Toast | Sonner |
 | Test Runner | Node.js native test runner (`node:test`) with `tsx` |
@@ -63,27 +63,29 @@ ESLint 9 is configured via `eslint.config.mjs` extending `eslint-config-next/cor
 
 /components          # React components by domain
   /billing           # Billing and invoice components
-  /charts            # Reusable chart wrappers
   /clients           # Client forms, tables, hover cards
   /credentials       # Credentials vault UI
   /dashboard         # Admin/team dashboard widgets
   /dsc               # DSC tracker
   /inbox             # Unified inbox components
   /motion            # Framer Motion wrappers
-  /operations        # Compliance calendar, BizLens input form, vCFO
+  /operations        # Work done lists and filters
+  /registers         # Lists the firm makes itself
   /reports           # Report pages
+  /rules             # Rules: when, if, then
   /services          # Service catalogue
+  /sheet             # The shared spreadsheet screen
   /settings          # Settings forms
   /shell             # AppShell, command palette, notifications bell, dock, mobile nav
   /site              # Marketing site components
-  /sophistication    # Saved views, bulk actions, audit timeline, editable cells
+  /sophistication    # Bulk actions, filter bar, empty states, back button
   /tasks             # Task dialogs, steps panel, work-done panel, Kanban
   /team              # Team-specific components
   /ui                # shadcn/ui primitives (Button, Card, Dialog, etc.)
 
 /lib                 # All server-side logic lives here
   /actions           # Server Actions — thin wrappers over services
-  /auth              # Auth helpers (requireRole, requireCapability, portal visibility, nav gating)
+  /auth              # Auth helpers (requireRole, requireCapability, nav gating)
   /crypto            # AES-256-GCM encrypt/decrypt for credentials vault
   /email             # Resend client and send helpers
   /hooks             # Shared React hooks (auto-save, cmdk, keyboard shortcuts, etc.)
@@ -144,6 +146,10 @@ npm run db:create-buckets            # Create Supabase Storage buckets
 npm run db:seed-super-admins         # Seed super admin users
 npm run db:apply-baseline            # Build a new database from the baseline schema
 npm run db:apply-migration           # Apply a specific migration file
+
+# Code checks
+npm run verify:links                 # Every internal link points at a page that exists
+npm run security:verify-route-gating # Admin pages are for admins only
 ```
 
 ### Test commands
@@ -259,7 +265,6 @@ Error:         red-600 (#DC2626)
 ```
 
 - Font: Inter only.
-- Client portal: **mobile-first** (bottom-tab nav below 768px).
 - Team / admin: **desktop-first** (side nav on desktop, hamburger on mobile).
 
 ---
@@ -345,7 +350,7 @@ RLS is the **primary access-control boundary**. Every new table gets RLS policie
 - **Vault imports** (`/admin|team/credentials/import` and `/dsc/import`, `lib/services/vault-import.ts`): clients are matched by PAN, else by an exact name that fits one client. The preview never carries a password, PIN or security answer; the browser sends the file again to save it and the server reads it again. Never put a secret in a problem text, an audit entry or a log.
 - **Side panel**: a list registers its ids with `useRegisterDockList`; the panel then steps through that list. Rows open it with `useTaskPanel`.
 - **Client page**: one component, `components/clients/client-page.tsx`, for the full page and the panel. Its timeline is built in `lib/services/client-timeline.ts`.
-- **Migrations** are applied by hand with `npm run db:apply-migration`, in date order. Code that reads a new column fails until its migration is applied, so apply first, then deploy. None pending. `2026-12-29-shared-pan-and-gst-registrations.sql` was applied on 2026-12-23. `2026-12-28-service-trackers.sql` (trackers) was applied on 2026-12-23. `2026-12-27-desktop-notifications.sql` (desktop notification addresses) was applied on 2026-12-23. `2026-12-26-faster-access-rules.sql` (same access, far quicker) was applied on 2026-12-23. `2026-12-25-task-verification.sql` was applied on 2026-12-23 (it also closed off tasks finished before this feature). `2026-12-23-recurring-tasks.sql` and `2026-12-24-tally-auto-sync.sql` were applied on 2026-12-22. `2026-12-22-previous-task-assignees.sql` (one read-only function; without it the task forms use the default person) was applied on 2026-12-22. The day basis and half-day attendance migration was applied on 2026-12-03. The payroll, adjustments, calendar and leave plans, and half-day leave migrations were applied on 2026-12-01). The payroll and payroll adjustments migrations were applied on 2026-12-01. The Billing, cash flow and capability hardening migrations were applied on 2026-12-02. Prove any new ones first with `npm run db:collections-test -- --with-migrations` (rolled back, nothing saved), and list new tables in `PENDING_MIGRATIONS` in `__tests__/db-smoke.test.ts` until they are applied. The task list's tab counts come from one database function, `task_tab_counts` (`2026-11-15-task-tab-counts.sql`); the code falls back to separate counts if it is missing.
+- **Migrations** are applied by hand with `npm run db:apply-migration`, in date order. Code that reads a new column fails until its migration is applied, so apply first, then deploy. None pending. `2026-12-31-one-sheet-everywhere.sql`, `2027-01-01-firm-settings.sql`, `2027-01-02-registers.sql` and `2027-01-03-rules.sql` were applied on 2026-12-25. Apply new ones away from the Tally sync times. `2026-12-30-billing-sheet.sql` (the billing sheet) was applied on 2026-12-25. `2026-12-29-shared-pan-and-gst-registrations.sql` was applied on 2026-12-23. `2026-12-28-service-trackers.sql` (trackers) was applied on 2026-12-23. `2026-12-27-desktop-notifications.sql` (desktop notification addresses) was applied on 2026-12-23. `2026-12-26-faster-access-rules.sql` (same access, far quicker) was applied on 2026-12-23. `2026-12-25-task-verification.sql` was applied on 2026-12-23 (it also closed off tasks finished before this feature). `2026-12-23-recurring-tasks.sql` and `2026-12-24-tally-auto-sync.sql` were applied on 2026-12-22. `2026-12-22-previous-task-assignees.sql` (one read-only function; without it the task forms use the default person) was applied on 2026-12-22. The day basis and half-day attendance migration was applied on 2026-12-03. The payroll, adjustments, calendar and leave plans, and half-day leave migrations were applied on 2026-12-01). The payroll and payroll adjustments migrations were applied on 2026-12-01. The Billing, cash flow and capability hardening migrations were applied on 2026-12-02. Prove any new ones first with `npm run db:collections-test -- --with-migrations` (rolled back, nothing saved), and list new tables in `PENDING_MIGRATIONS` in `__tests__/db-smoke.test.ts` until they are applied. The task list's tab counts come from one database function, `task_tab_counts` (`2026-11-15-task-tab-counts.sql`); the code falls back to separate counts if it is missing.
 
 ## Data access rules (read before writing queries)
 
@@ -391,6 +396,8 @@ Run `npm run db:rls-test` for automated RLS verification. There are also ten man
 
 ### Adding Tests
 
+Do not test the text of a file in `db/migrations`: once applied it never changes, so the test cannot fail. Check the live rule in `scripts/verify-collections-access.ts` or `scripts/run-rls-tests.ts` instead. Wording rules (no emoji, no exclamation marks, no browser pop-ups) are checked for every portal screen by `portal-copy.test.ts`.
+
 When you add pure business logic in `lib/services/`, add corresponding tests in `__tests__/`. Mock repositories; test service behavior in isolation.
 
 ---
@@ -403,6 +410,7 @@ Defined in `vercel.json`. All schedules are UTC.
 |---|---|---|
 | `/api/cron/deadline-nudges` | `0 3 * * *` | Remind admins and deadline-task delegates when a period has ended and a week before the due date, if clients still lack tasks (~08:30 IST). Creates nothing. |
 | `/api/cron/recurring-tasks` | `15 1 * * *` | Create the tasks of services switched on under Compliance, Recurring tasks, once their period has ended (~06:45 IST). Safe to run again. |
+| `/api/cron/rules` | `20 2 * * *` | Run the firm's own rules (~07:50 IST). Once a day on purpose: the Vercel free plan refuses anything more frequent. |
 | `/api/cron/due-alerts` | `30 3 * * *` | Daily task due-date email alerts (~09:00 IST) |
 | `/api/cron/checkout-reminders` | `30 12 * * 1-6` | End-of-day reminder (~18:00 IST) to anyone who checked in and has not checked out; skipped on holidays |
 | `/api/cron/dsc-alerts` | `30 2 * * *` | Daily DSC expiry alerts (~08:00 IST) |
@@ -457,7 +465,7 @@ ADMIN_SEED_EMAIL=admin@example.com
 2. **Capability gates**: Every Server Action gates on `requireRole` then `requireCapability`.
 3. **Service-role key**: Only in cron/webhooks/scripts. Never in Client Components.
 4. **Credentials vault**: AES-256-GCM encryption in application layer (not `pgcrypto`). Decrypt only in `credentials.manage`-gated actions.
-5. **Audit log**: Every capability grant/revoke, portal visibility change, credential decrypt, soft-delete, and bulk action writes to `global_audit_log`.
+5. **Audit log**: Every capability grant/revoke, credential decrypt, soft-delete, and bulk action writes to `global_audit_log`.
 6. **2FA**: Mandatory for `admin` and `team` in production Supabase.
 7. **DPDP compliance**: See `memory/DPDP_AND_SECURITY.md` for the full ten-test audit checklist and breach-response guidance.
 8. **Security headers**: `next.config.js` sets `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-DNS-Prefetch-Control`, and a strict `Content-Security-Policy`.
@@ -490,6 +498,12 @@ ADMIN_SEED_EMAIL=admin@example.com
 
 - **Tally sync** (`/admin/tally-sync`, super admin only, `is_prime_admin`): the Tally connector (`D:ToolsTally BridgeConnector`, read-only, runs on the Tally PC) feeds groups, ledgers, balances, pending bills and sales invoices into staging tables. Tally is the master for client names and groups; TFF follows it and nothing writes to Tally. Clients are linked to ledgers by PAN; a second ledger with the same PAN becomes its own client only once confirmed as a separate business.
 - **Billing** (`/admin|team/billing`; the old `/collections` routes redirect here): one list of outstanding bills by client, by group or by bill, with a history window per client or bill. Bills are durable (`tally_bills` keeps cleared bills; `original_amount` never shrinks). People log bill sent, follow-ups, promises and payments received, including part payments (`bill_claims`, several per bill); the append-only `bill_events` is the history. At each sync `planClaimUpdates` checks claims against what Tally shows (confirmed, not in Tally after 3 days, or mismatch) and Tally payments with no claim show a "Payment received" tag until acknowledged. Access is per person: all receivables, chosen groups or chosen clients (`collections_access`, set on the person's capabilities page, super admin only) plus `collections.view` / `collections.manage`; row level security enforces it. Next follow-up dates come from `lib/services/billing-followup.ts`; `/api/cron/billing-followups` notifies assignees each morning. Analytics and the unbilled report (`/admin/billing/analytics`, `/admin/billing/unbilled`) are super admin only. Every open bill has one-click quick actions (`QuickBillActions`: Bill sent, Followed up, Payment received); the first two log the event, plan the next follow-up a week on (Monday if that is a Sunday, a promised date stays) and can be undone by the same person for 10 minutes (`quickUpdate`, `undoQuick`). The same two updates work on many ticked bills at once (`BulkBills`, `quickUpdateMany`, `undoQuickMany`; at most 50 per call). A bill is "New" when it first arrived in the latest sync or the 24 hours before it (`isNew` in `lib/services/billing-view.ts`), so several syncs a day do not clear it. `new=1` in the address lists only those. Every Billing page carries `BillingNav` (section switcher; sub-pages also get a back link). The outstanding list filters and sorts through the URL (`lib/services/billing-list.ts`: ageing band, stage, assignee, minimum amount, needs attention; client rows carry ageing buckets and a risk class). Firm-wide totals and the ageing strip show to the `admin` role only; team members see just their clients, groups and bills. Cash flow (`/admin/billing/cashflow`, super admin only): a 13-week forecast from bank and cash ledger balances (read from the snapshot), open bills placed at each client's usual payment date, and the average monthly payment vouchers as money out (`lib/services/cash-flow.ts`).
+- **Billing sheet** (`/admin|team/billing/sheet`): every open bill as a spreadsheet. The grid (`components/sheet/sheet-grid.tsx`) and its rules (`lib/services/sheet/`: reading cells, paste, formulas, filters) know nothing about bills, so other lists can use them. `lib/services/billing-sheet.ts` holds what an edit may do (`planRowEdit`, the same rules as the Billing buttons); one bill is saved at a time through the database function `save_bill_row`, which refuses to write over a newer change. The firm's own columns are `tracker_columns` with scope `bill`, made by admins; their values are in `bill_values` and every change is logged by a trigger in `bill_value_history`. Never delete a column: hide it. Calculated columns are worked out when shown and never stored. A payment is never recorded by typing or pasting. Undo restores what the history entry says, only for the person who made the change.
+- **One sheet everywhere**: tasks, clients, trackers and registers have the same sheet (`/admin|team/tasks/sheet`, `/clients/sheet`, `/registers/[id]`, and the tracker table itself). The shared rules are in `lib/services/sheet/`, the shared screen in `components/sheet/`; neither knows what a row is. These sheets save cell by cell through `saveEach` (a clash check against what the person saw, an answer for every cell, undo by putting the old values back), and each cell goes through the same service as the ordinary screen, so its checks still apply. Client name, group, PAN and GSTIN are only shown there. Tracker stages are never signed by paste or import.
+- **Lists and numbers** (`/admin/settings/lists`, admins only, `lib/services/firm-settings.ts`, table `firm_settings`): follow-up outcomes, channels, payment modes, age bands and day counts. A firm's own entry has a code of its own (`own_...`) and a built-in one it means; the database stores the built-in one, and the firm's code goes beside it in the event's `data`. So code keeps testing for the built-in values, and the label comes from `labelOf`. Read them with `getFirmSettings()`, or `loadFirmSettings(sb)` in a cron job. Entries are hidden, never deleted.
+- **Registers** (`/admin|team/registers`, `lib/services/registers.ts`): lists an admin makes, with their own columns (`tracker_columns` with scope `register` and a `register_id`). A row can be about a client or a task, and is then seen only by people who can see that client or task; row level security enforces it. Rows go to a bin and are never deleted, and every change is in `register_history`. Not a place for passwords.
+- **Rules** (`/admin/rules`, admins only): when a date arrives, a value changes or a record is added, tell someone, assign it or fill in a column. `lib/services/rules.ts` says what a rule may say, `rule-runner.ts` how a run goes, `rule-sources.ts` which columns a rule may read or fill in (own columns, a task's due date, a bill's next call; nothing else), `lib/repositories/rules.ts` holds the only writes a rule can make. They run each morning in `/api/cron/rules` (service client), and when an admin presses Run now (`runRuleAction`, with that admin's own client, never the service one), never as part of a Tally sync. A rule can also be of the kind that acts only by Run now. Someone with more than three records from one rule gets one summary (`rule-notices.ts`). A run asks the database who may see a record (`people_who_see`, which answers as each person) before telling them. Each write says what the rule saw and does nothing if a person changed it since. A happening is acted on once (`rule_hits`), what a rule changes never counts as a change for another rule (a date it fills in still arrives like any other date, and rules on that date then act), a rule that reaches 200 actions in one run turns itself off, and a column that is part of the service's tracker is never filled in. Never add an action that finishes a task, signs a stage, records a payment, messages a client, changes access or deletes.
+- **Tally safety**: the sync shares `loadBillingData()` and other billing code, so nothing about own columns may go into it. `__tests__/tally-safety.test.ts` fails if anything but the sync writes `tally_*`, if the files the sync imports change, if it reaches sheet code, or if a new migration touches a `tally_*` table; `tally-replay.test.ts` compares fixed snapshots with fixed results. If a change there is truly meant, get the owner's approval first and then update `tally-safety.json`.
 - **Automatic Tally sync**: `tools/tally-auto-sync` is a small helper for the Tally PC (built with `npm run build:tally-auto-sync`; rebuild it when `tally-connector-client.ts` or `tally-snapshot.ts` changes). Windows runs it Monday to Saturday at 10:30, 13:30 and 16:30; it reads the connector and posts to `/api/webhooks/tally-sync` with a key made on the Tally sync page. Only the key's SHA-256 is stored (`tally_sync_keys`) and it stands for the super admin who made it, who is re-checked on every call. The route has no session, so it alone may open `runWithServiceClient` (`lib/supabase/service-scope.ts`), which makes `createClient()` return the service client. The connector is not changed.
 - **Profit by client** (`/admin/billing/profit`, super admin only, `lib/services/client-profit.ts`): income booked in Tally invoices (`tally_invoices.fee`: no GST, no recovered expenses) less logged hours at each person's pay per hour, over the same dates. Unknown is shown as unknown: an invoice with no fee gives no profit, and hours by someone with no pay set are flagged. Never use `tally_invoices.amount` as a fee; it includes GST.
 - **Payroll** (`/admin/payroll`, super admin only, no capability: tables `payroll_settings`, `payroll_profiles`, `payroll_runs`, all locked by `current_user_is_prime_admin()`). Per person: monthly pay, day basis, hours per day, optional monthly hours target, leave allowance, a switch for "deduct salary for leave and shortfall", and either the firm default rules or their own. Rules are data (`lib/services/payroll-rules.ts`): a day of pay is always monthly pay over working days plus paid holidays (`payableDays`, the per-person `day_basis` is no longer read); ordered list of `when` conditions on metrics (hours short, leave beyond allowance, absent days, overtime and so on) and one effect (deduct or add rupees, % of pay, days or hours of pay, optionally per unit of a metric above a threshold; or count days as leave, which then count against the allowance for later rules); `stop` gives if / else if. Metrics come from attendance logs and approved leave requests (`lib/services/payroll-inputs.ts`; a check-in with no check-out counts as a full day and is flagged). A month can be finalised only after it ends; `payroll_runs` stores the payslip, and the action recomputes it from the database, never from the browser. No rules ship built in: the firm writes its own, and a rule can scale by hours or days, after a threshold, in whole blocks (for example every 4 hours short counts as half a day of leave). Sundays are always paid holidays; other holidays are named public or office holidays (`holiday_list`), all paid. Leave plans (`payroll_leave_plans`, `lib/services/leave-plan.ts`) set the monthly allowance and optional carry forward (counted from the finalised payslip of the month before, reset at the plan's leave year start). A super admin corrects attendance from a payslip (`/admin/payroll/[userId]/attendance`, `fixAttendanceAction`, a reason is required and audited). A leave request for a single date can be a half day (`leave_requests.half_day`), counted as 0.5 day by payroll. The month sheet exports a CSV and warns about missing check-outs; payslips print (`@media print` hides the app chrome); `/admin/payroll/[userId]/year` totals a financial year of finalised months; `/api/cron/checkout-reminders` reminds people who checked in and not out. Every payroll page passes `back` to `PayrollNav`, which renders the shared `BackButton`. One-off adjustments (`payroll_adjustments`, super admin only; a bonus, reimbursement or advance recovery for a person and month, `lib/services/payroll-adjustments.ts`) sit outside the rules, always apply, and are frozen into the payslip at finalise; they cannot change while the month is final. Each person reads only their own finalised payslips at `/account/payslips` (the one select policy `payroll_runs_own_read`; pay setup, rules, drafts and adjustments stay super admin only).

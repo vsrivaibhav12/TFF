@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
     /* ── Work: what is due and what is owed ── */
     { href: '/admin/trackers', label: 'Trackers', icon: 'table' as const, section: 'Work' },
+    { href: '/admin/registers', label: 'Registers', icon: 'scroll' as const, section: 'Work' },
     { href: '/admin/compliance', label: 'Compliance', icon: 'file-check' as const, section: 'Work' },
     { href: '/admin/dsc', label: 'DSC', icon: 'key' as const, section: 'Work' },
     { href: '/admin/billing', label: 'Billing', icon: 'receipt' as const, section: 'Work' },
@@ -48,6 +49,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/services', label: 'Services', icon: 'layers' as const, section: 'Firm' },
     { href: '/admin/credentials', label: 'Credentials', icon: 'lock' as const, section: 'Firm' },
     ...(user.is_prime_admin ? [{ href: '/admin/tally-sync', label: 'Tally sync', icon: 'layers' as const, section: 'Firm' }] : []),
+    { href: '/admin/rules', label: 'Rules', icon: 'layers' as const, section: 'Firm' },
     { href: '/admin/audit', label: 'Audit', icon: 'scroll' as const, section: 'Firm' },
     { href: '/admin/super-admins', label: 'Super admins', icon: 'crown' as const, section: 'Firm' },
     { href: '/admin/settings', label: 'Settings', icon: 'settings' as const, section: 'Firm' },

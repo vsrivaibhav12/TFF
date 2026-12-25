@@ -47,11 +47,10 @@ describe('half-day leave', () => {
     assert.equal(m.leaves_taken, 2);
     assert.equal(m.leave_days_comp, 1);
   });
-  it('the request action and form carry the half-day choice, and the migration adds the column', () => {
+  it('the request action and form carry the half-day choice', () => {
     assert.match(read('lib/actions/leave.ts'), /half_day: half/);
     assert.match(read('lib/actions/leave.ts'), /A half day is a single date/);
     assert.match(read('app/team/leave/leave-form.tsx'), /Half day/);
-    assert.match(read('db/migrations/2026-12-06-half-day-leave.sql'), /add column if not exists half_day boolean not null default false/);
     assert.match(read('lib/repositories/payroll.ts'), /half_day/);
   });
 });

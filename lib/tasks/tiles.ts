@@ -66,19 +66,3 @@ export function tileHref(tile: Tile, current: Params, basePath: string): string 
   const s = qs.toString();
   return s ? `${basePath}?${s}` : basePath;
 }
-
-/** Whole-number percentages of the three open statuses that add up to exactly 100 (largest remainder). */
-export function statusSplitWidths(counts: { pending: number; in_progress: number; completed: number }): { pending: number; in_progress: number; completed: number } {
-  const keys = ['pending', 'in_progress', 'completed'] as const;
-  const total = keys.reduce((n, k) => n + counts[k], 0);
-  if (total === 0) return { pending: 0, in_progress: 0, completed: 0 };
-  const raw = keys.map((k) => ({ k, exact: (counts[k] / total) * 100 }));
-  const floors = raw.map((r) => ({ ...r, w: Math.floor(r.exact) }));
-  let left = 100 - floors.reduce((n, r) => n + r.w, 0);
-  for (const r of [...floors].sort((a, b) => (b.exact - b.w) - (a.exact - a.w))) {
-    if (left <= 0) break;
-    r.w += 1;
-    left -= 1;
-  }
-  return { pending: floors[0].w, in_progress: floors[1].w, completed: floors[2].w };
-}
